@@ -6,8 +6,11 @@ import { voiceDraft } from './voice-intent.mjs'
 
 export const modelName = 'sherpa-onnx-x-asr-160ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05'
 export const modelSha256 = '8a6fca056e1a342546edd78be4d50274e2c01898e7b8ae8fc336f6410319c399'
-export const voiceHome = join(homedir(), '.cache', 'open-skydive')
-export const defaultModel = join(voiceHome, modelName)
+export const voiceHome = join(homedir(), '.cache', 'free-dive')
+// Reuse a speech pack that Open Skydive already downloaded instead of fetching 134 MB again.
+const legacyModel = join(homedir(), '.cache', 'open-skydive', modelName)
+export const defaultModel =
+  !existsSync(join(voiceHome, modelName)) && existsSync(legacyModel) ? legacyModel : join(voiceHome, modelName)
 
 export function modelFiles(dir = defaultModel) {
   if (!existsSync(dir)) return

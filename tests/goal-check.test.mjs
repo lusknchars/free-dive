@@ -8,7 +8,7 @@ import { canvasGoal, canvasGoalMet, defaultPoster } from '../src/canvas-state.mj
 
 test('Jev receives the goal and evidence with its own credential and can finish a task', async () => {
   const config = loadConfig('/missing', {
-    SKYDIVE_GOAL_DECIDER: 'jev',
+    FREEDIVE_GOAL_DECIDER: 'jev',
     TYPESAFE_API_KEY: 'jev-test-key',
     VALEN_API_KEY: 'valen-test-key',
     OPENAI_API_KEY: 'planner-test-key',
@@ -55,7 +55,7 @@ test('Jev receives the goal and evidence with its own credential and can finish 
 
 test('Jev releases HTTP errors and cannot finish a task with invalid evidence', async () => {
   const verifier = createGoalVerifier(loadConfig('/missing', {
-    SKYDIVE_GOAL_DECIDER: 'jev',
+    FREEDIVE_GOAL_DECIDER: 'jev',
     TYPESAFE_API_KEY: 'jev-test-key',
   }))
   const signal = new AbortController().signal
@@ -162,7 +162,7 @@ test('an OCR revision that leaves the form unsaved supersedes the original save 
 })
 
 test('selecting Jev without a key leaves completion checking unavailable', () => {
-  const config = loadConfig('/missing', { SKYDIVE_GOAL_DECIDER: 'jev', VALEN_API_KEY: 'valen-test-key' })
+  const config = loadConfig('/missing', { FREEDIVE_GOAL_DECIDER: 'jev', VALEN_API_KEY: 'valen-test-key' })
   assert.equal(createGoalVerifier(config), null)
 })
 

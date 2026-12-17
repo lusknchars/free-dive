@@ -21,7 +21,7 @@ const style = await bundle('ui/style.css')
 const hash = createHash('sha256').update(js).digest('base64')
 const license = await readFile('LICENSE', 'utf8')
 const html = (await readFile('ui/index.html', 'utf8'))
-  .replace('<!doctype html>', () => `<!doctype html>\n<!-- Open Skydive\n${license}-->\n`)
+  .replace('<!doctype html>', () => `<!doctype html>\n<!-- FreeDive\n${license}-->\n`)
   .replace('<link rel="stylesheet" href="./style.css">', () => '<style>' + style + '</style>')
   .replace(
     '<script type="module" src="./app.mjs"></script>',
@@ -31,12 +31,12 @@ const html = (await readFile('ui/index.html', 'utf8'))
 if (html.includes('AUTH_TOKEN') || html.includes('OPENAI_API_KEY'))
   throw Error('Unexpected configuration in demo')
 await mkdir('out', { recursive: true })
-await writeFile('out/open-skydive.html', html)
-console.log('Wrote out/open-skydive.html (' + Buffer.byteLength(html) + ' bytes)')
+await writeFile('out/free-dive.html', html)
+console.log('Wrote out/free-dive.html (' + Buffer.byteLength(html) + ' bytes)')
 
 // Keep the README downloads reproducible without requiring a desktop runtime.
 if (process.argv.includes('--docs')) {
-  await writeFile('docs/open-skydive.html', html)
+  await writeFile('docs/free-dive.html', html)
   for (const zh of [false, true]) {
     const name = zh ? 'field-guide-zh' : 'field-guide'
     await writeFile('docs/' + name + '.html', await fieldGuide(zh))

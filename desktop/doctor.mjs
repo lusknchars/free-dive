@@ -44,7 +44,7 @@ async function checkTesseract(exec, env) {
       fix: hasEng
         ? hasZh
           ? ''
-          : 'Optional: install chi_sim and set SKYDIVE_OCR_LANG=eng+chi_sim for Chinese OCR.'
+          : 'Optional: install chi_sim and set FREEDIVE_OCR_LANG=eng+chi_sim for Chinese OCR.'
         : 'Install the English Tesseract language pack (eng).',
     }
   } catch {
@@ -70,7 +70,7 @@ function checkPlatformPermissions(platform, env, systemPreferences) {
           label: 'macOS Accessibility',
           status: trusted ? 'ok' : 'missing',
           detail: trusted ? 'granted' : 'not granted',
-          fix: trusted ? '' : 'Enable Open Skydive in System Settings → Privacy & Security → Accessibility.',
+          fix: trusted ? '' : 'Enable FreeDive in System Settings → Privacy & Security → Accessibility.',
           settingsUrl: MAC_SETTINGS_URLS.accessibility,
         },
         {
@@ -78,7 +78,7 @@ function checkPlatformPermissions(platform, env, systemPreferences) {
           label: 'macOS Screen Recording',
           status: screen === 'granted' ? 'ok' : 'missing',
           detail: screen,
-          fix: screen === 'granted' ? '' : 'Enable Open Skydive in System Settings → Privacy & Security → Screen Recording.',
+          fix: screen === 'granted' ? '' : 'Enable FreeDive in System Settings → Privacy & Security → Screen Recording.',
           settingsUrl: MAC_SETTINGS_URLS.screen,
         },
         {
@@ -159,7 +159,7 @@ export async function runDoctor({
   exec = execFileAsync,
   checkVoice = modelFiles,
 } = {}) {
-  const voiceReady = Boolean(checkVoice(config?.voicePath || env.SKYDIVE_ASR_DIR))
+  const voiceReady = Boolean(checkVoice(config?.voicePath || env.FREEDIVE_ASR_DIR))
   const checks = [
     checkNode(nodeVersion),
     ...checkPlatformPermissions(platform, env, systemPreferences),

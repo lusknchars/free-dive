@@ -15,6 +15,17 @@ function endpoint(base, suffix) {
   return url
 }
 
+// FreeDive began as a fork of Open Skydive. Accept its SKYDIVE_* names so an
+// existing .env or launcher keeps working. A FREEDIVE_* value always wins.
+export function adoptLegacyEnv(env) {
+  for (const key of Object.keys(env)) {
+    if (!key.startsWith('SKYDIVE_')) continue
+    const current = 'FREEDIVE_' + key.slice('SKYDIVE_'.length)
+    if (env[current] == null) env[current] = env[key]
+  }
+  return env
+}
+
 export function loadConfig(file, env = process.env) {
   let dot = {}
   try {
@@ -22,17 +33,17 @@ export function loadConfig(file, env = process.env) {
   } catch (e) {
     if (e.code !== 'ENOENT') throw e
   }
-  const opts = { ...dot, ...env }
+  const opts = { ...adoptLegacyEnv({ ...dot }), ...adoptLegacyEnv({ ...env }) }
   // Keep the two providers' credentials isolated, even if both are configured.
   const proxy = Boolean(opts.BASE_URL)
   const responses = endpoint(opts.BASE_URL || opts.OPENAI_BASE_URL || 'https://api.openai.com', 'responses')
   const token = (proxy ? opts.AUTH_TOKEN : opts.OPENAI_API_KEY)?.trim()
-  const model = opts.SKYDIVE_MODEL?.trim() || (proxy ? 'deepseek-v4.1-flash' : 'gpt-5-mini')
-  const alternate = opts.SKYDIVE_ALTERNATE_MODEL?.trim()
+  const model = opts.FREEDIVE_MODEL?.trim() || (proxy ? 'deepseek-v4.1-flash' : 'gpt-5-mini')
+  const alternate = opts.FREEDIVE_ALTERNATE_MODEL?.trim()
   const profile = (name) => ({
     model: name,
     textOnly: isDeepSeekTextModel(name),
-    effort: opts.SKYDIVE_EFFORT ?? (name === 'gpt-6-luna' ? 'low' : undefined),
+    effort: opts.FREEDIVE_EFFORT ?? (name === 'gpt-6-luna' ? 'low' : undefined),
   })
   const valenEnabled = opts.VALEN_DISABLED !== '1'
   const valenUrl = valenEnabled
@@ -57,7 +68,7 @@ export function loadConfig(file, env = process.env) {
     responses,
     ...profile(model),
     alternate: alternate && alternate !== model ? profile(alternate) : null,
-    ocrLang: opts.SKYDIVE_OCR_LANG || 'eng',
+    ocrLang: opts.FREEDIVE_OCR_LANG || 'eng',
     token,
     deepseekKey: opts.DEEPSEEK_API_KEY?.trim(),
     anthropicKey,
@@ -68,18 +79,18 @@ export function loadConfig(file, env = process.env) {
     valenUrl,
     valenModel,
     valenKey: opts.VALEN_API_KEY?.trim() || '',
-    goalDecider: opts.SKYDIVE_GOAL_DECIDER?.trim() || 'valen',
-    dualDecider: opts.SKYDIVE_DUAL_DECIDER?.trim() || 'valen',
+    goalDecider: opts.FREEDIVE_GOAL_DECIDER?.trim() || 'valen',
+    dualDecider: opts.FREEDIVE_DUAL_DECIDER?.trim() || 'valen',
     valenDualModel: opts.VALEN_MODEL?.trim() || 'valen-4b',
     // Distinguish an explicit BASE_URL from a direct OpenAI planner.
     usesProxy: proxy,
-    decisionUrl: opts.SKYDIVE_DUAL_DECIDER?.trim() === 'decisions' && opts.DECISION_BASE_URL?.trim()
+    decisionUrl: opts.FREEDIVE_DUAL_DECIDER?.trim() === 'decisions' && opts.DECISION_BASE_URL?.trim()
       ? endpoint(opts.DECISION_BASE_URL, 'decisions') : null,
     decisionKey: opts.DECISION_API_KEY?.trim() || '',
     decisionModel: opts.DECISION_MODEL?.trim() || '',
     jevModel: opts.JEV_MODEL?.trim() || 'jev-latest',
     typesafeKey: opts.TYPESAFE_API_KEY?.trim() || opts.JEV_API_KEY?.trim() || '',
-    voicePath: opts.SKYDIVE_ASR_DIR,
+    voicePath: opts.FREEDIVE_ASR_DIR,
   }
 }
 

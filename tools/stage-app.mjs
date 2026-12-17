@@ -118,7 +118,7 @@ export function stageApp(target, app) {
   const { name, productName, version, license, type, main } = manifest
   if (!/^\d+\.\d+\.\d+$/.test(version) || lock[''].version !== version || main !== 'desktop/main.mjs')
     throw Error('Unexpected package metadata or stale lockfile')
-  const native = realpathSync(process.env.SKYDIVE_NATIVE_MODULES || modules)
+  const native = realpathSync(process.env.FREEDIVE_NATIVE_MODULES || modules)
   const koffi = '@koromix/koffi-' + target
   const sherpa = 'sherpa-onnx-' + target.replace('win32-', 'win-')
   const bundled = []
@@ -176,6 +176,7 @@ export function stageApp(target, app) {
     }
   }
   add(join(root, 'LICENSE'), 'LICENSE')
+  add(join(root, 'NOTICE'), 'NOTICE')
   add(join(root, 'docs/licenses/onnxruntime.txt'), 'LICENSE-onnxruntime.txt')
   add(join(root, 'tools/licenses/Apache-2.0.txt'), 'LICENSE-sherpa-onnx.txt')
   if (app)

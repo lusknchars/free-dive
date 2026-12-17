@@ -10,26 +10,26 @@ Use Node 24 and run `npm ci` followed by `npx install-electron`. The desktop tes
 | `npm run build:demo` | Rebuilds the standalone HTML under out/. Add `-- --docs` to refresh the three README downloads. |
 | `npx playwright-core install chromium` and `npm run test:ui` | English and Chinese, desktop and narrow screens, guide mode and takeover |
 | `npm run test:moon` | Switch languages, apply all three poster edits with one command, reset the scene, change seats and check music and session isolation. |
-| `SKYDIVE_POSTER_WAV=/path/to/poster.wav npm run test:moon` | With the local pack installed, play a 16 kHz mono WAV through a virtual microphone. Start with 1.25 seconds of silence, say “把海报底色换成奶油黄，日期改到八月二十四日，把贴纸贴到唱片上”, then leave 3 seconds of silence. Check the resulting date, sticker and color. |
+| `FREEDIVE_POSTER_WAV=/path/to/poster.wav npm run test:moon` | With the local pack installed, play a 16 kHz mono WAV through a virtual microphone. Start with 1.25 seconds of silence, say “把海报底色换成奶油黄，日期改到八月二十四日，把贴纸贴到唱片上”, then leave 3 seconds of silence. Check the resulting date, sticker and color. |
 | `npm run test:desktop` | Electron practice canvas and annotation layer |
-| `npm run test:dual-brain` | Electron practice canvas with local planner and Valen fixtures. Exercises partial completion, early completion, repeated-action recovery, timeout, takeover, task revision and opt-in. The revision case cancels both in-flight requests, changes the palette to Forest, retains the requested title and leaves the poster unstarred. Also checks local completion and rejection of oversized title edits. Set `SKYDIVE_SCREENSHOTS` to an existing directory to capture the demo. |
+| `npm run test:dual-brain` | Electron practice canvas with local planner and Valen fixtures. Exercises partial completion, early completion, repeated-action recovery, timeout, takeover, task revision and opt-in. The revision case cancels both in-flight requests, changes the palette to Forest, retains the requested title and leaves the poster unstarred. Also checks local completion and rejection of oversized title edits. Set `FREEDIVE_SCREENSHOTS` to an existing directory to capture the demo. |
 | `npm run test:setup` | Session-only connection, invalid URL rejection, mode selection, key isolation and clearing |
 | `npm run benchmark:streaming` | Offline paired replay of a click with buffered and [streaming responses](streaming-planner.zh-CN.md). Measures review, approval prompt and dispatch with fixed simulated delays. |
 | `npm run benchmark:x11` | [Approval to click](performance.md) on a private 1440 × 900 Xvfb display |
 | `npm run benchmark:speech -- FILE.wav` | Compare speech endpoints for the same PCM |
-| `SKYDIVE_TEST_WAV=/path/to/command.wav npm run test:desktop` | Add a simulated microphone after installing the voice pack. Use a mono WAV saying “Change the color to sunset” followed by at least two seconds of silence. |
-| `SKYDIVE_TEST_MODEL=1 npm run test:desktop` | Add a billable model decision and verification using the canvas. |
-| `SKYDIVE_TEST_MODEL=1 node tools/benchmark.mjs 5` | Run the two-provider [latency test](benchmark.md). |
+| `FREEDIVE_TEST_WAV=/path/to/command.wav npm run test:desktop` | Add a simulated microphone after installing the voice pack. Use a mono WAV saying “Change the color to sunset” followed by at least two seconds of silence. |
+| `FREEDIVE_TEST_MODEL=1 npm run test:desktop` | Add a billable model decision and verification using the canvas. |
+| `FREEDIVE_TEST_MODEL=1 node tools/benchmark.mjs 5` | Run the two-provider [latency test](benchmark.md). |
 
 The Mac UI checks use a temporary profile and the test Keychain flag. A separate unit test verifies zero Keychain probes on normal startup, on initial inspection of a locked record and when applying temporary settings. System Keychain persistence and real microphone capture require separate manual checks. The macOS tests use the practice canvas only.
 
 For the native test, install Xvfb, xauth, xdotool, libXtst and a compositor. Use a dedicated empty display. Never run this against a person's desktop. It moves the actual pointer, writes into a test window and exercises the clipboard.
 
 ```sh
-xvfb-run -a -s "-screen 0 1440x900x24" sh -c 'xcompmgr -n & SKYDIVE_PRIVATE_XVFB=$DISPLAY npm run test:x11'
+xvfb-run -a -s "-screen 0 1440x900x24" sh -c 'xcompmgr -n & FREEDIVE_PRIVATE_XVFB=$DISPLAY npm run test:x11'
 ```
 
-Enabling `SKYDIVE_TEST_MODEL=1` for that test additionally sends the **entire virtual screen** or OCR labels from it to your configured provider. Use a private display containing only the test. It asks the model to mark Save note and verifies the annotation against the actual button. For optional screenshot output set `SKYDIVE_SCREENSHOTS` to an existing local directory outside the repository.
+Enabling `FREEDIVE_TEST_MODEL=1` for that test additionally sends the **entire virtual screen** or OCR labels from it to your configured provider. Use a private display containing only the test. It asks the model to mark Save note and verifies the annotation against the actual button. For optional screenshot output set `FREEDIVE_SCREENSHOTS` to an existing local directory outside the repository.
 
 <a id="single-model-voice-replay"></a>
 
@@ -70,7 +70,7 @@ ffmpeg -f lavfi -i "flite=text='Click Sunset then click Forest then click Inbox'
   -af 'adelay=5800:all=1,apad=pad_dur=9' -ar 16000 -ac 1 out/steps.wav
 xvfb-run -a -s "-screen 0 1440x900x24" sh -c '
   xcompmgr -n &
-  SKYDIVE_PRIVATE_XVFB=$DISPLAY node tools/benchmark-voice-desktop.mjs \
+  FREEDIVE_PRIVATE_XVFB=$DISPLAY node tools/benchmark-voice-desktop.mjs \
     --brain single --env .env --audio out/steps.wav --layout 0 \
     --sequence Sunset,Forest,Inbox --continuous --prelocate'
 ```
@@ -99,7 +99,7 @@ const pcm = new Float32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4)
 const first = pcm.findIndex(x => Math.abs(x) > 0.01)
 if (first < 6400) throw Error('Use the clip with leading silence')
 let result, hits = 0
-const asr = new Speech(process.env.SKYDIVE_ASR_DIR, (text, final) => {
+const asr = new Speech(process.env.FREEDIVE_ASR_DIR, (text, final) => {
   if (final) result = text
 }, 'fast')
 asr.setLookahead('continuous')
@@ -139,10 +139,10 @@ mkdir -p out
 ffmpeg -f lavfi -i 'flite=text=Click morning slot:voice=rms' \
   -af 'adelay=500,apad=pad_dur=3,atempo=0.94' -ar 16000 -ac 1 out/agenda.wav
 xvfb-run -a -s "-screen 0 1440x900x24" sh -c \
-  'xcompmgr -n & SKYDIVE_PRIVATE_XVFB=$DISPLAY npm run demo:workflow -- agenda'
+  'xcompmgr -n & FREEDIVE_PRIVATE_XVFB=$DISPLAY npm run demo:workflow -- agenda'
 ```
 
-The **agenda** test connects this synthetic WAV to Electron's fake microphone. It checks that the morning slot is selected, takes over while Save is awaiting approval, verifies that the first draft was never written, then checks the saved evening slot and title. The attendance counter rises from 10 to 18 just before takeover. The last local shortcut circles the evening button by its normalized coordinates. The test verifies the circle center against the button bounds. The synthetic audio is a controlled example. Some voices and speaking rates failed to match the button in our other attempts. Set `SKYDIVE_TEST_WAV` to use a different test WAV, and use that same file for the mix. To include the speech track in the silent screen recording, align the WAV to the microphone event.
+The **agenda** test connects this synthetic WAV to Electron's fake microphone. It checks that the morning slot is selected, takes over while Save is awaiting approval, verifies that the first draft was never written, then checks the saved evening slot and title. The attendance counter rises from 10 to 18 just before takeover. The last local shortcut circles the evening button by its normalized coordinates. The test verifies the circle center against the button bounds. The synthetic audio is a controlled example. Some voices and speaking rates failed to match the button in our other attempts. Set `FREEDIVE_TEST_WAV` to use a different test WAV, and use that same file for the mix. To include the speech track in the silent screen recording, align the WAV to the microphone event.
 
 ```sh
 delay=$(node -p "require('./out/workflows/agenda-run.json').events.find(e => e.event==='microphone').ms")
@@ -155,7 +155,7 @@ The **quotes** test requires a configured DeepSeek text provider. It sends cropp
 
 ```sh
 xvfb-run -a -s "-screen 0 1440x900x24" sh -c \
-  'xcompmgr -n & SKYDIVE_PRIVATE_XVFB=$DISPLAY SKYDIVE_TEST_MODEL=1 npm run demo:workflow -- quotes'
+  'xcompmgr -n & FREEDIVE_PRIVATE_XVFB=$DISPLAY FREEDIVE_TEST_MODEL=1 npm run demo:workflow -- quotes'
 ```
 
 The verifier reads every quote from the source table independently of OCR. It computes eight units plus one shipping fee, excludes totals above USD 400 and lead times over two days, and chooses the cheapest remaining offer. Before approving the save it checks the vendor, total, calculation terms and lead time. It checks the saved record again after the run. These fixture-specific assertions are part of the recorder. In ordinary use, review the form yourself. OCR, speech recognition and provider responses can vary. A raw recording may exist even when a check fails. Require a successful exit and a fresh `*-run.json` with a verified event.
@@ -164,27 +164,27 @@ The released quote recording shows **8 actions in 17.70 seconds** from task star
 
 ## Additional regression checks
 
-- `SKYDIVE_TEST_OCR=1` on the private X11 test adds a same-name button outside the selection and replaces the approved target with a decoy before dispatch. The test checks for zero clicks during that attempt and a successful click after restoring the intended target.
-- `SKYDIVE_TEST_SWITCH=1 SKYDIVE_ALTERNATE_MODEL=gpt-6-luna npm run test:desktop` with DeepSeek configured as the primary model checks both consent notices and switching in the practice canvas. Switching alone does not make a request.
-- Set `SKYDIVE_TEST_EXECUTABLE` to the absolute path of the [extracted Linux binary](packaging.md) to run the desktop and X11 checks against that distribution. Use an empty temporary profile and a dedicated X11 display.
+- `FREEDIVE_TEST_OCR=1` on the private X11 test adds a same-name button outside the selection and replaces the approved target with a decoy before dispatch. The test checks for zero clicks during that attempt and a successful click after restoring the intended target.
+- `FREEDIVE_TEST_SWITCH=1 FREEDIVE_ALTERNATE_MODEL=gpt-6-luna npm run test:desktop` with DeepSeek configured as the primary model checks both consent notices and switching in the practice canvas. Switching alone does not make a request.
+- Set `FREEDIVE_TEST_EXECUTABLE` to the absolute path of the [extracted Linux binary](packaging.md) to run the desktop and X11 checks against that distribution. Use an empty temporary profile and a dedicated X11 display.
 - The release checks ran inside a container on an isolated Xvfb display. Electron's Chromium sandbox was disabled for those test processes. The distributed launcher does not set this flag. Launch on a desktop with a working sandbox.
 
 ## Recording a real browser search
 
-The [recorder](../tools/demo-native.mjs) opens Chromium in a separate process on a private 1280 × 800 display. A local field guide uses the practice canvas artwork. Open Skydive sends the native Find shortcut, then types the query. A test script approves the two review prompts and verifies the browser actually scrolled to the last entry. The final check compares the OCR annotation with the displayed meeting time. The page has no search implementation. No remote model is required.
+The [recorder](../tools/demo-native.mjs) opens Chromium in a separate process on a private 1280 × 800 display. A local field guide uses the practice canvas artwork. FreeDive sends the native Find shortcut, then types the query. A test script approves the two review prompts and verifies the browser actually scrolled to the last entry. The final check compares the OCR annotation with the displayed meeting time. The page has no search implementation. No remote model is required.
 
 Install the Chromium build for Playwright, Tesseract with English data, Xvfb, xauth, xcompmgr, xdotool, FFmpeg and appropriate fonts. Run only in a disposable environment.
 
 ```sh
 npx playwright-core install chromium
-xvfb-run -a -s "-screen 0 1280x800x24" sh -c 'xcompmgr -n & SKYDIVE_PRIVATE_XVFB=$DISPLAY node tools/demo-native.mjs'
+xvfb-run -a -s "-screen 0 1280x800x24" sh -c 'xcompmgr -n & FREEDIVE_PRIVATE_XVFB=$DISPLAY node tools/demo-native.mjs'
 ```
 
-For the Chinese recording, export `SKYDIVE_DEMO_LANG=zh` before launching. Both language versions use a normal-speed recording. Inspect [English events](media/chromium-search.json) or [Chinese events](media/chromium-search-zh.json). Use [the same English page](field-guide.html) or [its Chinese version](field-guide-zh.html) to follow along in a browser.
+For the Chinese recording, export `FREEDIVE_DEMO_LANG=zh` before launching. Both language versions use a normal-speed recording. Inspect [English events](media/chromium-search.json) or [Chinese events](media/chromium-search-zh.json). Use [the same English page](field-guide.html) or [its Chinese version](field-guide-zh.html) to follow along in a browser.
 
 ## Voice control of a separate Chromium browser
 
-The [browser benchmark](../tools/benchmark-browser.mjs) launches Chromium and Open Skydive in separate disposable profiles. Use the private Linux X11 environment described above, an English Chromium build, a local speech pack and a private `.env` with `DEEPSEEK_API_KEY`. The non-root account must own the empty display. The optional MP4 recorder requires FFmpeg with x11grab, libx264 and AAC.
+The [browser benchmark](../tools/benchmark-browser.mjs) launches Chromium and FreeDive in separate disposable profiles. Use the private Linux X11 environment described above, an English Chromium build, a local speech pack and a private `.env` with `DEEPSEEK_API_KEY`. The non-root account must own the empty display. The optional MP4 recorder requires FFmpeg with x11grab, libx264 and AAC.
 
 **Only `--probe` skips the model.** It verifies browser focus, labels and clickable bounds. Both typed and spoken tasks send screen images and text to DeepSeek and incur API charges. Speech recognition runs locally. Prelocation defaults to off. The benchmark keeps the historical same-planner comparison for `--brain dual` unless you specify `--decider`. Use `--decider valen`, `decisions` or `jev` to include a [decision provider](performance.md#decision-providers). Only source runs can use `proxy` and `jev-proxy`. Installed builds use `--decider jev` with a TypeSafe API key. The selected service also receives screenshots and transcripts. Put its credentials in the file named by `--env`. Adding `--prelocate` sends a screenshot when the microphone opens, before speech begins.
 
@@ -197,7 +197,7 @@ ffmpeg -f lavfi -i "flite=text='Click on Active then click on Completed then cli
 browser_trial() {
   xvfb-run -a -s "-screen 0 1440x900x24" sh -c '
     xcompmgr -n &
-    SKYDIVE_PRIVATE_XVFB=$DISPLAY node tools/benchmark-browser.mjs --browser "$CHROMIUM" "$@"
+    FREEDIVE_PRIVATE_XVFB=$DISPLAY node tools/benchmark-browser.mjs --browser "$CHROMIUM" "$@"
   ' sh "$@"
 }
 
@@ -211,11 +211,11 @@ browser_trial --task todos --env .env --audio out/todos.wav --brain dual --decid
 
 For the [decision benchmark](performance.md#decision-benchmark), use the exact commands in [the trial data](benchmarks/dual-decision.json), 5.8 seconds of leading silence and 5 seconds of padding, identical WAVs across profiles, and no `--record`. Use `--task settings --sequence Appearance,Performance,System` with a matching WAV for the second task. Capture stdout as JSON. Compare `completed` across all attempts before comparing successful `taskMs` and `fromLastVoiceMs.click`. Check `decisionTargetCalls` and `visualReviewerCalls` for the actual review path.
 
-Use a new output filename for each recording or omit `--record`. The MP4 contains the entire test display and the same synthetic WAV. To check a [packaged Linux build](packaging.md#portable-linux) from the same revision, export `SKYDIVE_TEST_EXECUTABLE=/absolute/path/to/open-skydive-linux-x64/open-skydive` before running the voice trials. The benchmark still runs from the source checkout. The installed speech pack can also be selected via `SKYDIVE_ASR_DIR`.
+Use a new output filename for each recording or omit `--record`. The MP4 contains the entire test display and the same synthetic WAV. To check a [packaged Linux build](packaging.md#portable-linux) from the same revision, export `FREEDIVE_TEST_EXECUTABLE=/absolute/path/to/free-dive-linux-x64/free-dive` before running the voice trials. The benchmark still runs from the source checkout. The installed speech pack can also be selected via `FREEDIVE_ASR_DIR`.
 
 - **TodoMVC** starts with four synthetic tasks in the [Playwright example](https://demo.playwright.dev/todomvc/). The verifier checks the URL, active filter and visible list after each click. For a local snapshot, add `--site /path/to/todomvc` with the original `index.html`, `base.css`, `index.css`, `js/director.js` and `js/bundle.js`.
 - **Chromium settings** uses `--task settings` and a WAV saying “Click Appearance then click Performance then click Languages”. The verifier checks the selected sidebar link and URL. This task only navigates within the temporary profile.
-- Use `--sequence Active,Completed` with matching speech to run a shorter task. The browser supplies no target coordinates to the app. Each simulated approval requires an in-order click proposal inside the current visible link. Open Skydive then sends real X11 input.
+- Use `--sequence Active,Completed` with matching speech to run a shorter task. The browser supplies no target coordinates to the app. Each simulated approval requires an in-order click proposal inside the current visible link. FreeDive then sends real X11 input.
 
 Require a zero exit code and `completed: true` for each trial. Report failed attempts too. `fromLastVoiceMs.click` measures the first trusted browser click relative to the last 10 ms PCM packet with RMS ≥ 0.01. A negative value and `clickedBeforeSpeechEnd: true` indicate that the first verified click landed during speech. `taskMs` spans the first voiced packet through verification of the final browser state. Both measurements include simulated approval and exclude human reaction time. Inspect `steps` for per-click timing and `timings.visualReviewer` for the durations in milliseconds of Dual's independent visual checks.
 

@@ -49,7 +49,7 @@ export function posterDocument({ color, date, sticker }) {
   return {
     type: 'excalidraw',
     version: 2,
-    source: 'https://github.com/Valen-Team/open-skydive',
+    source: 'https://github.com/lusknchars/free-dive',
     elements: [
       item('poster', 'rectangle', 258, 104, 1096, 706, {
         backgroundColor: color,

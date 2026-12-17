@@ -1,4 +1,4 @@
-# Open Skydive performance
+# FreeDive performance
 
 ## Duplex controls
 
@@ -11,11 +11,11 @@ Speech recognition, image capture and action planning run concurrently. Both **S
 5. **Takeover.** In decision mode, sustained voice activity can hold an old approval before the first transcript arrives. A new utterance transfers the hold to the classifier. A background verdict releases it. A missing verdict or stalled recognizer can pause work. The driver rechecks any target validated across a hold and blocks a mouse-down interrupted in flight. A correction cannot undo input already delivered.
 6. **Feedback.** The planner observes each interaction. A click and one field edit may stay together while the window remains unchanged. After input, observation starts immediately, with retries after 50 and 150 ms if needed. An unchanged screen blocks a new input or completion claim. An unrelated animation can still change the image digest.
 
-Set `SKYDIVE_TIMINGS=1` to log stage names and milliseconds. `firstPartial` and `speechEndpoint` are relative to the application's speech turn. `approval` includes operator decision time. `visualReviewer` measures a planner location check. `decisionSpeech`, `decisionTarget`, `decisionRisk` and `decisionReplan` measure decision calls. Count `riskReused` events to see how often an early risk check matched. Avoid adding overlapping durations. Use the [replay meter](testing.md#single-model-voice-replay) for timing relative to the last audible packet.
+Set `FREEDIVE_TIMINGS=1` to log stage names and milliseconds. `firstPartial` and `speechEndpoint` are relative to the application's speech turn. `approval` includes operator decision time. `visualReviewer` measures a planner location check. `decisionSpeech`, `decisionTarget`, `decisionRisk` and `decisionReplan` measure decision calls. Count `riskReused` events to see how often an early risk check matched. Avoid adding overlapping durations. Use the [replay meter](testing.md#single-model-voice-replay) for timing relative to the last audible packet.
 
 ## Decision providers
 
-Choose one `SKYDIVE_DUAL_DECIDER` in [`.env`](../.env.example) and restart. The decision endpoint is bound at startup. Check the recipient in the launch screen before sharing a workspace. A decision service receives transcript text, task context and screenshots. Use HTTPS for remote traffic. The native vision planner and text-only OCR verifier have separate settings.
+Choose one `FREEDIVE_DUAL_DECIDER` in [`.env`](../.env.example) and restart. The decision endpoint is bound at startup. Check the recipient in the launch screen before sharing a workspace. A decision service receives transcript text, task context and screenshots. Use HTTPS for remote traffic. The native vision planner and text-only OCR verifier have separate settings.
 
 | Value | Destination and model |
 | --- | --- |
@@ -261,14 +261,14 @@ Every desktop check takes a new screenshot. The reader keeps only one SHA-256 di
 
 ---
 
-# Earlier checks in Open Skydive 0.3.0
+# Earlier checks in FreeDive 0.3.0
 
 
 ## What we learned from Opensky
 
-We reviewed [Opensky at 5dd3a07](https://github.com/saadkamal/opensky/tree/5dd3a07babe86a4aa2757c79a0e4684f41cc1242). Its [latency report](https://github.com/saadkamal/opensky/blob/5dd3a07babe86a4aa2757c79a0e4684f41cc1242/docs/latency.md) times some runs from the end of speech to the first action request. Our click clock starts at approval and ends inside a second window. The figures below compare two versions of Open Skydive on the same display. They cannot rank the two products.
+We reviewed [Opensky at 5dd3a07](https://github.com/saadkamal/opensky/tree/5dd3a07babe86a4aa2757c79a0e4684f41cc1242). Its [latency report](https://github.com/saadkamal/opensky/blob/5dd3a07babe86a4aa2757c79a0e4684f41cc1242/docs/latency.md) times some runs from the end of speech to the first action request. Our click clock starts at approval and ends inside a second window. The figures below compare two versions of FreeDive on the same display. They cannot rank the two products.
 
-| Design question | Evidence from Opensky | Decision in Open Skydive |
+| Design question | Evidence from Opensky | Decision in FreeDive |
 | --- | --- | --- |
 | Does a simple command need a model? | [Local matching before inference](https://github.com/saadkamal/opensky/blob/5dd3a07babe86a4aa2757c79a0e4684f41cc1242/app/main.js#L714-L725) and [short-lived scroll context](https://github.com/saadkamal/opensky/blob/5dd3a07babe86a4aa2757c79a0e4684f41cc1242/app/commands.js#L61-L85) | [Match complete, single commands](../src/fast.mjs) in desktop mode. Keep the direction of the immediately preceding local scroll for 15 seconds. Explicit quoted labels use local OCR only on OCR routes. Conditional instructions go through normal planning. |
 | Must the pointer take many intermediate steps? | [One step normally, 16 in slow mode](https://github.com/saadkamal/opensky/blob/5dd3a07babe86a4aa2757c79a0e4684f41cc1242/app/main.js#L468-L481) | [Fast mode](../desktop/control.mjs) moves directly for ordinary targets. Drags still follow a path. Human takeover, approval and target checks remain active. |
@@ -307,7 +307,7 @@ For the shipping Apple silicon package we also ran REA against the application e
 Use an isolated Linux test display only. Install the tools listed in [testing](testing.md). For the older revision, run the same benchmark script in a checkout of tag v0.2.0. The speech test needs FFmpeg, the local model and known test WAVs. Keep personal recordings outside the repository.
 
 ```sh
-xvfb-run -a -s "-screen 0 1440x900x24" sh -c 'xcompmgr -n & SKYDIVE_PRIVATE_XVFB=$DISPLAY node tools/benchmark-x11.mjs'
+xvfb-run -a -s "-screen 0 1440x900x24" sh -c 'xcompmgr -n & FREEDIVE_PRIVATE_XVFB=$DISPLAY node tools/benchmark-x11.mjs'
 node tools/benchmark-speech.mjs voice.wav rms-Click_morning_slot.wav
-SKYDIVE_TIMINGS=1 SKYDIVE_TEST_WAV=voice.wav node tools/check-desktop.mjs
+FREEDIVE_TIMINGS=1 FREEDIVE_TEST_WAV=voice.wav node tools/check-desktop.mjs
 ```

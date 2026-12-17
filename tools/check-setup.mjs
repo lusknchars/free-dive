@@ -6,8 +6,8 @@ import { mkdtemp, rm, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-const profile = await mkdtemp(join(tmpdir(), 'open-skydive-connect-'))
-const exe = process.env.SKYDIVE_TEST_EXECUTABLE
+const profile = await mkdtemp(join(tmpdir(), 'free-dive-connect-'))
+const exe = process.env.FREEDIVE_TEST_EXECUTABLE
 const flags = [
   '--user-data-dir=' + profile,
   '--disable-gpu',
@@ -16,7 +16,7 @@ const flags = [
 ]
 // Tests never need access to a real macOS Keychain.
 if (process.platform === 'darwin') flags.push('--use-mock-keychain')
-if (process.env.SKYDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
+if (process.env.FREEDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
 let app
 try {
   app = await _electron.launch({
@@ -34,7 +34,7 @@ try {
   assert(await $('launch').isVisible())
   assert.equal(await $('brainSingle').getAttribute('aria-pressed'), 'true')
   assert.equal(await $('launchPrelocate').isChecked(), false)
-  if (!process.env.SKYDIVE_TEST_EXECUTABLE && !(await boot()).defaultVisionSlot) {
+  if (!process.env.FREEDIVE_TEST_EXECUTABLE && !(await boot()).defaultVisionSlot) {
     assert(await $('launchKey').isVisible())
     assert(await $('launchStart').isDisabled())
   }
@@ -109,8 +109,8 @@ try {
     })
   }
   await $('secondModel').fill('example-vision')
-  if (process.env.SKYDIVE_SCREENSHOTS) {
-    await $('settings').screenshot({ path: join(process.env.SKYDIVE_SCREENSHOTS, 'setup.png') })
+  if (process.env.FREEDIVE_SCREENSHOTS) {
+    await $('settings').screenshot({ path: join(process.env.FREEDIVE_SCREENSHOTS, 'setup.png') })
   }
   await $('apiKey').fill(demo)
   await $('saveConnection').click()

@@ -21,8 +21,8 @@ const base = loadConfig(devNull, {
   BASE_URL: 'https://old.invalid',
   AUTH_TOKEN: 'old-proxy',
   OPENAI_API_KEY: 'old-direct',
-  SKYDIVE_ASR_DIR: 'existing-voice',
-  SKYDIVE_OCR_LANG: 'eng+chi_sim',
+  FREEDIVE_ASR_DIR: 'existing-voice',
+  FREEDIVE_OCR_LANG: 'eng+chi_sim',
 })
 const proxy = {
   provider: 'proxy',
@@ -35,7 +35,7 @@ const proxy = {
 const direct = { provider: 'openai', model: 'gpt-5-mini', token: 'direct-secret', persist: false }
 
 function fixture(t) {
-  const directory = mkdtempSync(join(tmpdir(), 'skydive-settings-'))
+  const directory = mkdtempSync(join(tmpdir(), 'free-dive-settings-'))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   const file = join(directory, 'connection.json')
   const safeStorage = {
@@ -255,8 +255,8 @@ test('Mac launch, boot and session-only use never probe Keychain, even with a sa
 
 test('launch prefers native vision and never auto-selects text or an unconfigured public endpoint', () => {
   const text = { BASE_URL: 'https://example.invalid', AUTH_TOKEN: 'proxy-secret' }
-  const alternate = { ...text, SKYDIVE_ALTERNATE_MODEL: 'vision-model' }
-  const primary = { ...alternate, SKYDIVE_MODEL: 'native-model' }
+  const alternate = { ...text, FREEDIVE_ALTERNATE_MODEL: 'vision-model' }
+  const primary = { ...alternate, FREEDIVE_MODEL: 'native-model' }
   for (const [env, expected] of [
     [{}, null],
     [{ GEMINI_API_KEY: 'legacy-secret' }, null],
@@ -302,7 +302,7 @@ test('each selected adapter receives only its own credential', () => {
   const config = loadConfig(devNull, {
     AUTH_TOKEN: 'proxy-secret',
     BASE_URL: 'https://proxy.invalid',
-    SKYDIVE_ALTERNATE_MODEL: 'vision-model',
+    FREEDIVE_ALTERNATE_MODEL: 'vision-model',
     OPENAI_API_KEY: 'unselected-secret',
     DEEPSEEK_API_KEY: 'deep-secret',
     ANTHROPIC_API_KEY: 'anthropic-secret',

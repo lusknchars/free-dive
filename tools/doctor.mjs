@@ -9,7 +9,7 @@ const config = loadConfig(join(root, '.env'))
 const report = await runDoctor({ config })
 
 const badges = { ok: '[OK]     ', warn: '[WARN]   ', missing: '[MISSING]' }
-console.log(`Open Skydive Doctor (${report.platform})\n`)
+console.log(`FreeDive Doctor (${report.platform})\n`)
 for (const item of report.checks) {
   console.log(`${badges[item.status]} ${item.label}: ${item.detail}`)
   if (item.fix) console.log(`          -> ${item.fix}`)

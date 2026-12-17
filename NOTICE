@@ -1,0 +1,12 @@
+FreeDive
+Copyright 2026 FreeDive contributors
+
+This product is a modified version of Open Skydive
+(https://github.com/Valen-Team/open-skydive),
+Copyright 2026 Valen Team and the Open Skydive contributors,
+licensed under the Apache License, Version 2.0.
+
+Files have been changed from the Open Skydive originals. The changes are
+recorded in this repository's git history and summarised in CHANGELOG.md.
+
+FreeDive is not affiliated with Valen Team or with OpenAI.

@@ -167,7 +167,7 @@ export async function confirmListSelection(decide, { label, action, frame, activ
     input: { target_label: label }, image: frame, questions: [question], signal, activity,
   })
   signal.throwIfAborted()
-  if (process.env.SKYDIVE_TIMINGS === '1') {
+  if (process.env.FREEDIVE_TIMINGS === '1') {
     const { choice, probability } = choiceAnswer(answers, question)
     console.info('timing', 'selectionScore', choice === 'bottom' ? probability : choice === 'top' ? -probability : 0)
   }

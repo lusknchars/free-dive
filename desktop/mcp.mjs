@@ -13,6 +13,7 @@ import { planLocal } from '../src/local.mjs'
 import { overlayActions } from './bridge.mjs'
 import { createOcrReader, resolveLabel } from './ocr.mjs'
 import { askValen, locateWithValen } from './valen-decision.mjs'
+import { adoptLegacyEnv } from './config.mjs'
 
 const exec = promisify(execFile)
 const PROTOCOL = '2024-11-05'
@@ -46,7 +47,7 @@ async function readImageFile(filePath) {
 }
 
 export async function captureNative(signal) {
-  const file = join(tmpdir(), `open-skydive-mcp-${randomUUID()}.jpg`)
+  const file = join(tmpdir(), `free-dive-mcp-${randomUUID()}.jpg`)
   try {
     if (process.platform === 'darwin') {
       await exec('screencapture', ['-x', '-t', 'jpg', file], { signal, timeout: 10000 })
@@ -93,18 +94,18 @@ export async function captureNative(signal) {
 }
 
 function bridgeUrlFromEnv() {
-  const raw = process.env.SKYDIVE_MCP_PORT?.trim()
+  const raw = process.env.FREEDIVE_MCP_PORT?.trim()
   if (!raw) return ''
   const port = Number(raw)
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw Error('SKYDIVE_MCP_PORT must be an integer between 1 and 65535')
+    throw Error('FREEDIVE_MCP_PORT must be an integer between 1 and 65535')
   }
   return `http://127.0.0.1:${port}`
 }
 
 export function createBridgeClient({
   url = bridgeUrlFromEnv(),
-  token = process.env.SKYDIVE_MCP_TOKEN || '',
+  token = process.env.FREEDIVE_MCP_TOKEN || '',
   fetcher = fetch,
 } = {}) {
   if (!url) return null
@@ -142,7 +143,7 @@ export function createBridgeClient({
 
 export const TOOLS = [
   {
-    name: 'skydive_observe',
+    name: 'freedive_observe',
     description:
       'Capture the current desktop screen (or load a local image) and optionally extract text labels with local Tesseract OCR.',
     inputSchema: {
@@ -156,7 +157,7 @@ export const TOOLS = [
     },
   },
   {
-    name: 'skydive_locate',
+    name: 'freedive_locate',
     description:
       'Locate any UI element, icon or button on screen by natural language using Valen-Decision bbox (free API by default, no key required). Returns normalized 0..1000 coordinates.',
     inputSchema: {
@@ -177,7 +178,7 @@ export const TOOLS = [
     },
   },
   {
-    name: 'skydive_decide',
+    name: 'freedive_decide',
     description:
       'Ask 1 to 8 typed questions (predicate, choice, score, bbox) about the current screen or text using Valen-Decision in a single forward pass.',
     inputSchema: {
@@ -204,7 +205,7 @@ export const TOOLS = [
     },
   },
   {
-    name: 'skydive_annotate',
+    name: 'freedive_annotate',
     description:
       'Draw click-through visual annotations (mark, arrow, draw, clear) on the desktop overlay without clicking anything. Uses dry-run validation if no desktop bridge is connected.',
     inputSchema: {
@@ -216,22 +217,22 @@ export const TOOLS = [
           minItems: 1,
           maxItems: 8,
           items: { type: 'object' },
-          description: 'Open Skydive visual actions: mark, arrow, draw, or clear.',
+          description: 'FreeDive visual actions: mark, arrow, draw, or clear.',
         },
       },
     },
   },
   {
-    name: 'skydive_act',
+    name: 'freedive_act',
     description:
-      'Validate and optionally execute desktop actions (click, doubleClick, rightClick, move, drag, scroll, type, key, wait) or a natural local command. Dry-run by default; pass live: true with an active Open Skydive desktop bridge to run through the approval gate and pointer takeover monitor.',
+      'Validate and optionally execute desktop actions (click, doubleClick, rightClick, move, drag, scroll, type, key, wait) or a natural local command. Dry-run by default; pass live: true with an active FreeDive desktop bridge to run through the approval gate and pointer takeover monitor.',
     inputSchema: {
       type: 'object',
       properties: {
         actions: { type: 'array', minItems: 1, maxItems: 8, items: { type: 'object' } },
         command: { type: 'string', description: 'Natural local command in English or Chinese (e.g. "scroll down").' },
         goal: { type: 'string', description: 'Short label shown in the desktop approval bar.' },
-        live: { type: 'boolean', description: 'Set true to dispatch to the running Open Skydive desktop bridge.' },
+        live: { type: 'boolean', description: 'Set true to dispatch to the running FreeDive desktop bridge.' },
         ocr_lang: { type: 'string' },
         image_path: { type: 'string' },
         image_url: { type: 'string' },
@@ -239,8 +240,8 @@ export const TOOLS = [
     },
   },
   {
-    name: 'skydive_stop',
-    description: 'Stop any active Open Skydive desktop task, cancel pending approvals, and optionally clear overlays.',
+    name: 'freedive_stop',
+    description: 'Stop any active FreeDive desktop task, cancel pending approvals, and optionally clear overlays.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -282,17 +283,17 @@ export function createMcpServer({
     for (const key of ['live', 'annotate', 'include_screen', 'include_ocr', 'clear']) {
       if (args[key] !== undefined && typeof args[key] !== 'boolean') throw Error(key + ' must be a boolean')
     }
-    if (name !== 'skydive_stop') {
+    if (name !== 'freedive_stop') {
       signal = signal ? AbortSignal.any([pending.signal, signal]) : pending.signal
       signal.throwIfAborted()
     }
-    if (name === 'skydive_observe') {
+    if (name === 'freedive_observe') {
       const dataUrl = await getImage(args, signal)
       signal.throwIfAborted()
       const { mimeType, data } = splitDataUrl(dataUrl)
       const meta = { source: args.image_url || args.image_path ? 'input' : bridge ? 'bridge' : 'native', mimeType }
       if (args.include_ocr) {
-        const lang = args.ocr_lang || env.SKYDIVE_OCR_LANG || 'eng'
+        const lang = args.ocr_lang || env.FREEDIVE_OCR_LANG || 'eng'
         meta.ocr = await ocr.scan(dataUrl, signal, lang)
       }
       return {
@@ -303,7 +304,7 @@ export function createMcpServer({
       }
     }
 
-    if (name === 'skydive_locate') {
+    if (name === 'freedive_locate') {
       const dataUrl = await getImage(args, signal)
       signal.throwIfAborted()
       const result = await valen.locate({
@@ -338,7 +339,7 @@ export function createMcpServer({
       return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] }
     }
 
-    if (name === 'skydive_decide') {
+    if (name === 'freedive_decide') {
       const attach = args.image_url !== undefined || args.image_path !== undefined || (args.include_screen ?? args.text === undefined)
       const dataUrl = attach ? await getImage(args, signal) : undefined
       signal.throwIfAborted()
@@ -355,13 +356,13 @@ export function createMcpServer({
       return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] }
     }
 
-    if (name === 'skydive_annotate') {
+    if (name === 'freedive_annotate') {
       if (!Array.isArray(args.actions) || !args.actions.length || args.actions.length > 8) {
         throw Error('actions must be an array of 1 to 8 visual actions')
       }
       const list = args.actions.map(action)
       if (list.some((a) => !overlayActions.has(a.name))) {
-        throw Error('skydive_annotate only accepts visual actions: mark, arrow, draw, clear')
+        throw Error('freedive_annotate only accepts visual actions: mark, arrow, draw, clear')
       }
       if (!bridge) {
         return {
@@ -373,7 +374,7 @@ export function createMcpServer({
                   mode: 'dry-run',
                   actions: list,
                   descriptions: list.map(describe),
-                  note: 'Start Open Skydive with SKYDIVE_MCP_PORT and SKYDIVE_MCP_TOKEN to draw live annotations on screen.',
+                  note: 'Start FreeDive with FREEDIVE_MCP_PORT and FREEDIVE_MCP_TOKEN to draw live annotations on screen.',
                 },
                 null,
                 2,
@@ -393,7 +394,7 @@ export function createMcpServer({
       }
     }
 
-    if (name === 'skydive_act') {
+    if (name === 'freedive_act') {
       if (args.actions !== undefined && args.command !== undefined) {
         throw Error('Provide either actions or command, not both')
       }
@@ -401,7 +402,7 @@ export function createMcpServer({
       const cmd = !args.actions && typeof args.command === 'string' ? args.command.trim() : ''
       if (live && cmd) {
         if (!bridge) {
-          throw Error('Desktop bridge not configured. Set SKYDIVE_MCP_PORT and SKYDIVE_MCP_TOKEN on both Open Skydive and the MCP server.')
+          throw Error('Desktop bridge not configured. Set FREEDIVE_MCP_PORT and FREEDIVE_MCP_TOKEN on both FreeDive and the MCP server.')
         }
         // Validate syntax locally first, then hand the command to the desktop Session so
         // local OCR and post-hover verifyOcrClick execute against the live screen.
@@ -428,7 +429,7 @@ export function createMcpServer({
           if (live) throw Error('Use command (not raw locate actions) for live OCR label clicks')
           if (!labels) {
             const dataUrl = await getImage(args, signal)
-            labels = await ocr.scan(dataUrl, signal, args.ocr_lang || env.SKYDIVE_OCR_LANG || 'eng')
+            labels = await ocr.scan(dataUrl, signal, args.ocr_lang || env.FREEDIVE_OCR_LANG || 'eng')
           }
           resolved.push(action(resolveLabel(item, labels)))
         } else {
@@ -445,7 +446,7 @@ export function createMcpServer({
                   mode: 'dry-run',
                   actions: resolved,
                   descriptions: resolved.map(describe),
-                  note: 'Pass live: true with an active Open Skydive desktop bridge to execute with approval and pointer takeover.',
+                  note: 'Pass live: true with an active FreeDive desktop bridge to execute with approval and pointer takeover.',
                 },
                 null,
                 2,
@@ -455,7 +456,7 @@ export function createMcpServer({
         }
       }
       if (!bridge) {
-        throw Error('Desktop bridge not configured. Set SKYDIVE_MCP_PORT and SKYDIVE_MCP_TOKEN on both Open Skydive and the MCP server.')
+        throw Error('Desktop bridge not configured. Set FREEDIVE_MCP_PORT and FREEDIVE_MCP_TOKEN on both FreeDive and the MCP server.')
       }
       const res = await bridge.act(resolved, args.goal || 'MCP action', signal)
       return {
@@ -472,10 +473,10 @@ export function createMcpServer({
       }
     }
 
-    if (name === 'skydive_stop') {
+    if (name === 'freedive_stop') {
       const previous = pending
       pending = new AbortController()
-      previous.abort(Error('Cancelled by skydive_stop'))
+      previous.abort(Error('Cancelled by freedive_stop'))
       if (!bridge) {
         return {
           content: [{ type: 'text', text: JSON.stringify({ mode: 'dry-run', stopped: false }, null, 2) }],
@@ -504,7 +505,7 @@ export function createMcpServer({
           result: {
             protocolVersion: PROTOCOL,
             capabilities: { tools: {} },
-            serverInfo: { name: 'open-skydive', version: VERSION },
+            serverInfo: { name: 'free-dive', version: VERSION },
           },
         }
       }
@@ -553,7 +554,7 @@ export function createMcpServer({
       // Keep ping and emergency stop responsive even if a network tool call is in flight.
       const immediate =
         parsed?.method === 'ping' ||
-        (parsed?.method === 'tools/call' && parsed?.params?.name === 'skydive_stop')
+        (parsed?.method === 'tools/call' && parsed?.params?.name === 'freedive_stop')
       // Bind queued calls to their original stop signal before they start.
       const signal = pending.signal
       const run = async () => {
@@ -584,5 +585,6 @@ function isMain() {
 }
 
 if (isMain()) {
+  adoptLegacyEnv(process.env)
   createMcpServer().startStdio()
 }

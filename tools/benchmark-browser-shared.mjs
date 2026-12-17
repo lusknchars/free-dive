@@ -19,7 +19,7 @@ export async function privateDisplay(report, check) {
       process.getuid() > 0 &&
       process.geteuid() > 0 &&
       /^:[0-9]+$/.test(display) &&
-      display === process.env.SKYDIVE_PRIVATE_XVFB,
+      display === process.env.FREEDIVE_PRIVATE_XVFB,
     report.stage,
   )
   const pid = (await readFile('/tmp/.X' + display.slice(1) + '-lock', 'utf8')).trim()
@@ -159,8 +159,8 @@ export async function launchAgent(env, profile, report) {
     '--ozone-platform=x11',
     '--autoplay-policy=no-user-gesture-required',
   ]
-  if (process.env.SKYDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
-  const exe = process.env.SKYDIVE_TEST_EXECUTABLE
+  if (process.env.FREEDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
+  const exe = process.env.FREEDIVE_TEST_EXECUTABLE
   report.stage = 'Electron launch'
   return _electron.launch({
     executablePath: exe || createRequire(import.meta.url)('electron'),

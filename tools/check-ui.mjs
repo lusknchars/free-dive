@@ -7,7 +7,7 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
 
-const standalone = process.env.SKYDIVE_TEST_URL || pathToFileURL(resolve('out/open-skydive.html')).href
+const standalone = process.env.FREEDIVE_TEST_URL || pathToFileURL(resolve('out/free-dive.html')).href
 const server = start(0)
 await once(server, 'listening')
 const origin = 'http://127.0.0.1:' + server.address().port
@@ -23,7 +23,7 @@ try {
     [standalone, 'zh', 390, 844],
     [standalone, 'en', 390, 844],
   ]) {
-    if (url.startsWith('file:') && !existsSync('out/open-skydive.html'))
+    if (url.startsWith('file:') && !existsSync('out/free-dive.html'))
       throw Error('Run npm run build:demo first')
     const page = await browser.newPage({ viewport: { width, height }, locale: lang })
     page.on('console', (m) => {
@@ -41,8 +41,8 @@ try {
     assert(await $('#launch').isHidden())
     assert(await $('#home').isHidden())
     assert(await $('#launchSettings').isHidden())
-    if (process.env.SKYDIVE_SCREENSHOTS)
-      await page.screenshot({ path: process.env.SKYDIVE_SCREENSHOTS + '/ui-' + lang + width + '.png' })
+    if (process.env.FREEDIVE_SCREENSHOTS)
+      await page.screenshot({ path: process.env.FREEDIVE_SCREENSHOTS + '/ui-' + lang + width + '.png' })
     await $('#prompt').fill('draft')
     await $('#runDemo').click()
     await wait('done')

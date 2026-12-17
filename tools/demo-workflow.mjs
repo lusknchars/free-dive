@@ -15,16 +15,16 @@ const mode = process.argv[2] ?? 'quotes'
 const output = resolve(process.argv[3] ?? 'out/workflows')
 if (!['quotes', 'agenda'].includes(mode)) throw Error('Use quotes or agenda')
 const live = mode === 'quotes'
-const wav = resolve(process.env.SKYDIVE_TEST_WAV ?? 'out/agenda.wav')
-if (!/^:\d+$/.test(process.env.DISPLAY) || process.env.DISPLAY !== process.env.SKYDIVE_PRIVATE_XVFB) {
-  throw Error('Set SKYDIVE_PRIVATE_XVFB to the DISPLAY of a private Xvfb instance')
+const wav = resolve(process.env.FREEDIVE_TEST_WAV ?? 'out/agenda.wav')
+if (!/^:\d+$/.test(process.env.DISPLAY) || process.env.DISPLAY !== process.env.FREEDIVE_PRIVATE_XVFB) {
+  throw Error('Set FREEDIVE_PRIVATE_XVFB to the DISPLAY of a private Xvfb instance')
 }
-if (live && process.env.SKYDIVE_TEST_MODEL !== '1')
-  throw Error('Set SKYDIVE_TEST_MODEL=1 to run the live quote workflow')
+if (live && process.env.FREEDIVE_TEST_MODEL !== '1')
+  throw Error('Set FREEDIVE_TEST_MODEL=1 to run the live quote workflow')
 await mkdir(output, { recursive: true })
-const profile = await mkdtemp(join(tmpdir(), 'skydive-workflow-'))
+const profile = await mkdtemp(join(tmpdir(), 'free-dive-workflow-'))
 const args = ['--disable-gpu', '--disable-dev-shm-usage', '--lang=en-US', '--user-data-dir=' + profile]
-if (process.env.SKYDIVE_TEST_NO_SANDBOX === '1') args.push('--no-sandbox')
+if (process.env.FREEDIVE_TEST_NO_SANDBOX === '1') args.push('--no-sandbox')
 if (!live)
   args.push('--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=' + wav + '%noloop')
 const desktop = await _electron.launch({

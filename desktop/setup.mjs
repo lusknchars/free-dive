@@ -69,7 +69,7 @@ function connection(input) {
 export function draftConfig(input, base = {}) {
   const { provider, token, baseUrl, model, alternate } = connection(input)
   // Neither the project .env nor inherited variables may fill missing keys.
-  const local = { SKYDIVE_ASR_DIR: base.voicePath, SKYDIVE_OCR_LANG: base.ocrLang, VALEN_DISABLED: '1' }
+  const local = { FREEDIVE_ASR_DIR: base.voicePath, FREEDIVE_OCR_LANG: base.ocrLang, VALEN_DISABLED: '1' }
   if (provider === 'deepseek') return loadConfig(devNull, { ...local, DEEPSEEK_API_KEY: token })
   if (provider === 'anthropic')
     return loadConfig(devNull, { ...local, ANTHROPIC_API_KEY: token, ANTHROPIC_MODEL: model })
@@ -78,8 +78,8 @@ export function draftConfig(input, base = {}) {
   return loadConfig(devNull, {
     ...local,
     ...(provider === 'proxy' ? { BASE_URL: baseUrl, AUTH_TOKEN: token } : { OPENAI_API_KEY: token }),
-    SKYDIVE_MODEL: model,
-    SKYDIVE_ALTERNATE_MODEL: alternate,
+    FREEDIVE_MODEL: model,
+    FREEDIVE_ALTERNATE_MODEL: alternate,
   })
 }
 

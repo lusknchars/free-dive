@@ -29,7 +29,7 @@ const errors = []
 const imageKey = 'image-fixture-key'
 const imageGoal = 'Click Sunset'
 const imageRevision = 'Click Forest instead.'
-const nativeDecider = process.env.SKYDIVE_TEST_DUAL_DECIDER || 'valen'
+const nativeDecider = process.env.FREEDIVE_TEST_DUAL_DECIDER || 'valen'
 const targetTimeouts = new Set(['fast-target-timeout', 'both-targets-timeout'])
 const nativeScenarios = new Set([
   'single', 'double', 'disagree', 'stream', 'stream-broken', 'stream-revision', ...targetTimeouts,
@@ -281,11 +281,11 @@ const server = createServer(async (req, res) => {
 
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
 const endpoint = 'http://127.0.0.1:' + server.address().port
-const profile = await mkdtemp(join(tmpdir(), 'open-skydive-dual-brain-'))
+const profile = await mkdtemp(join(tmpdir(), 'free-dive-dual-brain-'))
 const flags = ['--user-data-dir=' + profile, '--disable-gpu', '--disable-dev-shm-usage']
 if (process.platform === 'darwin') flags.push('--use-mock-keychain')
-if (process.env.SKYDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
-const executable = process.env.SKYDIVE_TEST_EXECUTABLE
+if (process.env.FREEDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
+const executable = process.env.FREEDIVE_TEST_EXECUTABLE
 let app
 try {
   app = await _electron.launch({
@@ -298,14 +298,14 @@ try {
       CHAT_MODEL: 'image-fixture',
       BASE_URL: endpoint + '/planner',
       AUTH_TOKEN: plannerKey,
-      SKYDIVE_MODEL: plannerModel,
-      SKYDIVE_ALTERNATE_MODEL: 'gpt-5-mini',
+      FREEDIVE_MODEL: plannerModel,
+      FREEDIVE_ALTERNATE_MODEL: 'gpt-5-mini',
       VALEN_API_URL: endpoint + '/decider',
       VALEN_API_KEY: '',
       VALEN_DISABLED: '0',
       VALEN_MODEL: 'valen-4b',
-      SKYDIVE_GOAL_DECIDER: 'valen',
-      SKYDIVE_DUAL_DECIDER: nativeDecider,
+      FREEDIVE_GOAL_DECIDER: 'valen',
+      FREEDIVE_DUAL_DECIDER: nativeDecider,
     },
   })
   const page = await app.firstWindow()
@@ -321,8 +321,8 @@ try {
       timeout: 10000,
     })
   const capture = async (name) => {
-    if (process.env.SKYDIVE_SCREENSHOTS)
-      await page.screenshot({ path: join(process.env.SKYDIVE_SCREENSHOTS, name + '.png') })
+    if (process.env.FREEDIVE_SCREENSHOTS)
+      await page.screenshot({ path: join(process.env.FREEDIVE_SCREENSHOTS, name + '.png') })
   }
   const waitCall = async (provider, stage, field) => {
     for (let attempt = 0; attempt < 300; attempt++) {

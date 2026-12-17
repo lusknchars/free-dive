@@ -16,7 +16,7 @@ import { voiceOptions, voiceProfile } from './voice-trial.mjs'
 import { toPoint } from '../src/actions.mjs'
 
 const usage = [
-  'SKYDIVE_PRIVATE_XVFB=$DISPLAY node tools/benchmark-voice-desktop.mjs [--route vision] [--brain single|dual]',
+  'FREEDIVE_PRIVATE_XVFB=$DISPLAY node tools/benchmark-voice-desktop.mjs [--route vision] [--brain single|dual]',
   '  --env .env --audio synthetic.wav (--label Sunset | --sequence Sunset,Forest,Inbox)',
   '  --layout 0 [--baseline | --plan-only | --continuous [--prelocate]]',
   'Non-root Linux. Use a private empty Xvfb display with xdotool and a compositor.',
@@ -238,7 +238,7 @@ async function trial(options) {
   await privateDisplay(report, check)
   report.stage = 'audio'
   const wav = await readWave(audio, check)
-  profile = await mkdtemp(join(tmpdir(), 'skydive-voice-'))
+  profile = await mkdtemp(join(tmpdir(), 'free-dive-voice-'))
   app = await launchAgent(env, profile, report)
   app.on('console', (msg) => {
     const match = /^timing ([a-zA-Z]+) (-?\d+(?:\.\d+)?)$/.exec(msg.text())

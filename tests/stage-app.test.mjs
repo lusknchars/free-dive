@@ -25,8 +25,8 @@ test('the desktop package includes all local imports of the app and speech worke
 
 test('stageApp resolves lockfile keys and ONNX runtime libraries across Windows and POSIX targets', () => {
   const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')).packages
-  const temp = mkdtempSync(join(tmpdir(), 'skydive-stage-app-'))
-  const previous = process.env.SKYDIVE_NATIVE_MODULES
+  const temp = mkdtempSync(join(tmpdir(), 'free-dive-stage-app-'))
+  const previous = process.env.FREEDIVE_NATIVE_MODULES
   try {
     const cases = [
       {
@@ -65,7 +65,7 @@ test('stageApp resolves lockfile keys and ONNX runtime libraries across Windows 
       const runtimePath = join(sherpaDir, runtime)
       writeFileSync(runtimePath, '')
 
-      process.env.SKYDIVE_NATIVE_MODULES = native
+      process.env.FREEDIVE_NATIVE_MODULES = native
       const bundled = stageApp(target, out)
       const expectedRuntime = join('node_modules', sherpa, runtime)
       const expectedKoffi = join('node_modules', koffi, binding, 'koffi.node')
@@ -78,8 +78,8 @@ test('stageApp resolves lockfile keys and ONNX runtime libraries across Windows 
       assert.throws(() => stageApp(target), /Missing ONNX runtime/)
     }
   } finally {
-    if (previous === undefined) delete process.env.SKYDIVE_NATIVE_MODULES
-    else process.env.SKYDIVE_NATIVE_MODULES = previous
+    if (previous === undefined) delete process.env.FREEDIVE_NATIVE_MODULES
+    else process.env.FREEDIVE_NATIVE_MODULES = previous
     rmSync(temp, { recursive: true, force: true })
   }
 })

@@ -77,8 +77,8 @@ export async function checkIncrementalUI(browser, origin, lang) {
   const emit = (op, data) => page.evaluate(([op, data]) => window.receive(op, data), [op, data])
   const url = origin + '/ui/index.html?lang=' + lang
   const screenshot = async (name) => {
-    if (process.env.SKYDIVE_SCREENSHOTS)
-      await page.screenshot({ path: process.env.SKYDIVE_SCREENSHOTS + '/' + name + '-' + lang + '.png' })
+    if (process.env.FREEDIVE_SCREENSHOTS)
+      await page.screenshot({ path: process.env.FREEDIVE_SCREENSHOTS + '/' + name + '-' + lang + '.png' })
   }
   await page.setViewportSize({ width: 1120, height: 820 })
   await page.goto(url + '&fresh')

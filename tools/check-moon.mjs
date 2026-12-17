@@ -8,8 +8,8 @@ import { join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 
 const dir = await mkdtemp(join(tmpdir(), 'sky-moon-'))
-const exe = process.env.SKYDIVE_TEST_EXECUTABLE
-const wav = process.env.SKYDIVE_POSTER_WAV
+const exe = process.env.FREEDIVE_TEST_EXECUTABLE
+const wav = process.env.FREEDIVE_POSTER_WAV
 const flags = [
   '--user-data-dir=' + dir,
   '--disable-gpu',
@@ -19,7 +19,7 @@ const flags = [
   '--use-mock-keychain',
 ]
 if (wav) flags.push('--use-file-for-fake-audio-capture=' + resolve(wav) + '%noloop')
-if (process.env.SKYDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
+if (process.env.FREEDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
 const app = await _electron.launch({
   executablePath: exe || createRequire(import.meta.url)('electron'),
   args: exe ? flags : [...flags, '.'],
@@ -28,7 +28,7 @@ try {
   const win = await app.firstWindow()
   win.setDefaultTimeout(15000)
   const $ = (id) => win.locator('#' + id)
-  const dest = process.env.SKYDIVE_SCREENSHOTS
+  const dest = process.env.FREEDIVE_SCREENSHOTS
   const errors = []
   win.on('pageerror', (e) => errors.push(e.message))
   await openPractice(win)

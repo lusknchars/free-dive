@@ -9,18 +9,18 @@ import { _electron } from 'playwright-core'
 import { openPractice } from './launch-practice.mjs'
 import assert from 'node:assert/strict'
 
-if (!/^:\d+$/.test(process.env.DISPLAY) || process.env.DISPLAY !== process.env.SKYDIVE_PRIVATE_XVFB) {
-  throw Error('Only run on a private Xvfb instance. Set SKYDIVE_PRIVATE_XVFB to its DISPLAY.')
+if (!/^:\d+$/.test(process.env.DISPLAY) || process.env.DISPLAY !== process.env.FREEDIVE_PRIVATE_XVFB) {
+  throw Error('Only run on a private Xvfb instance. Set FREEDIVE_PRIVATE_XVFB to its DISPLAY.')
 }
 const run = (...args) => execFileSync('xdotool', args.map(String)).toString().trim()
-const tmp = await mkdtemp(join(tmpdir(), 'open-skydive-x11-'))
+const tmp = await mkdtemp(join(tmpdir(), 'free-dive-x11-'))
 const flags = ['--disable-dev-shm-usage', '--disable-gpu', '--user-data-dir=' + tmp]
-if (process.env.SKYDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
+if (process.env.FREEDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
 const app = await _electron.launch({
-  executablePath: process.env.SKYDIVE_TEST_EXECUTABLE || createRequire(import.meta.url)('electron'),
-  args: process.env.SKYDIVE_TEST_EXECUTABLE ? flags : [...flags, '.'],
+  executablePath: process.env.FREEDIVE_TEST_EXECUTABLE || createRequire(import.meta.url)('electron'),
+  args: process.env.FREEDIVE_TEST_EXECUTABLE ? flags : [...flags, '.'],
 })
-const dir = process.env.SKYDIVE_SCREENSHOTS
+const dir = process.env.FREEDIVE_SCREENSHOTS
 try {
   const page = await app.firstWindow()
   await openPractice(page)
@@ -127,7 +127,7 @@ try {
   run('keyup', 'Escape')
   await page.waitForSelector('body:not(.desktop)', { timeout: 4000 })
   console.log('Double Escape exited desktop mode')
-  if (process.env.SKYDIVE_TEST_OCR === '1') {
+  if (process.env.FREEDIVE_TEST_OCR === '1') {
     // A duplicate label outside the selected area would make an uncropped match ambiguous.
     await notes.evaluate(() => {
       const twin = document.createElement('button')
@@ -213,7 +213,7 @@ try {
       document.querySelector('main button').textContent = 'Save note'
     })
   }
-  if (process.env.SKYDIVE_TEST_MODEL === '1') {
+  if (process.env.FREEDIVE_TEST_MODEL === '1') {
     // This test is opt-in. The private display must contain only this fixture.
     await page.locator('#computer').click()
     await page.locator('#mode').selectOption('vision')

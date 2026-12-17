@@ -28,7 +28,7 @@ The Apple graph command takes a JSON object with an `inventory_evidence` array a
 
 ## Reimplemented behavior
 
-| Public behavior | Open Skydive |
+| Public behavior | FreeDive |
 | --- | --- |
 | Speak or type and redirect a task | Streaming speech recognition runs locally. Stable clauses can start a step while the user continues speaking. A newer request cancels the previous action queue. |
 | Take over with input | Pointer activity or external keyboard activity interrupts work. Resume is explicit. Stop invalidates outstanding approvals. Double Escape within one second exits control. |
@@ -37,4 +37,4 @@ The Apple graph command takes a JSON object with an `inventory_evidence` array a
 | Independent click check | Dual requests a fresh localization from the same model using the same screenshot. A mismatch or timeout cancels the click. |
 | Sensitive actions | Default desktop review for clicks, text, key presses and drags. Navigation and scrolling may run immediately. |
 
-These are design choices in [Open Skydive](performance.md#duplex-controls). The public artifacts do not establish the original model, internal network protocol, safety classifiers, exact timings or mechanism for mid-utterance actions. No speed comparison with the official app follows from this inspection.
+These are design choices in [FreeDive](performance.md#duplex-controls). The public artifacts do not establish the original model, internal network protocol, safety classifiers, exact timings or mechanism for mid-utterance actions. No speed comparison with the official app follows from this inspection.

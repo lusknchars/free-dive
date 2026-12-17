@@ -56,7 +56,7 @@ test('runDoctor detects Linux Wayland-only sessions and missing Tesseract gracef
     platform: 'linux',
     nodeVersion: '22.12.0',
     env: { DISPLAY: ':0', XDG_SESSION_TYPE: 'wayland' },
-    config: loadConfig('/missing', { SKYDIVE_MODEL: '   ' }),
+    config: loadConfig('/missing', { FREEDIVE_MODEL: '   ' }),
     exec: async () => {
       throw Error('ENOENT')
     },
@@ -65,5 +65,5 @@ test('runDoctor detects Linux Wayland-only sessions and missing Tesseract gracef
   const xwDisplay = xwayland.checks.find((c) => c.id === 'display')
   assert.equal(xwDisplay.status, 'warn')
   assert.match(xwDisplay.detail, /XDG_SESSION_TYPE=wayland/)
-  assert.equal(loadConfig('/missing', { SKYDIVE_MODEL: '   ' }).model, 'gpt-5-mini')
+  assert.equal(loadConfig('/missing', { FREEDIVE_MODEL: '   ' }).model, 'gpt-5-mini')
 })

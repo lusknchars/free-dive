@@ -36,7 +36,7 @@ test('native providers use only the selected credential, model and URL for goal 
     ['decisions', 'https://custom.invalid/prefix/v1/decisions', 'custom-fast', 'private-custom'],
     ['jev', 'https://api.typesafe.ai/v1/systemone', 'jev-1.14', 'private-jev'],
   ]) {
-    const provider = await source({ ...env, SKYDIVE_DUAL_DECIDER: id })
+    const provider = await source({ ...env, FREEDIVE_DUAL_DECIDER: id })
     assert.doesNotMatch(JSON.stringify(provider), /private-/)
     const result = await nativeGoalVerifier(provider).decide(
       { goal: 'Select red', visibleState: { selection: 'Blue' } },
@@ -57,11 +57,11 @@ test('native providers use only the selected credential, model and URL for goal 
 
 test('explicit profiles never silently use another service, and no unrelated URL can break startup', async () => {
   for (const id of ['proxy', 'decisions', 'jev', 'planner', 'constructor'])
-    assert.equal(select({ SKYDIVE_DUAL_DECIDER: id, OPENAI_API_KEY: 'not-a-decision-key' }), null)
+    assert.equal(select({ FREEDIVE_DUAL_DECIDER: id, OPENAI_API_KEY: 'not-a-decision-key' }), null)
   assert.equal(select({ ...env, DECISION_BASE_URL: 'invalid' }).name, 'Valen')
   assert.equal(select({ VALEN_DISABLED: '1' }), null)
-  assert.equal((await source({ ...env, VALEN_DISABLED: '1', SKYDIVE_DUAL_DECIDER: 'proxy' })).name, 'llm-proxy')
-  assert.equal((await source({ ...env, SKYDIVE_DUAL_DECIDER: 'proxy', DECISION_MODEL: '' })).model, 'valen-4b')
+  assert.equal((await source({ ...env, VALEN_DISABLED: '1', FREEDIVE_DUAL_DECIDER: 'proxy' })).name, 'llm-proxy')
+  assert.equal((await source({ ...env, FREEDIVE_DUAL_DECIDER: 'proxy', DECISION_MODEL: '' })).model, 'valen-4b')
   assert.equal(requiresSave('先别保存'), false)
   assert.equal(requiresSave('分别保存'), true)
 })

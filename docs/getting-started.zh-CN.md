@@ -1,10 +1,10 @@
-# 第一次使用 Open Skydive
+# 第一次使用 FreeDive
 
 [English](getting-started.md) · [下载桌面版](../README.zh-CN.md#download) · [从源码运行](../README.zh-CN.md#build)
 
 ## 1. 离线改一张海报
 
-**无需账号、密钥、语音包或桌面权限。** v0.4.0 安装版直接打开练习画布。从 `main` 运行时，先点 **进入练习画布**。[单文件 HTML](open-skydive.html?raw=true) 仅支持页面内练习。
+**无需账号、密钥、语音包或桌面权限。** v0.4.0 安装版直接打开练习画布。从 `main` 运行时，先点 **进入练习画布**。[单文件 HTML](free-dive.html?raw=true) 仅支持页面内练习。
 
 打开 **♫ 夜航现场 → 海报**，粘贴这句话并按 Enter。
 
@@ -31,9 +31,9 @@
 
 **双脑** 默认还会把工作区截图和语音转写发送给 Valen 4B，用于判断语音意图、核对点击目标、评估风险和检查操作结果。两边定位不一致时会取消点击，桌面点击仍需你确认。额外请求可能增加延迟和费用。
 
-安装版使用 Jev 时，启动前设置环境变量 `SKYDIVE_DUAL_DECIDER=jev` 和自己的 `TYPESAFE_API_KEY`，重启后核对接收方为 `https://api.typesafe.ai`。安装包不含内部代理适配器，也不附带密钥。也可以接入[其他决策模型](performance.md#decision-providers)。这项选择独立于文字规划器的 `SKYDIVE_GOAL_DECIDER`。参见[双脑实测及速度分析](dual-decision.zh-CN.md)。
+安装版使用 Jev 时，启动前设置环境变量 `FREEDIVE_DUAL_DECIDER=jev` 和自己的 `TYPESAFE_API_KEY`，重启后核对接收方为 `https://api.typesafe.ai`。安装包不含内部代理适配器，也不附带密钥。也可以接入[其他决策模型](performance.md#decision-providers)。这项选择独立于文字规划器的 `FREEDIVE_GOAL_DECIDER`。参见[双脑实测及速度分析](dual-decision.zh-CN.md)。
 
-任务中可以说「改口，标题照旧，改选晚场」。一旦识别为修改，待确认的旧动作就会失效，应用按新要求重新观察界面。若希望由同一规划模型复核点击，在 `.env` 设置 `SKYDIVE_DUAL_DECIDER=planner` 后重启。
+任务中可以说「改口，标题照旧，改选晚场」。一旦识别为修改，待确认的旧动作就会失效，应用按新要求重新观察界面。若希望由同一规划模型复核点击，在 `.env` 设置 `FREEDIVE_DUAL_DECIDER=planner` 后重启。
 
 **选择共享范围**
 
@@ -49,7 +49,7 @@
 <details>
 <summary>DeepSeek Flash 文本模式的可选核验</summary>
 
-开启「用决策模型核对任务结果」后，应用可在本地检查练习画布上的收藏、取消收藏和重置。其他任务由核验模型根据目标和当前 OCR 文字或画布状态判断，同时规划模型准备下一步。证据不足或超时就由规划模型继续。此选项默认关闭。启用后默认使用 Valen，也可配置 `SKYDIVE_GOAL_DECIDER=jev` 和 `TYPESAFE_API_KEY`。执行中或暂停后，可在原窗口用「改口」修改任务。
+开启「用决策模型核对任务结果」后，应用可在本地检查练习画布上的收藏、取消收藏和重置。其他任务由核验模型根据目标和当前 OCR 文字或画布状态判断，同时规划模型准备下一步。证据不足或超时就由规划模型继续。此选项默认关闭。启用后默认使用 Valen，也可配置 `FREEDIVE_GOAL_DECIDER=jev` 和 `TYPESAFE_API_KEY`。执行中或暂停后，可在原窗口用「改口」修改任务。
 
 </details>
 

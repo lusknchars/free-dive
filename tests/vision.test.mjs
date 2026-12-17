@@ -55,7 +55,7 @@ test('switching is explicit, uses one endpoint and never changes the default OCR
     BASE_URL: 'https://example.invalid/private/deployment',
     AUTH_TOKEN: 'proxy-only',
     OPENAI_API_KEY: 'other-key',
-    SKYDIVE_ALTERNATE_MODEL: 'gpt-6-luna',
+    FREEDIVE_ALTERNATE_MODEL: 'gpt-6-luna',
   })
   assert.equal(selectModel(pair).model, 'deepseek-v4.1-flash')
   assert.equal(selectModel(pair).textOnly, true)
@@ -79,14 +79,14 @@ test('switching is explicit, uses one endpoint and never changes the default OCR
 })
 
 test('alternate is opt-in and does not change an existing image model or provider credentials', () => {
-  const env = { BASE_URL: 'https://example.invalid', SKYDIVE_MODEL: 'gpt-6-luna', OPENAI_API_KEY: 'other' }
-  for (const name of [undefined, '', '  ', env.SKYDIVE_MODEL]) {
-    const single = loadConfig('/missing', { ...env, SKYDIVE_ALTERNATE_MODEL: name })
+  const env = { BASE_URL: 'https://example.invalid', FREEDIVE_MODEL: 'gpt-6-luna', OPENAI_API_KEY: 'other' }
+  for (const name of [undefined, '', '  ', env.FREEDIVE_MODEL]) {
+    const single = loadConfig('/missing', { ...env, FREEDIVE_ALTERNATE_MODEL: name })
     assert.equal(single.textOnly, false)
     assert.equal(modelMenu(single).alternate, null)
     assert.throws(() => selectModel(single, 'alternate'), /未配置/)
   }
-  const pair = loadConfig('/missing', { ...env, SKYDIVE_ALTERNATE_MODEL: 'deepseek-v4.1-flash' })
+  const pair = loadConfig('/missing', { ...env, FREEDIVE_ALTERNATE_MODEL: 'deepseek-v4.1-flash' })
   assert.equal(selectModel(pair, 'alternate').textOnly, true)
   assert.equal(selectModel(pair, 'alternate').effort, undefined)
   assert.equal(selectModel(pair, 'alternate').token, undefined)
@@ -102,8 +102,8 @@ test('only plain or four-digit DeepSeek Flash IDs route both model slots to OCR'
     ['-1017-image', false],
   ]) {
     const model = 'deepseek-v4.1-flash' + suffix
-    const primary = loadConfig('/missing', { SKYDIVE_MODEL: model })
-    const pair = loadConfig('/missing', { SKYDIVE_ALTERNATE_MODEL: model })
+    const primary = loadConfig('/missing', { FREEDIVE_MODEL: model })
+    const pair = loadConfig('/missing', { FREEDIVE_ALTERNATE_MODEL: model })
     assert.equal(selectModel(primary).textOnly, textOnly, 'primary ' + model)
     assert.equal(selectModel(pair, 'alternate').textOnly, textOnly, 'alternate ' + model)
   }

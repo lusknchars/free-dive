@@ -7,24 +7,24 @@ import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 
-const userData = await mkdtemp(join(tmpdir(), 'open-skydive-test-'))
+const userData = await mkdtemp(join(tmpdir(), 'free-dive-test-'))
 const flags = [
   '--user-data-dir=' + userData,
   '--disable-gpu',
   '--disable-dev-shm-usage',
   '--use-fake-device-for-media-stream',
 ]
-const wav = process.env.SKYDIVE_TEST_WAV
+const wav = process.env.FREEDIVE_TEST_WAV
 if (wav) flags.push('--use-file-for-fake-audio-capture=' + resolve(wav) + '%noloop')
 // Tests never need access to a real macOS Keychain.
 if (process.platform === 'darwin') flags.push('--use-mock-keychain')
-if (process.env.SKYDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
+if (process.env.FREEDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
 const app = await _electron.launch({
-  executablePath: process.env.SKYDIVE_TEST_EXECUTABLE || createRequire(import.meta.url)('electron'),
-  args: process.env.SKYDIVE_TEST_EXECUTABLE ? flags : [...flags, '.'],
+  executablePath: process.env.FREEDIVE_TEST_EXECUTABLE || createRequire(import.meta.url)('electron'),
+  args: process.env.FREEDIVE_TEST_EXECUTABLE ? flags : [...flags, '.'],
   timeout: 30000,
 })
-const screenshots = process.env.SKYDIVE_SCREENSHOTS
+const screenshots = process.env.FREEDIVE_SCREENSHOTS
 const errors = []
 app.on('console', (msg) => {
   if (/^timing [a-zA-Z]+ [0-9]+$/.test(msg.text())) console.log(msg.text())
@@ -87,13 +87,13 @@ try {
     await $('#reset').click()
     console.log('Reopened local ASR, second audio command passed')
   }
-  if (process.env.SKYDIVE_TEST_SWITCH === '1') {
+  if (process.env.FREEDIVE_TEST_SWITCH === '1') {
     // Inspect consent and switch twice without making any model request.
     await $('#config').click()
     await $('#mode').selectOption('alternate')
     assert.match(await $('#notice').innerText(), /screenshot|截图/)
     await $('#apply').click()
-    assert.equal(await $('#model').innerText(), process.env.SKYDIVE_ALTERNATE_MODEL)
+    assert.equal(await $('#model').innerText(), process.env.FREEDIVE_ALTERNATE_MODEL)
     await $('#config').click()
     assert.equal(await $('#mode').inputValue(), 'alternate')
     await $('#mode').selectOption('vision')
@@ -102,7 +102,7 @@ try {
     assert.equal(await $('#model').innerText(), 'deepseek-v4.1-flash')
     console.log('Model switching and per-mode screen consent passed')
   }
-  if (process.env.SKYDIVE_TEST_MODEL === '1') {
+  if (process.env.FREEDIVE_TEST_MODEL === '1') {
     await $('#config').click()
     await $('#mode').selectOption('vision')
     await $('#apply').click()

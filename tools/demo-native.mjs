@@ -1,8 +1,8 @@
 // Run only inside a private 1280 × 800 Xvfb desktop with xcompmgr.
 // Requires Playwright Chromium, FFmpeg, Tesseract (eng), xdotool, Xvfb and a compositor.
 // npx playwright-core install chromium
-// xvfb-run -a -s "-screen 0 1280x800x24" sh -c 'xcompmgr -n & SKYDIVE_PRIVATE_XVFB=$DISPLAY node tools/demo-native.mjs'
-// For the Chinese edition, set SKYDIVE_DEMO_LANG=zh.
+// xvfb-run -a -s "-screen 0 1280x800x24" sh -c 'xcompmgr -n & FREEDIVE_PRIVATE_XVFB=$DISPLAY node tools/demo-native.mjs'
+// For the Chinese edition, set FREEDIVE_DEMO_LANG=zh.
 // The document is local. Chromium's native Find, X11 keyboard events,
 // the control bar, the review prompts and the annotation are real.
 import { fieldGuide } from './field-guide.mjs'
@@ -17,25 +17,25 @@ import { fileURLToPath } from 'node:url'
 import { _electron, chromium } from 'playwright-core'
 import { openPractice } from './launch-practice.mjs'
 
-if (!/^:\d+$/.test(process.env.DISPLAY) || process.env.SKYDIVE_PRIVATE_XVFB !== process.env.DISPLAY) {
-  throw Error('Use a private Xvfb instance with SKYDIVE_PRIVATE_XVFB set to DISPLAY')
+if (!/^:\d+$/.test(process.env.DISPLAY) || process.env.FREEDIVE_PRIVATE_XVFB !== process.env.DISPLAY) {
+  throw Error('Use a private Xvfb instance with FREEDIVE_PRIVATE_XVFB set to DISPLAY')
 }
 const x = (...args) => execFileSync('xdotool', args.map(String)).toString().trim()
 assert.equal(x('getdisplaygeometry'), '1280 800')
 const root = fileURLToPath(new URL('../', import.meta.url))
-const zh = process.env.SKYDIVE_DEMO_LANG === 'zh'
+const zh = process.env.FREEDIVE_DEMO_LANG === 'zh'
 const stem = zh ? 'chromium-search-zh' : 'chromium-search'
 const locale = zh ? 'zh_CN.UTF-8' : 'en_US.UTF-8'
 const output = resolve(process.argv[2] || 'out/native')
 await mkdir(output, { recursive: true })
-const profile = await mkdtemp(join(tmpdir(), 'skydive-native-'))
+const profile = await mkdtemp(join(tmpdir(), 'free-dive-native-'))
 const flags = [
   '--disable-gpu',
   '--disable-dev-shm-usage',
   zh ? '--lang=zh-CN' : '--lang=en-US',
   '--disable-background-networking',
 ]
-if (process.env.SKYDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
+if (process.env.FREEDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
 const idle = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const log = []
 let app, browser, capture, started
@@ -88,7 +88,7 @@ try {
    header{display:flex;align-items:center;justify-content:space-between;padding:46px 44px}
    strong{display:block;color:white;font-size:27px;letter-spacing:-.7px;margin-bottom:9px}
    aside{text-align:right}
-   </style><header><div><strong>Open Skydive</strong>${chinese ? '本地指令 · 无需 API' : 'Local commands · No API'}</div>
+   </style><header><div><strong>FreeDive</strong>${chinese ? '本地指令 · 无需 API' : 'Local commands · No API'}</div>
    <aside><strong>Chromium</strong>${chinese ? '本地网页 · 脚本代为确认' : 'Local page · Scripted approvals'}</aside></header>`
     await wallpaper.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(bg))
     wallpaper.showInactive()
@@ -96,9 +96,9 @@ try {
     return control.getNativeWindowHandle().readUInt32LE(0)
   }, zh)
   browser = await chromium.launch({
-    executablePath: process.env.SKYDIVE_BROWSER || chromium.executablePath(),
+    executablePath: process.env.FREEDIVE_BROWSER || chromium.executablePath(),
     headless: false,
-    chromiumSandbox: process.env.SKYDIVE_TEST_NO_SANDBOX !== '1',
+    chromiumSandbox: process.env.FREEDIVE_TEST_NO_SANDBOX !== '1',
     ignoreDefaultArgs: ['--enable-automation'],
     args: [
       ...flags,

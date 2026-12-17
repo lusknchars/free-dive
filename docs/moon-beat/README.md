@@ -1,6 +1,6 @@
 # MOON BEAT
 
-[简体中文](#zh) · [35-second cut with sound](moon-beat.mp4?raw=true) · [Open Skydive](../../README.md)
+[简体中文](#zh) · [35-second cut with sound](moon-beat.mp4?raw=true) · [FreeDive](../../README.md)
 
 ### One sentence, three edits · 0.4.0 preview
 
@@ -30,7 +30,7 @@ The show starts with one melody. Ask for drums and bass, move the show to August
 
 We recorded [Open Skydive 6bc1da7](https://github.com/Valen-Team/open-skydive/commit/6bc1da741c70a5cb0e015bcdea4fea9db91d6f73) on isolated Linux X11 desktops. The two HTML samples run offline. For the music and seating clips, a script played synthetic Mandarin through a virtual microphone. The app transcribed it locally and sent screenshots and instructions to DeepSeek Flash to choose where to click. We checked actual page events. Earlier takes included repeated clicks and a false report of success.
 
-For the poster, a script submitted local commands and approved four actions in the app. Open Skydive interacted with Excalidraw 0.17.6 in Chromium. We enabled automatic approval for ordinary clicks in the isolated demos. Captions follow the intended words, including where speech recognition returned a homophone. We rendered the music from the instrument's recorded switch events and mixed sound effects into the clips.
+For the poster, a script submitted local commands and approved four actions in the app. FreeDive interacted with Excalidraw 0.17.6 in Chromium. We enabled automatic approval for ordinary clicks in the isolated demos. Captions follow the intended words, including where speech recognition returned a homophone. We rendered the music from the instrument's recorded switch events and mixed sound effects into the clips.
 
 <a id="zh"></a>
 

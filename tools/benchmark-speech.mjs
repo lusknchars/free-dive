@@ -67,7 +67,7 @@ function makeRunner(speed, create) {
 }
 
 function createSpeech(speed, onText) {
-  return new Speech(process.env.SKYDIVE_ASR_DIR, onText, speed)
+  return new Speech(process.env.FREEDIVE_ASR_DIR, onText, speed)
 }
 
 export function compareSpeech(paths, { decode = decodeFile, create = createSpeech } = {}) {

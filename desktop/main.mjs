@@ -23,7 +23,7 @@ import { watchPlanning } from './planning-watch.mjs'
 import { VoiceFlow, literalClicks } from './voice-flow.mjs'
 import { cancelled, unfinished, voiceLabel } from './voice-intent.mjs'
 import { Control } from './control.mjs'
-import { defaultVisionSlot, loadConfig, modelMenu, selectModel } from './config.mjs'
+import { adoptLegacyEnv, defaultVisionSlot, loadConfig, modelMenu, selectModel } from './config.mjs'
 import { createOcrReader, resolveLabel } from './ocr.mjs'
 import { screenRows, textPlan } from './text-model.mjs'
 import { executionSettings, nativePlanner, visualReviewer } from './native-route.mjs'
@@ -37,6 +37,7 @@ import { startBridge } from './bridge.mjs'
 
 const { app, BrowserWindow, Menu, globalShortcut, ipcMain, screen, shell, systemPreferences } = electron
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
+adoptLegacyEnv(process.env)
 const base = loadConfig(join(root, '.env'))
 const development = await developmentDecisions(base, app.isPackaged)
 const goalVerifier = createGoalVerifier(base, development)
@@ -119,7 +120,7 @@ async function image(signal, compact = false) {
 }
 
 function timing(stage, start) {
-  if (process.env.SKYDIVE_TIMINGS === '1')
+  if (process.env.FREEDIVE_TIMINGS === '1')
     console.info('timing', stage, Math.round(performance.now() - start))
 }
 
@@ -206,7 +207,7 @@ const targets = new ControlIndex({
       landmarks(electron.nativeImage, frame),
     ),
   trace(name, value) {
-    if (process.env.SKYDIVE_TIMINGS === '1') console.info('timing', name, Math.round(value))
+    if (process.env.FREEDIVE_TIMINGS === '1') console.info('timing', name, Math.round(value))
   },
 })
 const stream = new VisualStream({
@@ -332,7 +333,7 @@ async function unitPlan(task, frame, signal) {
   const unit = flow.units[flow.index]
   if (!unit) return [{ name: 'done', text: '已完成' }]
   if (unit.gesture === 'other') {
-    if (process.env.SKYDIVE_TIMINGS === '1') console.info('timing', 'voiceTailStep', flow.index + 1)
+    if (process.env.FREEDIVE_TIMINGS === '1') console.info('timing', 'voiceTailStep', flow.index + 1)
     flow.tail = { goal: unit.goal, offset: task.history.length }
     return null
   }
@@ -513,7 +514,7 @@ const host = {
       signal.throwIfAborted()
       const current = visualEvidence(electron.nativeImage, frame)
       if (inspectTarget(before, current, a)) return
-      if (process.env.SKYDIVE_TIMINGS === '1') {
+      if (process.env.FREEDIVE_TIMINGS === '1') {
         const beforeOk = inspectTarget(before, before, a),
           afterOk = inspectTarget(current, current, a)
         console.info('timing', 'targetCheck', Number(beforeOk) * 10 + Number(afterOk))
@@ -1111,7 +1112,7 @@ async function configure(options, notify = true) {
     throw Error('请设置 TypeSafe 官方密钥 TYPESAFE_API_KEY 或 JEV_API_KEY 后重启')
   if (settings.brain === 'dual' && !settings.guide && !fastProvider && base.dualDecider !== 'planner' &&
       !(base.dualDecider === 'valen' && !base.valenUrl))
-    throw Error('双脑决策服务配置不完整，请检查 SKYDIVE_DUAL_DECIDER、模型地址和密钥')
+    throw Error('双脑决策服务配置不完整，请检查 FREEDIVE_DUAL_DECIDER、模型地址和密钥')
   const { region } = settings
   if (region) {
     const d = screen.getPrimaryDisplay()
@@ -1484,11 +1485,11 @@ app.whenReady().then(async () => {
   })
   await win.loadFile(index)
   win.show()
-  if (process.env.SKYDIVE_MCP_PORT && process.env.SKYDIVE_MCP_TOKEN?.trim()) {
+  if (process.env.FREEDIVE_MCP_PORT && process.env.FREEDIVE_MCP_TOKEN?.trim()) {
     try {
       bridge = await startBridge({
-        port: Number(process.env.SKYDIVE_MCP_PORT),
-        token: process.env.SKYDIVE_MCP_TOKEN,
+        port: Number(process.env.FREEDIVE_MCP_PORT),
+        token: process.env.FREEDIVE_MCP_TOKEN,
         status: () => ({ desktop: !!control, guide: session.config.guide, phase: session.state.phase }),
         observe: (signal) => {
           if (!control) throw Error('请先开启桌面控制或桌面标注')
@@ -1517,7 +1518,7 @@ app.whenReady().then(async () => {
         },
       })
     } catch (e) {
-      console.error('[open-skydive] MCP bridge failed to start:', e?.message || e)
+      console.error('[free-dive] MCP bridge failed to start:', e?.message || e)
     }
   }
 })

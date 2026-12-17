@@ -6,8 +6,8 @@ import { recognize } from '../desktop/ocr.mjs'
 import { textPlan } from '../desktop/text-model.mjs'
 
 const config = loadConfig('.env')
-if (!config.token || process.env.SKYDIVE_TEST_MODEL !== '1')
-  throw Error('Configure a proxy, then set SKYDIVE_TEST_MODEL=1 to allow API calls')
+if (!config.token || process.env.FREEDIVE_TEST_MODEL !== '1')
+  throw Error('Configure a proxy, then set FREEDIVE_TEST_MODEL=1 to allow API calls')
 const n = Number(process.argv[2] ?? 3)
 if (!Number.isInteger(n) || n < 1 || n > 10) throw Error('Expected 1–10 trials')
 const image = 'data:image/jpeg;base64,' + readFileSync('tests/note.jpg').toString('base64')

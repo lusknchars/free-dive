@@ -1,4 +1,4 @@
-# Open Skydive 双脑实测
+# FreeDive 双脑实测
 
 **建议在内网先用 llm-proxy 上的 Valen 4B。** 优化后，双脑能在规划期间完成大部分定位和风险检查。这组测试里，双脑和单脑完成任务的速度接近。双脑多做了独立复核，每次成功任务的请求数中位数也由 3 次增至 15 次。
 
@@ -30,7 +30,7 @@
 
 安装版通过启动环境变量配置，开发源码版也可以使用项目 `.env`。重启应用，核对启动页显示的接收方，再选择双脑。决策服务会收到语音转写、任务上下文和截图。测试使用的内网代理是明文 HTTP，远程使用建议配置 HTTPS。
 
-| `SKYDIVE_DUAL_DECIDER` | 所需配置 |
+| `FREEDIVE_DUAL_DECIDER` | 所需配置 |
 | --- | --- |
 | `proxy`（仅开发源码版） | 使用已有 `BASE_URL` 和 `AUTH_TOKEN`，`DECISION_MODEL=valen-4b` |
 | `jev-proxy`（仅开发源码版） | 用 `BASE_URL` 和 `AUTH_TOKEN` 请求内网 `/v1/systemone`，`JEV_MODEL` 需在网关可用 |

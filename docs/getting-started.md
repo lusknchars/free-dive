@@ -1,10 +1,10 @@
-# Your first session with Open Skydive
+# Your first session with FreeDive
 
 [简体中文](getting-started.zh-CN.md) · [Download the app](../README.md#download) · [Run from source](../README.md#build)
 
 ## 1. Edit a poster offline
 
-**No account, key, speech pack or desktop permissions needed.** v0.4.0 opens on the practice canvas. On `main`, choose **Open practice canvas**. The [standalone HTML](open-skydive.html?raw=true) supports in-page exercises only.
+**No account, key, speech pack or desktop permissions needed.** v0.4.0 opens on the practice canvas. On `main`, choose **Open practice canvas**. The [standalone HTML](free-dive.html?raw=true) supports in-page exercises only.
 
 Open **♫ Moon Beat → Poster**, paste this command and press Enter.
 
@@ -31,9 +31,9 @@ Check the yellow background, **08.24** and the sticker. **Export** saves an edit
 
 **Dual** also sends workspace screenshots and speech transcripts to Valen 4B by default. It checks intent, targets, risk and visible results. A disagreement blocks the click. Desktop clicks still require your approval. Extra requests can add latency and cost.
 
-For Jev, set `SKYDIVE_DUAL_DECIDER=jev` and your own `TYPESAFE_API_KEY` in the launch environment. Restart and check that the displayed recipient is `https://api.typesafe.ai`. Installers contain neither an API key nor the internal decision proxy adapter. See [decision providers](performance.md#decision-providers) for custom models. The text planner has its own `SKYDIVE_GOAL_DECIDER` setting.
+For Jev, set `FREEDIVE_DUAL_DECIDER=jev` and your own `TYPESAFE_API_KEY` in the launch environment. Restart and check that the displayed recipient is `https://api.typesafe.ai`. Installers contain neither an API key nor the internal decision proxy adapter. See [decision providers](performance.md#decision-providers) for custom models. The text planner has its own `FREEDIVE_GOAL_DECIDER` setting.
 
-During a task, say “Revise: keep the title but use the evening slot.” A recognized revision invalidates pending approvals and starts a new plan from the current screen. To use the original planner for the second click check, set `SKYDIVE_DUAL_DECIDER=planner` in `.env` and restart.
+During a task, say “Revise: keep the title but use the evening slot.” A recognized revision invalidates pending approvals and starts a new plan from the current screen. To use the original planner for the second click check, set `FREEDIVE_DUAL_DECIDER=planner` in `.env` and restart.
 
 **Choose what to share**
 
@@ -49,7 +49,7 @@ With the field guide visible, try `Circle the start time`. Review each proposed 
 <details>
 <summary>Optional goal checks for DeepSeek Flash text mode</summary>
 
-When goal checks are enabled, the app can verify favorite, unfavorite and reset actions locally on the practice canvas. For other tasks the verifier evaluates the goal against current OCR text or canvas state while the planner prepares the next step. The planner continues on timeout or insufficient evidence. Checks are off by default. Enabling them uses Valen unless you configure `SKYDIVE_GOAL_DECIDER=jev` and `TYPESAFE_API_KEY`. In the original window, start a correction with `Revise:` while a task is active or paused.
+When goal checks are enabled, the app can verify favorite, unfavorite and reset actions locally on the practice canvas. For other tasks the verifier evaluates the goal against current OCR text or canvas state while the planner prepares the next step. The planner continues on timeout or insufficient evidence. Checks are off by default. Enabling them uses Valen unless you configure `FREEDIVE_GOAL_DECIDER=jev` and `TYPESAFE_API_KEY`. In the original window, start a correction with `Revise:` while a task is active or paused.
 
 </details>
 

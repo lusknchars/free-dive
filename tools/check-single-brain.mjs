@@ -172,7 +172,7 @@ async function run(options) {
   report.stage = 'configuration'
   const childEnv = voiceEnvironment(env, route)
   if (!env) Object.assign(childEnv, await fixture())
-  profile = await mkdtemp(join(tmpdir(), 'skydive-single-brain-'))
+  profile = await mkdtemp(join(tmpdir(), 'free-dive-single-brain-'))
   const flags = [
     '--user-data-dir=' + profile,
     '--disable-gpu',
@@ -182,8 +182,8 @@ async function run(options) {
     '--use-file-for-fake-audio-capture=' + resolve(audio) + '%noloop',
   ]
   if (process.platform === 'darwin') flags.push('--use-mock-keychain')
-  if (process.env.SKYDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
-  const exe = process.env.SKYDIVE_TEST_EXECUTABLE
+  if (process.env.FREEDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
+  const exe = process.env.FREEDIVE_TEST_EXECUTABLE
   report.stage = 'Electron launch'
   app = await _electron.launch({
     executablePath: exe || createRequire(import.meta.url)('electron'),

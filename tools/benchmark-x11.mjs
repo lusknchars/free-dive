@@ -1,5 +1,5 @@
 // From the app root, on a disposable display only:
-// xvfb-run -a -s "-screen 0 1440x900x24" sh -c 'SKYDIVE_PRIVATE_XVFB=$DISPLAY node tools/benchmark-x11.mjs'
+// xvfb-run -a -s "-screen 0 1440x900x24" sh -c 'FREEDIVE_PRIVATE_XVFB=$DISPLAY node tools/benchmark-x11.mjs'
 import { execFileSync } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -8,21 +8,21 @@ import { join } from 'node:path'
 import { _electron } from 'playwright-core'
 import { openPractice } from './launch-practice.mjs'
 
-const { DISPLAY, SKYDIVE_PRIVATE_XVFB, SKYDIVE_TEST_EXECUTABLE } = process.env
-if (process.platform !== 'linux' || !/^:\d+$/.test(DISPLAY) || DISPLAY !== SKYDIVE_PRIVATE_XVFB) {
-  throw Error('Only run on a private Xvfb instance. Set SKYDIVE_PRIVATE_XVFB to its DISPLAY.')
+const { DISPLAY, FREEDIVE_PRIVATE_XVFB, FREEDIVE_TEST_EXECUTABLE } = process.env
+if (process.platform !== 'linux' || !/^:\d+$/.test(DISPLAY) || DISPLAY !== FREEDIVE_PRIVATE_XVFB) {
+  throw Error('Only run on a private Xvfb instance. Set FREEDIVE_PRIVATE_XVFB to its DISPLAY.')
 }
 const run = (...args) => execFileSync('xdotool', args.map(String), { timeout: 5000 }).toString().trim()
 if (run('getdisplaygeometry') !== '1440 900') throw Error('Expected a 1440x900 Xvfb screen')
 
-const tmp = await mkdtemp(join(tmpdir(), 'open-skydive-bench-'))
+const tmp = await mkdtemp(join(tmpdir(), 'free-dive-bench-'))
 const flags = ['--disable-dev-shm-usage', '--disable-gpu', '--user-data-dir=' + tmp]
-if (process.env.SKYDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
+if (process.env.FREEDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
 let app
 try {
   app = await _electron.launch({
-    executablePath: SKYDIVE_TEST_EXECUTABLE || createRequire(import.meta.url)('electron'),
-    args: SKYDIVE_TEST_EXECUTABLE ? flags : [...flags, '.'],
+    executablePath: FREEDIVE_TEST_EXECUTABLE || createRequire(import.meta.url)('electron'),
+    args: FREEDIVE_TEST_EXECUTABLE ? flags : [...flags, '.'],
   })
   const page = await app.firstWindow()
   await openPractice(page)

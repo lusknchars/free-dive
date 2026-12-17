@@ -48,11 +48,11 @@ export function voiceEnvironment(path, route, decider = 'planner') {
   // Electron may load .env independently. Keep only the explicitly selected
   // credentials, even when the checkout contains several different profiles.
   const env = {
-    SKYDIVE_TIMINGS: '1',
-    SKYDIVE_DUAL_DECIDER: decider,
+    FREEDIVE_TIMINGS: '1',
+    FREEDIVE_DUAL_DECIDER: decider,
     VALEN_DISABLED: decider === 'valen' ? '0' : '1',
-    SKYDIVE_ALTERNATE_MODEL: '',
-    SKYDIVE_MODEL: 'deepseek-v4.1-flash',
+    FREEDIVE_ALTERNATE_MODEL: '',
+    FREEDIVE_MODEL: 'deepseek-v4.1-flash',
     OPENAI_BASE_URL: '',
     OPENAI_API_KEY: '',
     DEEPSEEK_API_KEY: '',
@@ -74,7 +74,7 @@ export function voiceEnvironment(path, route, decider = 'planner') {
     'XDG_RUNTIME_DIR',
     'DBUS_SESSION_BUS_ADDRESS',
     'LD_LIBRARY_PATH',
-    'SKYDIVE_ASR_DIR',
+    'FREEDIVE_ASR_DIR',
     'SystemRoot',
     'TEMP',
     'USERPROFILE',
@@ -83,7 +83,7 @@ export function voiceEnvironment(path, route, decider = 'planner') {
   if (!path) return env
   if (route === 'vision') {
     const profile = parseEnv(readFileSync(path, 'utf8'))
-    if (profile.SKYDIVE_ASR_DIR) env.SKYDIVE_ASR_DIR = profile.SKYDIVE_ASR_DIR
+    if (profile.FREEDIVE_ASR_DIR) env.FREEDIVE_ASR_DIR = profile.FREEDIVE_ASR_DIR
     env.DEEPSEEK_API_KEY = profile.DEEPSEEK_API_KEY?.trim()
     if (!env.DEEPSEEK_API_KEY) throw Error('Missing DeepSeek vision key')
     for (const key of decisionKeys[decider]) env[key] = profile[key]?.trim() || ''
@@ -100,12 +100,12 @@ export function voiceEnvironment(path, route, decider = 'planner') {
     }
   } else {
     const config = loadConfig(path, {})
-    if (config.voicePath) env.SKYDIVE_ASR_DIR = config.voicePath
+    if (config.voicePath) env.FREEDIVE_ASR_DIR = config.voicePath
     const model = config.textOnly ? config : config.alternate
     if (!config.token || !model?.textOnly) throw Error('Missing DeepSeek text profile')
     env.BASE_URL = config.responses.href
     env.AUTH_TOKEN = config.token
-    env.SKYDIVE_MODEL = model.model
+    env.FREEDIVE_MODEL = model.model
   }
   return env
 }

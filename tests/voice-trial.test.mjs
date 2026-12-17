@@ -23,18 +23,18 @@ test('each native benchmark reads only its selected credentials and ignores prof
     'DECISION_BASE_URL=http://localhost:9000',
     'DECISION_MODEL=test-decisions',
     'DECISION_API_KEY=decisions-key',
-    'SKYDIVE_DUAL_DECIDER=jev',
+    'FREEDIVE_DUAL_DECIDER=jev',
     'VALEN_DISABLED=1',
     'BASE_URL=https://proxy.example',
     'AUTH_TOKEN=proxy-key',
   ])
   const baseline = voiceEnvironment(path, 'vision')
   assert.deepEqual(baseline, voiceEnvironment(path, 'vision', 'planner'))
-  assert.equal(baseline.SKYDIVE_DUAL_DECIDER, 'planner')
+  assert.equal(baseline.FREEDIVE_DUAL_DECIDER, 'planner')
   assert.equal(baseline.VALEN_DISABLED, '1')
   for (const decider of ['planner', 'valen', 'jev', 'decisions', 'proxy']) {
     const env = voiceEnvironment(path, 'vision', decider)
-    assert.equal(env.SKYDIVE_DUAL_DECIDER, decider)
+    assert.equal(env.FREEDIVE_DUAL_DECIDER, decider)
     assert.equal(env.DEEPSEEK_API_KEY, 'planner-key')
     assert.equal(env.BASE_URL, decider === 'proxy' ? 'https://proxy.example' : '')
     assert.equal(env.AUTH_TOKEN, decider === 'proxy' ? 'proxy-key' : '')

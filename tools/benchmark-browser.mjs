@@ -24,7 +24,7 @@ import {
 } from './benchmark-browser-shared.mjs'
 
 const usage = [
-  'SKYDIVE_PRIVATE_XVFB=$DISPLAY node tools/benchmark-browser.mjs --browser /path/to/chrome',
+  'FREEDIVE_PRIVATE_XVFB=$DISPLAY node tools/benchmark-browser.mjs --browser /path/to/chrome',
   '  --task todos|settings [--site /path/to/todomvc] [--zoom 0..3] [--sequence Active,Completed,All]',
   '  --probe | --env .env (--audio synthetic.wav | --typed) --brain single|dual [--record demo.mp4] [--prelocate]',
   '  --typed submits only the selected navigation sequence without a microphone. No recording or prelocation.',
@@ -297,7 +297,7 @@ async function trial(options) {
   }
   stage('audio')
   const wav = options.typed ? null : await readWave(options.audio, check)
-  const profile = await mkdtemp(join(tmpdir(), 'skydive-browser-'))
+  const profile = await mkdtemp(join(tmpdir(), 'free-dive-browser-'))
   let app, page, meter, recording
   report.steps = []
   const verified = []

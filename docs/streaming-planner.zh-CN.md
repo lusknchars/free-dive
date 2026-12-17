@@ -24,7 +24,7 @@
 
 ## 如何验证
 
-运行 `npm test` 覆盖动作分片、流中断、旧审批、语音改口、遮挡和窗口切换。运行 `npm run test:dual-brain` 使用 Electron 练习画布和本机模拟接口。测试服务会等到风险检查开始后才发送流结尾。设置 `SKYDIVE_TEST_DUAL_DECIDER=planner` 可改用独立视觉复核路径。
+运行 `npm test` 覆盖动作分片、流中断、旧审批、语音改口、遮挡和窗口切换。运行 `npm run test:dual-brain` 使用 Electron 练习画布和本机模拟接口。测试服务会等到风险检查开始后才发送流结尾。设置 `FREEDIVE_TEST_DUAL_DECIDER=planner` 可改用独立视觉复核路径。
 
 运行 `npm run benchmark:streaming` 比较同一份点击计划的 JSON 与 SSE 路径。使用实际的规划适配器和会话执行器，模拟传输、复核、审批和输入驱动。首个动作在 35 ms 后出现，尾包再等 210 ms，风险判断、目标复核和审批分别用 70、100 和 60 ms。两组交替执行，共 5 对。
 
@@ -35,7 +35,7 @@
 | 响应发送完毕 | 246 ms | 247 ms |
 | 调用模拟输入驱动 | 379 ms | 248 ms |
 
-这次回放把 131 ms 的复核和审批等待与尾包生成重叠起来。若模型很快就结束响应，收益会缩小。以上数字不包含真实模型、桌面截图、人工操作或系统鼠标耗时。设置 `SKYDIVE_TIMINGS=1` 后可分别观察 `streamFirstAction`、`planComplete` 和 `planInterrupted` 计时。
+这次回放把 131 ms 的复核和审批等待与尾包生成重叠起来。若模型很快就结束响应，收益会缩小。以上数字不包含真实模型、桌面截图、人工操作或系统鼠标耗时。设置 `FREEDIVE_TIMINGS=1` 后可分别观察 `streamFirstAction`、`planComplete` 和 `planInterrupted` 计时。
 
 ## 真实 Chrome 验证
 

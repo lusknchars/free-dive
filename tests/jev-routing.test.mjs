@@ -14,7 +14,7 @@ const options = {
   TYPESAFE_API_KEY: 'official-only', JEV_API_KEY: 'other-jev-key', JEV_MODEL: 'jev-latest',
   DECISION_BASE_URL: 'https://custom.invalid', DECISION_API_KEY: 'custom-only',
   VALEN_API_URL: 'https://valen.invalid', VALEN_API_KEY: 'valen-only',
-  SKYDIVE_DUAL_DECIDER: 'jev', SKYDIVE_GOAL_DECIDER: 'jev',
+  FREEDIVE_DUAL_DECIDER: 'jev', FREEDIVE_GOAL_DECIDER: 'jev',
   JEV_BASE_URL: 'https://ignored.invalid', JEV_RELAY_URL: 'https://ignored.invalid',
 }
 const evidence = { goal: 'Select red', visibleState: { selection: 'blue' } }
@@ -46,7 +46,7 @@ async function checkRoute(verifier, url, token) {
 test('only explicit source profiles can use the internal Jev transport, separately for OCR and Dual', async () => {
   for (const [dual, goal] of [['jev-proxy', 'jev'], ['jev', 'jev-proxy'], ['proxy', 'jev-proxy']]) {
     const config = loadConfig(devNull, {
-      ...options, SKYDIVE_DUAL_DECIDER: dual, SKYDIVE_GOAL_DECIDER: goal, DECISION_MODEL: 'jev-latest',
+      ...options, FREEDIVE_DUAL_DECIDER: dual, FREEDIVE_GOAL_DECIDER: goal, DECISION_MODEL: 'jev-latest',
     })
     assert.equal(await developmentDecisions(config), undefined)
     const dev = await developmentDecisions(config, false)
@@ -58,14 +58,14 @@ test('only explicit source profiles can use the internal Jev transport, separate
       goal === 'jev' ? 'official-only' : 'internal-only')
   }
   const config = loadConfig(devNull, {
-    ...options, SKYDIVE_DUAL_DECIDER: 'jev-proxy', BASE_URL: '', OPENAI_API_KEY: 'other-key',
+    ...options, FREEDIVE_DUAL_DECIDER: 'jev-proxy', BASE_URL: '', OPENAI_API_KEY: 'other-key',
   })
   assert.equal(await developmentDecisions(config, false), undefined)
   assert.equal(decisionProvider(config), null)
 })
 
 test('the actual staged app contains only the official Jev transport, even with inherited proxy credentials', async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'skydive-distribution-'))
+  const dir = mkdtempSync(join(tmpdir(), 'free-dive-distribution-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   stageApp(process.platform + '-' + process.arch, dir)
   for (const path of ['.env', 'tools/internal-decisions.mjs']) assert.equal(existsSync(join(dir, path)), false)
@@ -94,7 +94,7 @@ test('the actual staged app contains only the official Jev transport, even with 
   for (const profile of ['proxy', 'jev-proxy', 'decisions', 'valen']) {
     const model = 'TypeSafe/JEV-1.14.0'
     const conf = loadConfig(devNull, {
-      ...options, SKYDIVE_DUAL_DECIDER: profile, SKYDIVE_GOAL_DECIDER: profile,
+      ...options, FREEDIVE_DUAL_DECIDER: profile, FREEDIVE_GOAL_DECIDER: profile,
       VALEN_MODEL: model, DECISION_MODEL: model,
     })
     const disabled = await developmentDecisions(conf, true)

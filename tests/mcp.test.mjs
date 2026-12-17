@@ -78,7 +78,7 @@ test('MCP server handles initialize, tools/list, observe, locate, decide and saf
   })
 
   const init = await server.handleMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} })
-  assert.equal(init.result.serverInfo.name, 'open-skydive')
+  assert.equal(init.result.serverInfo.name, 'free-dive')
   assert.equal(await server.handleMessage({ jsonrpc: '2.0', method: 'notifications/initialized' }), null)
 
   const listed = await server.handleMessage({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
@@ -88,7 +88,7 @@ test('MCP server handles initialize, tools/list, observe, locate, decide and saf
     jsonrpc: '2.0',
     id: 3,
     method: 'tools/call',
-    params: { name: 'skydive_observe', arguments: { include_ocr: true } },
+    params: { name: 'freedive_observe', arguments: { include_ocr: true } },
   })
   assert.equal(obs.result.content[0].type, 'image')
   assert.equal(JSON.parse(obs.result.content[1].text).ocr[0].text, 'Save')
@@ -97,7 +97,7 @@ test('MCP server handles initialize, tools/list, observe, locate, decide and saf
     jsonrpc: '2.0',
     id: 4,
     method: 'tools/call',
-    params: { name: 'skydive_locate', arguments: { target: 'Settings gear', annotate: true } },
+    params: { name: 'freedive_locate', arguments: { target: 'Settings gear', annotate: true } },
   })
   const locData = JSON.parse(loc.result.content[0].text)
   assert.equal(locData.x, 500)
@@ -109,7 +109,7 @@ test('MCP server handles initialize, tools/list, observe, locate, decide and saf
     id: 5,
     method: 'tools/call',
     params: {
-      name: 'skydive_decide',
+      name: 'freedive_decide',
       arguments: { questions: [{ name: 'done', type: 'predicate', instructions: 'Modal is closed.' }] },
     },
   })
@@ -119,7 +119,7 @@ test('MCP server handles initialize, tools/list, observe, locate, decide and saf
     jsonrpc: '2.0',
     id: 6,
     method: 'tools/call',
-    params: { name: 'skydive_annotate', arguments: { actions: [{ name: 'click', x: 100, y: 100 }] } },
+    params: { name: 'freedive_annotate', arguments: { actions: [{ name: 'click', x: 100, y: 100 }] } },
   })
   assert.equal(badAnn.result.isError, true)
 
@@ -127,7 +127,7 @@ test('MCP server handles initialize, tools/list, observe, locate, decide and saf
     jsonrpc: '2.0',
     id: 61,
     method: 'tools/call',
-    params: { name: 'skydive_annotate', arguments: { actions: [{ name: 'wait', ms: 100 }] } },
+    params: { name: 'freedive_annotate', arguments: { actions: [{ name: 'wait', ms: 100 }] } },
   })
   assert.equal(badAnnWait.result.isError, true)
 
@@ -148,7 +148,7 @@ test('MCP server handles initialize, tools/list, observe, locate, decide and saf
     jsonrpc: '2.0',
     id: 63,
     method: 'tools/call',
-    params: { name: 'skydive_observe', arguments: { image_url: 'data:image/svg+xml;base64,AAAA' } },
+    params: { name: 'freedive_observe', arguments: { image_url: 'data:image/svg+xml;base64,AAAA' } },
   })
   assert.equal(badImgUrl.result.isError, true)
 
@@ -156,20 +156,20 @@ test('MCP server handles initialize, tools/list, observe, locate, decide and saf
     jsonrpc: '2.0',
     id: 64,
     method: 'tools/call',
-    params: { name: 'skydive_observe', arguments: { image_path: 123 } },
+    params: { name: 'freedive_observe', arguments: { image_path: 123 } },
   })
   assert.equal(badImgPath.result.isError, true)
   assert.match(badImgPath.result.content[0].text, /non-empty string/)
 
   // An explicit invalid input must never silently fall back to a desktop capture.
   for (const input of [{ image_path: '' }, { image_url: '' }, { image_path: null }])
-    await assert.rejects(server.runTool('skydive_observe', input), /non-empty string|base64/)
+    await assert.rejects(server.runTool('freedive_observe', input), /non-empty string|base64/)
 
   const bothActArgs = await server.handleMessage({
     jsonrpc: '2.0',
     id: 65,
     method: 'tools/call',
-    params: { name: 'skydive_act', arguments: { actions: [{ name: 'scroll', dy: 20 }], command: 'scroll down' } },
+    params: { name: 'freedive_act', arguments: { actions: [{ name: 'scroll', dy: 20 }], command: 'scroll down' } },
   })
   assert.equal(bothActArgs.result.isError, true)
   assert.match(bothActArgs.result.content[0].text, /not both/)
@@ -178,7 +178,7 @@ test('MCP server handles initialize, tools/list, observe, locate, decide and saf
     jsonrpc: '2.0',
     id: 7,
     method: 'tools/call',
-    params: { name: 'skydive_act', arguments: { command: 'scroll down' } },
+    params: { name: 'freedive_act', arguments: { command: 'scroll down' } },
   })
   const dryData = JSON.parse(dryAct.result.content[0].text)
   assert.equal(dryData.mode, 'dry-run')
@@ -188,7 +188,7 @@ test('MCP server handles initialize, tools/list, observe, locate, decide and saf
     jsonrpc: '2.0',
     id: 8,
     method: 'tools/call',
-    params: { name: 'skydive_act', arguments: { command: 'scroll down', live: true } },
+    params: { name: 'freedive_act', arguments: { command: 'scroll down', live: true } },
   })
   assert.equal(liveNoBridge.result.isError, true)
 })
@@ -202,22 +202,22 @@ test('MCP guard rejects non-boolean switches before capture or dispatch', async 
     valen: { ask: record, locate: record },
   })
   for (const [name, args] of [
-    ['skydive_act', { command: 'scroll down', live: 'false' }],
-    ['skydive_act', { actions: [{ name: 'scroll', dy: 20 }], live: 1 }],
-    ['skydive_decide', { text: 'Draft', include_screen: 'false' }],
-    ['skydive_locate', { target: 'Save', annotate: 'true' }],
-    ['skydive_observe', { include_ocr: null }],
-    ['skydive_stop', { clear: 0 }],
+    ['freedive_act', { command: 'scroll down', live: 'false' }],
+    ['freedive_act', { actions: [{ name: 'scroll', dy: 20 }], live: 1 }],
+    ['freedive_decide', { text: 'Draft', include_screen: 'false' }],
+    ['freedive_locate', { target: 'Save', annotate: 'true' }],
+    ['freedive_observe', { include_ocr: null }],
+    ['freedive_stop', { clear: 0 }],
   ]) {
     await assert.rejects(server.runTool(name, args), /must be a boolean/)
   }
   for (const live of [false, undefined]) {
-    const reply = await server.runTool('skydive_act', { command: 'scroll down', live })
+    const reply = await server.runTool('freedive_act', { command: 'scroll down', live })
     assert.equal(JSON.parse(reply.content[0].text).mode, 'dry-run')
   }
   assert.deepEqual(calls, [])
   const standalone = createMcpServer({ bridge: null, capture: record })
-  const stop = await standalone.runTool('skydive_stop')
+  const stop = await standalone.runTool('freedive_stop')
   assert.deepEqual(JSON.parse(stop.content[0].text), { mode: 'dry-run', stopped: false })
 })
 
@@ -232,7 +232,7 @@ test('MCP guard keeps text-only decisions off screen and prefers supplied images
     },
     valen: { ask: async ({ image }) => images.push(image) },
   })
-  const decide = (args) => server.runTool('skydive_decide', { questions: [{ type: 'predicate' }], ...args })
+  const decide = (args) => server.runTool('freedive_decide', { questions: [{ type: 'predicate' }], ...args })
   await decide({ text: 'Draft' })
   await decide({ text: 'Draft', include_screen: true })
   await decide({})
@@ -275,17 +275,17 @@ test('MCP guard stops queued work and late annotations without blocking new call
     return reply.promise
   }
   try {
-    const mark = call(1, 'skydive_locate', { target: 'Save', annotate: true })
+    const mark = call(1, 'freedive_locate', { target: 'Save', annotate: true })
     await started.promise
-    const queued = call(2, 'skydive_act', { command: 'scroll down', live: true })
-    const stop = await call(3, 'skydive_stop')
+    const queued = call(2, 'freedive_act', { command: 'scroll down', live: true })
+    const stop = await call(3, 'freedive_stop')
     assert.equal(JSON.parse(stop.content[0].text).stopped, true)
-    const fresh = await call(4, 'skydive_act', { command: 'scroll up', live: true })
+    const fresh = await call(4, 'freedive_act', { command: 'scroll up', live: true })
     assert.equal(JSON.parse(fresh.content[0].text).mode, 'live')
     late.resolve({ x: 10, y: 10, width: 30, height: 30 })
     for (const result of await Promise.all([mark, queued])) {
       assert.equal(result.isError, true)
-      assert.match(result.content[0].text, /Cancelled by skydive_stop/)
+      assert.match(result.content[0].text, /Cancelled by freedive_stop/)
     }
     assert.deepEqual(events, ['stop', 'scroll up'])
   } finally {
@@ -400,17 +400,17 @@ test('Loopback bridge enforces Bearer auth and routes annotate/act/submit/stop t
       },
     })
 
-    const loc = await server.runTool('skydive_locate', { target: 'Play\nicon', annotate: true })
+    const loc = await server.runTool('freedive_locate', { target: 'Play\nicon', annotate: true })
     assert.equal(JSON.parse(loc.content[0].text).annotated, true)
     assert.equal(marked.length, 1)
     assert.equal(marked[0].name, 'mark')
     assert.equal(marked[0].label, 'Play icon')
 
-    const cmdAct = await server.runTool('skydive_act', { command: 'click "Save"', live: true })
+    const cmdAct = await server.runTool('freedive_act', { command: 'click "Save"', live: true })
     assert.equal(JSON.parse(cmdAct.content[0].text).command, 'click "Save"')
     assert.deepEqual(submitted, ['click "Save"'])
 
-    const act = await server.runTool('skydive_act', {
+    const act = await server.runTool('freedive_act', {
       actions: [{ name: 'click', x: 200, y: 300 }],
       live: true,
     })
@@ -419,7 +419,7 @@ test('Loopback bridge enforces Bearer auth and routes annotate/act/submit/stop t
     assert.equal(performed.length, 1)
     assert.equal(performed[0].name, 'click')
 
-    await server.runTool('skydive_stop', { clear: true })
+    await server.runTool('freedive_stop', { clear: true })
     assert.equal(marked.at(-1).name, 'clear')
   } finally {
     await bridge.close()

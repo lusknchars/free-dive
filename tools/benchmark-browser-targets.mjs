@@ -156,7 +156,7 @@ export async function openBrowser(options, steps, io) {
     acceptDownloads: false,
     serviceWorkers: 'block',
     locale: 'en-US',
-    chromiumSandbox: process.env.SKYDIVE_TEST_NO_SANDBOX !== '1',
+    chromiumSandbox: process.env.FREEDIVE_TEST_NO_SANDBOX !== '1',
     env,
     args: [
       '--disable-gpu',
