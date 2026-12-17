@@ -305,6 +305,59 @@ const translations = {
     'Grant Accessibility access in Privacy & Security and retry.',
   '桌面控制需要 X11 会话': 'Desktop control requires an X11 session on Linux.',
   此系统暂不支持控制桌面: 'Desktop control is unavailable on this system.',
+  // Errors raised by the desktop process. tests/translations.test.mjs keeps this list complete.
+  模型流式响应无效: 'The model sent an invalid streaming response.',
+  'DeepSeek 请求超时': 'DeepSeek did not respond in time.',
+  '无法获取主屏画面，请检查录屏权限': 'Could not capture the main screen. Check the screen recording permission.',
+  无效的屏幕尺寸: 'Invalid screen size.',
+  未配置兼容视觉模型名称: 'No model name is set for the compatible vision provider.',
+  模型没有完成响应: 'The model did not finish its response.',
+  '模型 45 秒内没有响应': 'The model did not respond within 45 seconds.',
+  '模型地址必须为 HTTP(S) 基础地址': 'The model address must be an HTTP(S) base URL.',
+  '显示器已变化，请重新打开电脑控制': 'The display changed. Turn desktop control on again.',
+  仅标注模式不能控制鼠标和键盘: 'Guide only mode cannot use the mouse or keyboard.',
+  无法确认输入焦点: 'Could not confirm which window has keyboard focus.',
+  '指针偏离目标，已停止': 'The pointer moved off target. Stopped.',
+  '无法确认唯一的视觉目标，请重新下令': 'Could not find a single matching target. Give the instruction again.',
+  '独立定位失败，已取消点击': 'The independent check could not find the target. Click canceled.',
+  '找到多个相同的控件，已取消点击': 'Found several identical controls. Click canceled.',
+  '快脑定位与计划不一致，已取消点击': 'The fast check disagreed with the plan. Click canceled.',
+  '无法确认目标已完成，请核对当前界面': 'Could not confirm the task is done. Check the screen.',
+  'Jev 输入无效': 'Invalid Jev input.',
+  'Jev 需要文字或截图': 'Jev needs text or a screenshot.',
+  'Jev 需要有效的 PNG 或 JPEG 截图': 'Jev needs a valid PNG or JPEG screenshot.',
+  'Jev 缺少判断问题': 'Jev is missing the question to decide.',
+  'Jev 问题无效或重名': 'A Jev question is invalid or duplicated.',
+  'Jev 问题重名': 'Two Jev questions have the same name.',
+  'Jev 需要 2 到 255 个选项': 'Jev needs 2 to 255 options.',
+  'Jev 选项无效或重复': 'A Jev option is invalid or duplicated.',
+  'Jev 请求过大': 'The Jev request is too large.',
+  'TypeSafe Jev 连接失败或响应无效': 'Could not reach TypeSafe Jev, or it sent an invalid response.',
+  'TypeSafe Jev 返回了无效响应': 'TypeSafe Jev sent an invalid response.',
+  无法创建控制事件源: 'Could not create the input event source.',
+  无法生成系统事件: 'Could not create the system input event.',
+  '不支持的 Mac 按键': 'That key is not supported on Mac.',
+  界面响应超时: 'The window did not respond in time.',
+  练习画布还未准备好: 'The practice canvas is not ready yet.',
+  '没有当前界面，已取消操作': 'No active window. Action canceled.',
+  桌面控制已退出: 'Desktop control has ended.',
+  '安装版不支持内部决策代理。使用 Jev 请选择 jev 并设置 TYPESAFE_API_KEY':
+    'Installed builds cannot use the internal decision proxy. To use Jev, choose jev and set TYPESAFE_API_KEY.',
+  '请设置 TypeSafe 官方密钥 TYPESAFE_API_KEY 或 JEV_API_KEY 后重启':
+    'Set TYPESAFE_API_KEY or JEV_API_KEY, then restart.',
+  '双脑决策服务配置不完整，请检查 FREEDIVE_DUAL_DECIDER、模型地址和密钥':
+    'The Dual decision service is not fully set up. Check FREEDIVE_DUAL_DECIDER, the model address and the key.',
+  请先回到本地练习画布: 'Go back to the local practice canvas first.',
+  麦克风权限未开启: 'Microphone access is off.',
+  请先开启桌面控制或桌面标注: 'Turn on desktop control or desktop guide first.',
+  未知的后端: 'Unknown backend.',
+  '缺少本地语音包，请运行 npm run voice:install': 'The speech pack is missing. Run npm run voice:install.',
+  未配置视觉模型密钥: 'No vision model key is set.',
+  '无法监测本机输入，已停止控制': 'Could not watch local input. Desktop control stopped.',
+  '无法连接 X11 显示器': 'Could not connect to the X11 display.',
+  当前键盘布局不支持此快捷键: 'The current keyboard layout cannot type this shortcut.',
+  '剪贴板里有非纯文本数据。为避免覆盖，本次输入已取消。':
+    'The clipboard holds more than plain text. Typing was canceled so it is not overwritten.',
 }
 const setupErrors = {
   'Choose a provider.': '请选择服务商',
@@ -331,6 +384,10 @@ export function t(text) {
   const anthropic = /^Anthropic 请求失败 \(HTTP (\d+)\)/.exec(text)
   if (anthropic)
     return 'Anthropic request failed (HTTP ' + anthropic[1] + '). Check the API key, access and quota.'
+  const model = /^模型请求失败 \(HTTP (\d+)\)/.exec(text)
+  if (model) return 'Model request failed (HTTP ' + model[1] + '). Check the model name, access and quota.'
+  const jev = /^TypeSafe Jev 请求失败 \(HTTP (\d+)\)/.exec(text)
+  if (jev) return 'TypeSafe Jev request failed (HTTP ' + jev[1] + '). Check the key and try again.'
   const verbs = {
     点击: 'Click',
     双击: 'Double-click',

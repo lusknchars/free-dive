@@ -1010,7 +1010,7 @@ if (native) {
         list.append(row)
       }
     } catch (e) {
-      list.textContent = e.message || String(e)
+      list.textContent = t(e.message || String(e))
     }
   }
   $('doctorBox').ontoggle = () => {
