@@ -19,6 +19,7 @@ Measured on the Writer demo below, with the same voice recordings: the four comm
 ### New look
 
 - New app icon and wordmark: a frosted-glass parachute on a sky-blue tile. The README opens with a banner. The wordmark uses Inter (SIL Open Font License), credited in `NOTICE`.
+- The README banner is animated: the parachute drops in and sways, a sheen crosses the glass and the name slides in. It is a 25 KB SVG; it asks browsers to keep it still for people who turn on reduced motion, and tools that ignore animation show the static banner. `node tools/animate-logo.mjs --video <dir>` rebuilds it and renders an MP4 and a GIF.
 
 ### Voice control of everyday apps
 

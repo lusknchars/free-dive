@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/media/banner.svg" width="820" alt="FreeDive">
+  <img src="docs/media/banner-animated.svg" width="820" alt="FreeDive">
 </p>
 
 <p align="center">
