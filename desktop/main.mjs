@@ -24,7 +24,7 @@ import { VoiceFlow, literalClicks } from './voice-flow.mjs'
 import { cancelled, unfinished, voiceLabel } from './voice-intent.mjs'
 import { Control } from './control.mjs'
 import { adoptLegacyEnv, adoptSettingsFile, defaultVisionSlot, loadConfig, modelMenu, registerShortcut, selectModel } from './config.mjs'
-import { createOcrReader, resolveLabel } from './ocr.mjs'
+import { createOcrReader, matchingLabels, readNear, resolveLabel } from './ocr.mjs'
 import { screenRows, textPlan } from './text-model.mjs'
 import { executionSettings, nativePlanner, visualReviewer } from './native-route.mjs'
 import { landmarks } from './landmarks.mjs'
@@ -492,8 +492,15 @@ const host = {
   },
   forget: () => ocr.clear(),
   anchors: () => (control ? null : geometry),
-  async locate(command, signal) {
-    const labels = await ocr.scan(await image(signal), signal, config.ocrLang)
+  async locate(command, signal, near) {
+    const frame = await image(signal)
+    const labels = await ocr.scan(frame, signal, config.ocrLang)
+    // Only the post-hover check passes an approved point. A highlighted
+    // label may then be confirmed in place, never searched for elsewhere.
+    if (near && control && matchingLabels(command.label, labels).length === 0) {
+      const found = await readNear(frame, command.label, near, signal, config.ocrLang, electron.nativeImage)
+      if (found) return { name: command.gesture, ...found, review: 'OCR · ' + command.label, [ocrTarget]: command.label }
+    }
     return resolveLabel(command, labels)
   },
   previewAnnotation(a) {

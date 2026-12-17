@@ -406,3 +406,54 @@ test('only the running clause can own its final speech hold', async () => {
   await run
   assert.deepEqual(clicks, ['click'])
 })
+
+test('a shortcut split after its modifier is submitted as one command', async () => {
+  const submitted = []
+  const turns = new SpeechTurns({
+    preview: { cancel() {} },
+    prepare: () => ({ cancel() {}, partial() {}, seal() {} }),
+    timing() {},
+    transcript() {},
+    takeover() {},
+    submit: (text) => submitted.push(text),
+  })
+  turns.local('Press control', true)
+  assert.deepEqual(submitted, [])
+  turns.local('S, then press enter.', true)
+  await flush()
+  assert.deepEqual(submitted, ['Press control S, then press enter.'])
+})
+
+test('local mode without a draft also joins a split shortcut', async () => {
+  const submitted = []
+  const turns = new SpeechTurns({
+    preview: { cancel() {}, partial() {} },
+    timing() {},
+    transcript() {},
+    takeover() {},
+    submit: (text) => submitted.push(text),
+  })
+  turns.local('Press control', true)
+  turns.local('S', false)
+  assert.deepEqual(submitted, [])
+  turns.local('S, then type notes', true)
+  await flush()
+  assert.deepEqual(submitted, ['Press control S, then type notes'])
+})
+
+test('a dangling command with no continuation is reported, not run', async () => {
+  const submitted = []
+  const incomplete = []
+  const turns = new SpeechTurns({
+    preview: { cancel() {} },
+    timing() {},
+    transcript() {},
+    takeover() {},
+    incomplete: (turn) => incomplete.push(turn),
+    submit: (text) => submitted.push(text),
+  })
+  turns.local('Press control', true)
+  await new Promise((resolve) => setTimeout(resolve, 1300))
+  assert.deepEqual(submitted, [])
+  assert.equal(incomplete.length, 1)
+})

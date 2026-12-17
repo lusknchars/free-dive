@@ -204,6 +204,25 @@ export function delay(ms, signal) {
   })
 }
 
+// A shortcut such as Ctrl+S can open a dialog a moment after the key. Wait
+// until the focused window has stayed the same for `quiet` ms (at most
+// `limit` ms), so the next step is proposed for, and approved against, the
+// window that will actually receive it. Never skips a check, only waits.
+export async function settleFocus(read, signal, { quiet = 500, limit = 2000, step = 40, now = () => performance.now(), wait = delay } = {}) {
+  const end = now() + limit
+  let last = read(),
+    since = now()
+  while (now() < end) {
+    await wait(step, signal)
+    const current = read()
+    if (current !== last) {
+      last = current
+      since = now()
+    } else if (now() - since >= quiet) return current
+  }
+  return last
+}
+
 export async function tween(from, to, speed, signal, move) {
   const distance = Math.hypot(to.x - from.x, to.y - from.y)
   const duration = Math.min(

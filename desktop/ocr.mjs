@@ -143,7 +143,11 @@ export function createOcrReader(read = recognize, ttl = 3500) {
   return { scan, clear }
 }
 
-function scan(image, signal, language, mode) {
+async function scan(image, signal, language, mode) {
+  return readBoxes(await readTsv(Buffer.from(image.slice(image.indexOf(',') + 1), 'base64'), signal, language, mode))
+}
+
+function readTsv(bytes, signal, language, mode) {
   signal.throwIfAborted()
   if (!/^[a-zA-Z0-9_+]{2,60}$/.test(language)) throw Error('Invalid OCR language')
   return new Promise((resolve, reject) => {
@@ -161,22 +165,113 @@ function scan(image, signal, language, mode) {
       (err, out) => {
         if (err)
           return reject(Error('Local OCR unavailable. Install Tesseract and the configured language pack.'))
-        try {
-          resolve(readBoxes(out))
-        } catch (e) {
-          reject(e)
-        }
+        resolve(out)
       },
     )
     child.stdin.on('error', () => {})
-    child.stdin.end(Buffer.from(image.slice(image.indexOf(',') + 1), 'base64'))
+    child.stdin.end(bytes)
   })
 }
 
+const cleanText = (text) => text.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
+
 export function matchingLabels(label, labels) {
-  const clean = (text) => text.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
-  const name = clean(label)
-  return labels.filter((b) => clean(b.text) === name)
+  const name = cleanText(label)
+  return labels.filter((b) => cleanText(b.text) === name)
+}
+
+// Hovering a menu item or button often paints it as light text on a strong
+// highlight colour, and full-frame OCR can then miss a label it read a moment
+// earlier. This strip covers only the approved center, so a re-read can
+// confirm the label in place but can never find a different target.
+export const nearZoom = 3
+export function nearRect({ x, y }, label, width, height) {
+  const w = Math.min(width, Math.max(160, [...label].length * 22 + 96))
+  const h = Math.min(height, 40)
+  const left = Math.min(Math.max((x * width) / 1000 - w / 2, 0), width - w)
+  const top = Math.min(Math.max((y * height) / 1000 - h / 2, 0), height - h)
+  return { x: Math.round(left), y: Math.round(top), width: Math.round(w), height: Math.round(h) }
+}
+
+// Word runs on one OCR line whose text equals the label, in strip pixels.
+export function labelRuns(tsv, label) {
+  const name = cleanText(label)
+  const lines = new Map()
+  for (const row of tsv.split('\n')) {
+    const fields = row.split('\t')
+    const [level, , block, para, line, , x, y, w, h, confidence] = fields.slice(0, 11).map(Number)
+    const text = fields[11]?.trim()
+    if (level !== 5 || confidence < 45 || !text || ![x, y, w, h].every(Number.isFinite) || w <= 0 || h <= 0)
+      continue
+    const id = [block, para, line].join('/')
+    lines.set(id, [...(lines.get(id) ?? []), { text, x, y, w, h }])
+  }
+  const runs = []
+  for (const words of lines.values()) {
+    for (let start = 0; start < words.length; start++) {
+      for (let end = start + 1; end <= words.length; end++) {
+        const run = words.slice(start, end)
+        if (cleanText(run.map((o) => o.text).join(' ')) !== name) continue
+        const left = Math.min(...run.map((o) => o.x)),
+          top = Math.min(...run.map((o) => o.y))
+        runs.push({
+          left,
+          top,
+          right: Math.max(...run.map((o) => o.x + o.w)),
+          bottom: Math.max(...run.map((o) => o.y + o.h)),
+        })
+      }
+    }
+  }
+  return runs
+}
+
+// Gray, by plain channel average. Tesseract thresholds colour per channel,
+// which loses white text on a saturated highlight.
+export function grayscale(pixels) {
+  for (let i = 0; i + 3 < pixels.length; i += 4) {
+    const v = Math.round((pixels[i] + pixels[i + 1] + pixels[i + 2]) / 3)
+    pixels[i] = pixels[i + 1] = pixels[i + 2] = v
+    pixels[i + 3] = 255
+  }
+  return pixels
+}
+
+// Re-read one approved label in place, in the very same frame as the
+// full-frame pass. Returns its center in thousandths only when exactly one
+// run sits within the usual rounding tolerance of the approved point.
+export async function readNear(frame, label, near, signal, language, nativeImage, read = readTsv) {
+  if (![near?.x, near?.y].every((n) => Number.isFinite(n) && n >= 0 && n <= 1000)) return null
+  signal.throwIfAborted()
+  const source = nativeImage.createFromDataURL(frame)
+  const { width, height } = source.getSize()
+  if (!width || !height) return null
+  const rect = nearRect(near, label, width, height)
+  const zoomed = source.crop(rect).resize({
+    width: rect.width * nearZoom,
+    height: rect.height * nearZoom,
+    quality: 'best',
+  })
+  const size = zoomed.getSize()
+  const pixels = grayscale(zoomed.toBitmap({ scaleFactor: 1 }))
+  if (pixels.length !== size.width * size.height * 4) return null
+  const png = nativeImage.createFromBitmap(pixels, size).toPNG()
+  const sx = size.width / rect.width,
+    sy = size.height / rect.height
+  // A single text line first, then a small block for a strip that clips a neighbour.
+  for (const mode of ['7', '6']) {
+    const tsv = await read(png, signal, language, mode)
+    signal.throwIfAborted()
+    const hits = labelRuns(tsv, label)
+      .map((r) => ({
+        x: Math.round(((rect.x + (r.left + r.right) / (2 * sx)) * 1000) / width),
+        y: Math.round(((rect.y + (r.top + r.bottom) / (2 * sy)) * 1000) / height),
+      }))
+      .filter((p) => Math.abs(p.x - near.x) <= 2 && Math.abs(p.y - near.y) <= 2)
+    if (hits.length > 1) throw Error('找到多个相同的控件')
+    if (hits.length === 1) return hits[0]
+  }
+  return null
 }
 
 export function resolveLabel({ label, gesture }, labels) {
@@ -209,7 +304,8 @@ export function bindTextClick(a, labels) {
 
 export async function verifyOcrClick(a, locate, signal) {
   signal.throwIfAborted()
-  const fresh = await locate({ label: a[ocrTarget], gesture: a.name }, signal)
+  // The approved point lets the host re-read a hover-highlighted label in place.
+  const fresh = await locate({ label: a[ocrTarget], gesture: a.name }, signal, { x: a.x, y: a.y })
   signal.throwIfAborted()
   // Allow small OCR rounding differences. Never redirect the approved click.
   if (Math.abs(fresh.x - a.x) > 2 || Math.abs(fresh.y - a.y) > 2)

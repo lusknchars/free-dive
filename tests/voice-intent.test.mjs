@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { voiceDraft, voiceIntent, voiceLabel } from '../desktop/voice-intent.mjs'
+import { unfinished, voiceDraft, voiceIntent, voiceLabel } from '../desktop/voice-intent.mjs'
 
 test('single spoken actions preserve the exact control text and distinguish click from mark', () => {
   for (const [text, gesture, label] of [
@@ -204,4 +204,11 @@ test('local OCR declines sensitive fields, command revisions, multiple steps and
     'click 100 200',
   ])
     assert.equal(voiceLabel(text), null, text)
+})
+
+test('a spoken shortcut cut after its modifier waits for the key', () => {
+  for (const text of ['Press control', 'Press control.', 'press ctrl shift', 'Hit command', 'Click Save, then press control'])
+    assert.equal(unfinished(text), true, text)
+  for (const text of ['Press control S', 'Press control S.', 'Click Control', 'Type press control', 'press enter', 'Select Control Panel'])
+    assert.equal(unfinished(text), false, text)
 })

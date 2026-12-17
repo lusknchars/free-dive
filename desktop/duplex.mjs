@@ -142,7 +142,8 @@ export class SpeechTurns {
   }
 
   // Keep the same draft budget across an ASR endpoint that splits an
-  // unfinished sentence. Never dispatch a dangling "click" or "and then".
+  // unfinished sentence. Never dispatch a dangling "click" or "and then",
+  // also in local mode, where there is no speculative draft.
   local(text, final) {
     if (this.discardSegment) {
       if (final) this.discardSegment = false
@@ -164,7 +165,7 @@ export class SpeechTurns {
       text = turn.prefix + gap + text
     }
     if (!final) return this.partial(text, turn)
-    if (turn.draft && unfinished(text)) {
+    if (unfinished(text)) {
       turn.prefix = text.replace(/[。.!！]$/, '')
       turn.wait = setTimeout(() => {
         if (turn !== this.current || turn.committed) return

@@ -1,4 +1,4 @@
-import { action, delay, describe, needsReview, ocrTarget, visibleOnly } from './actions.mjs'
+import { action, delay, describe, needsReview, ocrTarget, settleFocus, visibleOnly } from './actions.mjs'
 import { PlanningTurn, StalePlan, untilAbort } from './planning-turn.mjs'
 import { Activity } from './activity.mjs'
 import { quickPlan } from './fast.mjs'
@@ -782,6 +782,10 @@ export class Session {
       }
       task.inputInFlight = null
       task.history.push(a)
+      // A spoken "press control S, then type …" names the dialog the key opens.
+      // Let focus settle first, so the next step is proposed for that window.
+      if (cfg.desktop && task.local && a.name === 'key' && task.pending.some(isInput) && this.host.focusToken)
+        await settleFocus(() => this.host.focusToken(), signal)
       // An explicit wait already settled the screen for the next observation.
       if (
         a.name !== 'wait' &&

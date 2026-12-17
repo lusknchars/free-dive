@@ -17,7 +17,9 @@ export function unfinished(text) {
     /^(?:(?:请|请帮我|帮我)?(?:点击|点一下|圈出|指出|把|打开)|please|(?:please )?(?:click|circle|mark))$/i.test(
       phrase,
     ) ||
-    /\b(?:then|click (?:on|(?:on )?the)|(?:export|save) .+ as)$/i.test(phrase)
+    /\b(?:then|click (?:on|(?:on )?the)|(?:export|save) .+ as)$/i.test(phrase) ||
+    // A pause after a modifier ("press control … S, then …") is one shortcut.
+    /(?:^|[,，]\s*|\b(?:then|and)\s+)(?:press|hit)(?:\s+(?:control|ctrl|shift|alt|option|command|cmd|super|meta))+$/i.test(phrase)
   )
 }
 
