@@ -207,3 +207,34 @@ test('macOS checks external approval callback before each text batch even when f
   assert.equal(env.events.length, 2)
   assert.equal(env.events[0][1], '1234567890')
 })
+
+test('macOS shortcuts follow the keyboard layout so AZERTY Command+A never becomes Command+Q', () => {
+  const { env, driver, api } = fixture()
+  // French AZERTY: A is on the US Q key (12), Z on the US W key (13).
+  const azerty = { a: 12, z: 13, c: 8 }
+  api.keyFor = (char) => azerty[char] ?? null
+  driver.key('primary+a')
+  driver.key('primary+shift+z')
+  assert.deepEqual(
+    env.events.map(([, code, down]) => [code, down]),
+    [
+      [12, true],
+      [12, false],
+      [13, true],
+      [13, false],
+    ],
+  )
+  // A letter missing from the layout is refused rather than guessed.
+  assert.throws(() => driver.key('primary+f'), /键盘布局/)
+  assert.equal(env.events.length, 4)
+  // Named keys keep their fixed codes.
+  driver.key('enter')
+  assert.deepEqual(env.events.at(-1), ['key', 36, false, 0])
+})
+
+test('macOS falls back to US positions when the layout cannot be read', () => {
+  const { env, driver, api } = fixture()
+  api.keyFor = () => undefined
+  driver.key('primary+a')
+  assert.deepEqual(env.events[0], ['key', 0, true, 1 << 20])
+})

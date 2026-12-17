@@ -1,6 +1,8 @@
 import { createRequire } from 'node:module'
 import { delay, keys } from '../src/actions.mjs'
 
+// US key positions. Letters are a fallback only: shortcuts look up the current
+// layout first, because AZERTY puts A where QWERTY has Q (Command+A would quit).
 const codes = {
   a: 0,
   s: 1,
@@ -73,6 +75,7 @@ function macApi({ systemPreferences }) {
   const terminatedSel = sel('isTerminated')
   const lookupSel = sel('runningApplicationWithProcessIdentifier:')
   const activateSel = sel('activateWithOptions:')
+  const keyFor = layoutLookup(koffi, cf, release)
   function emit(event, configure) {
     if (!event) throw Error('无法生成系统事件')
     try {
@@ -83,7 +86,11 @@ function macApi({ systemPreferences }) {
     }
   }
   return {
-    close: () => release(source),
+    close() {
+      release(source)
+      keyFor.close()
+    },
+    keyFor,
     foreground() {
       const current = workspace && object(workspace, frontSel)
       return (current && pid(current, pidSel)) || 0
@@ -118,6 +125,56 @@ function macApi({ systemPreferences }) {
         unicode(e, length, utf16)
       })
     },
+  }
+}
+
+// Return the key code that types `char` with Command held on the current
+// keyboard layout, null when no key does, or undefined when the layout is unreadable.
+export function layoutLookup(koffi, cf, release) {
+  let layoutKey = null
+  try {
+    const carbon = koffi.load('/System/Library/Frameworks/Carbon.framework/Carbon')
+    const cfString = cf.func('void *CFStringCreateWithCString(void *, const char *, uint32_t)')
+    const dataBytes = cf.func('const void *CFDataGetBytePtr(void *)')
+    const currentLayout = carbon.func('void *TISCopyCurrentKeyboardLayoutInputSource()')
+    const property = carbon.func('void *TISGetInputSourceProperty(void *, void *)')
+    const keyboardType = carbon.func('uint8_t LMGetKbdType()')
+    const translate = carbon.func(
+      'int32_t UCKeyTranslate(const void *, uint16_t, uint16_t, uint32_t, uint32_t, uint32_t, void *, size_t, void *, void *)',
+    )
+    layoutKey = cfString(null, 'TISPropertyUnicodeKeyLayoutData', 0x08000100)
+    const lookup = (char) => {
+      const layoutSource = layoutKey && currentLayout()
+      if (!layoutSource) return undefined
+      try {
+        const data = property(layoutSource, layoutKey)
+        const layout = data && dataBytes(data)
+        if (!layout) return undefined
+        const type = keyboardType()
+        const dead = Buffer.alloc(4),
+          length = Buffer.alloc(8),
+          text = Buffer.alloc(8)
+        for (let code = 0; code < 128; code++) {
+          dead.fill(0)
+          // kUCKeyActionDisplay with the Command modifier and dead keys off.
+          if (translate(layout, code, 3, 1, type, 1, dead, 4, length, text) !== 0) continue
+          if (length.readBigUInt64LE() === 1n && text.toString('utf16le', 0, 2) === char) return code
+        }
+        return null
+      } finally {
+        release(layoutSource)
+      }
+    }
+    lookup.close = () => {
+      if (layoutKey) release(layoutKey)
+      layoutKey = null
+    }
+    return lookup
+  } catch {
+    if (layoutKey) release(layoutKey)
+    const unavailable = () => undefined
+    unavailable.close = () => {}
+    return unavailable
   }
 }
 
@@ -197,7 +254,13 @@ export function openMac(platform, _display, api = macApi(platform)) {
     },
     key(name) {
       if (!keys.has(name)) throw Error('不支持这个按键组合')
-      const code = codes[name.split('+').at(-1)]
+      const last = name.split('+').at(-1)
+      let code = codes[last]
+      if (last.length === 1 && api.keyFor) {
+        const found = api.keyFor(last)
+        if (found === null) throw Error('当前键盘布局不支持此快捷键')
+        if (found !== undefined) code = found
+      }
       if (code == null) throw Error('不支持的 Mac 按键')
       guardFocus(foreground())
       const flags = (name.includes('primary+') ? 1 << 20 : 0) | (name.includes('shift+') ? 1 << 17 : 0)
