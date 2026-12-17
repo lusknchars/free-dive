@@ -1,4 +1,4 @@
-import { action, delay, describe, needsReview, ocrTarget, settleFocus, visibleOnly } from './actions.mjs'
+import { action, delay, describe, needsReview, ocrTarget, settleFocus, staysInWindow, visibleOnly } from './actions.mjs'
 import { PlanningTurn, StalePlan, untilAbort } from './planning-turn.mjs'
 import { Activity } from './activity.mjs'
 import { quickPlan } from './fast.mjs'
@@ -784,7 +784,15 @@ export class Session {
       task.history.push(a)
       // A spoken "press control S, then type …" names the dialog the key opens.
       // Let focus settle first, so the next step is proposed for that window.
-      if (cfg.desktop && task.local && a.name === 'key' && task.pending.some(isInput) && this.host.focusToken)
+      // Backspace, arrows and the like stay in the field and need no wait.
+      if (
+        cfg.desktop &&
+        task.local &&
+        a.name === 'key' &&
+        !staysInWindow.has(a.key) &&
+        task.pending.some(isInput) &&
+        this.host.focusToken
+      )
         await settleFocus(() => this.host.focusToken(), signal)
       // An explicit wait already settled the screen for the next observation.
       if (

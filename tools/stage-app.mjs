@@ -22,8 +22,12 @@ const lock = read(join(root, 'package-lock.json')).packages
 const modules = join(root, 'node_modules')
 const sources = {
   desktop: [
+    'accessibility.mjs',
+    'accessibility-helper.mjs',
     'action-stream.mjs',
     'anthropic.mjs',
+    'atspi.mjs',
+    'ax.mjs',
     'bridge.mjs',
     'capture.mjs',
     'chat-vision.mjs',

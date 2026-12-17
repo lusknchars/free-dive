@@ -15,7 +15,7 @@ cache=${FREEDIVE_CACHE:-$HOME/.cache/free-dive}
 mkdir -p "$out" "$cache"
 out=$(cd "$out" && pwd)
 docker build -t freedive-demo "$here"
-docker run --rm --init --shm-size=1g \
+docker run --rm --init --shm-size=1g -e FREEDIVE_BENCH -e FREEDIVE_ACCESSIBILITY \
   -v "$repo:/repo:ro" -v "$voice:/voice:ro" -v "$out:/out" -v "$cache:/home/demo/.cache/free-dive" \
   freedive-demo bash -c '
     set -e

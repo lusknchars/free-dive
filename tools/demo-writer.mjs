@@ -12,9 +12,15 @@
 // menu items, and X11 input clicks, types and saves in LibreOffice Writer.
 // What is scripted: the voice is a synthetic open voice (Piper, LJSpeech),
 // and this script presses Allow on each review prompt.
+//
+// FREEDIVE_BENCH=1 measures speed instead of recording: no video, Allow is
+// pressed as soon as a review appears, the app logs its stage timings, and
+// <out dir>/freedive-writer.bench.json lists, per spoken line, the time from
+// the end of the audio to the first review and from each Allow to the next.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { createInterface } from 'node:readline'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -34,6 +40,7 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const voice = resolve(process.argv[2] || 'voice')
 const output = resolve(process.argv[3] || 'out/writer')
 const stem = 'freedive-writer'
+const bench = process.env.FREEDIVE_BENCH === '1'
 await mkdir(output, { recursive: true })
 
 // What each WAV says, one line per file. The captions show the same words.
@@ -99,6 +106,62 @@ async function waitFor(check, ms, what) {
   }
 }
 
+// Stop the screen capture, burn captions and write the MP4, GIF and JSON.
+async function finishVideo(captions) {
+  await idle(2600)
+  await stop()
+
+  // Burn short captions so the silent preview still tells the story.
+  const font = '/usr/share/fonts/opentype/inter/Inter-SemiBold.otf'
+  const filters = []
+  for (const [i, c] of captions.entries()) {
+    const textfile = join(output, `caption-${i + 1}.txt`)
+    // Plain ASCII: ffmpeg 6.1 drawtext drops the last bytes of a line with
+    // multibyte characters such as curly quotes.
+    await writeFile(textfile, '"' + c.text.replace(/\.$/, '') + '"')
+    filters.push(
+      `drawtext=fontfile=${font}:textfile=${textfile}:fontsize=26:fontcolor=white:box=1:boxcolor=0x0b1d33@0.86:boxborderw=16:x=(w-text_w)/2:y=h-86:enable='between(t,${(c.from / 1000).toFixed(2)},${(c.to / 1000).toFixed(2)})'`,
+    )
+  }
+  execFileSync('ffmpeg', [
+    ...['-hide_banner', '-loglevel', 'error', '-i', join(output, stem + '.raw.mp4')],
+    ...['-vf', filters.join(','), '-c:v', 'libx264', '-preset', 'slow', '-crf', '20'],
+    ...['-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart', '-y', join(output, stem + '.mp4')],
+  ])
+  await rm(join(output, stem + '.raw.mp4'))
+  for (let i = 1; i <= captions.length; i++) await rm(join(output, `caption-${i}.txt`))
+  await writeFile(join(output, stem + '.json'), JSON.stringify({ captions, log }, null, 2) + '\n')
+  // The inline preview has no sound, a smaller frame and a lower rate.
+  execFileSync('ffmpeg', [
+    ...['-hide_banner', '-loglevel', 'error', '-i', join(output, stem + '.mp4')],
+    '-filter_complex',
+    '[0:v]fps=10,scale=1120:-2:flags=lanczos,split=2[a][b];[a]palettegen=stats_mode=diff:max_colors=200[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle',
+    ...['-loop', '0', '-y', join(output, stem + '.gif')],
+  ])
+}
+
+// Per spoken line: audio end → first review, and each Allow → the next review
+// or the end of the command. A wait that includes the approval itself is not
+// counted, since Allow is pressed as soon as the review appears.
+function benchSummary(rows) {
+  const lines = []
+  let line, mark
+  for (const { ms, value } of rows) {
+    if (value === 'audio end') {
+      line = { audioEnd: ms, firstReview: null, steps: [], timings: [] }
+      lines.push(line)
+      mark = ms
+    } else if (!line) continue
+    else if (/^(review|done) /.test(value)) {
+      if (line.firstReview === null) line.firstReview = ms - line.audioEnd
+      else line.steps.push(ms - mark)
+      if (value.startsWith('done ')) line.total = ms - line.audioEnd
+    } else if (value === 'allow') mark = ms
+    else if (value.startsWith('timing ')) line.timings.push(value.slice(7))
+  }
+  return { lines, log: rows }
+}
+
 // Read the saved file with Python's zip reader. Writer stores text in content.xml.
 function savedText(file) {
   return execFileSync('python3', [
@@ -133,8 +196,17 @@ try {
   app = await _electron.launch({
     executablePath: createRequire(import.meta.url)('electron'),
     args: [...flags, '--user-data-dir=' + profile, root],
-    env: { ...process.env, LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' },
+    env: {
+      ...process.env,
+      LANG: 'en_US.UTF-8',
+      LC_ALL: 'en_US.UTF-8',
+      ...(bench && { FREEDIVE_TIMINGS: '1' }),
+    },
   })
+  if (bench)
+    createInterface({ input: app.process().stdout }).on('line', (line) => {
+      if (started && /^(timing|accessibility) /.test(line)) event(line)
+    })
   const panel = await app.firstWindow()
   const $ = (id) => panel.locator('#' + id)
   // The practice entry is the quickest way to the settings. It closes
@@ -156,7 +228,11 @@ try {
       // A focusable window stays managed by Openbox, so it can sit below Writer.
       skipTaskbar: true,
       show: false,
-      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+      webPreferences: {
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
     })
     const bg = `<meta charset=utf-8><style>
    body{margin:0;height:100vh;background:linear-gradient(118deg,#0f2a44,#1d4b73 55%,#0b1d33);font:16px Inter,Arial,sans-serif;color:#bcd3ea}
@@ -187,18 +263,19 @@ try {
   x('windowactivate', '--sync', writer)
 
   const phase = () => $('feedback').getAttribute('data-phase')
-  capture = spawn(
-    'ffmpeg',
-    [
-      ...['-hide_banner', '-loglevel', 'error'],
-      ...['-thread_queue_size', '1024', '-f', 'x11grab', '-framerate', '30'],
-      ...['-video_size', `${width}x${height}`, '-i', process.env.DISPLAY],
-      ...['-thread_queue_size', '1024', '-f', 'pulse', '-i', 'voice.monitor'],
-      ...['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-pix_fmt', 'yuv420p'],
-      ...['-c:a', 'aac', '-b:a', '160k', '-ac', '1', '-y', join(output, stem + '.raw.mp4')],
-    ],
-    { stdio: ['pipe', 'ignore', 'inherit'] },
-  )
+  if (!bench)
+    capture = spawn(
+      'ffmpeg',
+      [
+        ...['-hide_banner', '-loglevel', 'error'],
+        ...['-thread_queue_size', '1024', '-f', 'x11grab', '-framerate', '30'],
+        ...['-video_size', `${width}x${height}`, '-i', process.env.DISPLAY],
+        ...['-thread_queue_size', '1024', '-f', 'pulse', '-i', 'voice.monitor'],
+        ...['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-pix_fmt', 'yuv420p'],
+        ...['-c:a', 'aac', '-b:a', '160k', '-ac', '1', '-y', join(output, stem + '.raw.mp4')],
+      ],
+      { stdio: ['pipe', 'ignore', 'inherit'] },
+    )
   started = performance.now()
   await idle(1800)
   const captions = []
@@ -222,6 +299,7 @@ try {
     const play = spawn('paplay', ['--device=voice', join(voice, i + 1 + '.wav')], { stdio: 'ignore' })
     const [code] = await once(play, 'exit')
     assert.equal(code, 0)
+    event('audio end')
     await idle(700)
     listening = false
     await listen
@@ -262,7 +340,8 @@ try {
           15000,
           'the Save dialog',
         )
-      await idle(1300)
+      await idle(bench ? 0 : 1300)
+      event('allow')
       await $('allow').click()
       // A quick step can reach the next review between two polls.
       await waitFor(
@@ -278,47 +357,29 @@ try {
     await idle(1400)
   }
 
+  // A bench run measures speed, so its numbers are saved before the text checks,
+  // and a misheard word is reported instead of failing the run.
+  if (bench)
+    await writeFile(join(output, stem + '.bench.json'), JSON.stringify(benchSummary(log), null, 2) + '\n')
   const file = await waitFor(() => saved.find((f) => existsSync(f)), 10000, 'the saved document')
   await idle(800)
   const xml = savedText(file)
-  for (const text of [
+  const missing = [
     'Friday rooftop party',
     'June twentieth at seven on the roof deck',
     'bring a snack and a friend',
-  ])
-    assert.ok(xml.includes(text), 'missing ' + text)
-  assert.match(xml, /<text:p text:style-name="Title">Friday rooftop party<\/text:p>/)
-  event('Verified ' + file.replace(homedir(), '~') + ' (Title style and all three lines)')
-  await idle(2600)
-  await stop()
-
-  // Burn short captions so the silent preview still tells the story.
-  const font = '/usr/share/fonts/opentype/inter/Inter-SemiBold.otf'
-  const filters = []
-  for (const [i, c] of captions.entries()) {
-    const textfile = join(output, `caption-${i + 1}.txt`)
-    // Plain ASCII: ffmpeg 6.1 drawtext drops the last bytes of a line with
-    // multibyte characters such as curly quotes.
-    await writeFile(textfile, '"' + c.text.replace(/\.$/, '') + '"')
-    filters.push(
-      `drawtext=fontfile=${font}:textfile=${textfile}:fontsize=26:fontcolor=white:box=1:boxcolor=0x0b1d33@0.86:boxborderw=16:x=(w-text_w)/2:y=h-86:enable='between(t,${(c.from / 1000).toFixed(2)},${(c.to / 1000).toFixed(2)})'`,
+  ].filter((text) => !xml.includes(text))
+  const titled = /<text:p text:style-name="Title">Friday rooftop party<\/text:p>/.test(xml)
+  if (bench && (missing.length || !titled))
+    event(
+      'Text differs (speed numbers still valid): ' + [...missing, ...(titled ? [] : ['Title'])].join(', '),
     )
+  else {
+    assert.deepEqual(missing, [])
+    assert.ok(titled, 'the first line is not in the Title style')
+    event('Verified ' + file.replace(homedir(), '~') + ' (Title style and all three lines)')
   }
-  execFileSync('ffmpeg', [
-    ...['-hide_banner', '-loglevel', 'error', '-i', join(output, stem + '.raw.mp4')],
-    ...['-vf', filters.join(','), '-c:v', 'libx264', '-preset', 'slow', '-crf', '20'],
-    ...['-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart', '-y', join(output, stem + '.mp4')],
-  ])
-  await rm(join(output, stem + '.raw.mp4'))
-  for (let i = 1; i <= captions.length; i++) await rm(join(output, `caption-${i}.txt`))
-  await writeFile(join(output, stem + '.json'), JSON.stringify({ captions, log }, null, 2) + '\n')
-  // The inline preview has no sound, a smaller frame and a lower rate.
-  execFileSync('ffmpeg', [
-    ...['-hide_banner', '-loglevel', 'error', '-i', join(output, stem + '.mp4')],
-    '-filter_complex',
-    '[0:v]fps=10,scale=1120:-2:flags=lanczos,split=2[a][b];[a]palettegen=stats_mode=diff:max_colors=200[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle',
-    ...['-loop', '0', '-y', join(output, stem + '.gif')],
-  ])
+  if (!bench) await finishVideo(captions)
 } finally {
   await stop()
   await app?.close().catch(() => {})

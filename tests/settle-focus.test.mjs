@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Session } from '../src/session.mjs'
-import { settleFocus } from '../src/actions.mjs'
+import { settleFocus, staysInWindow } from '../src/actions.mjs'
 
 // A fake clock: each wait advances time and may change the focused window.
 function clock(changes) {
@@ -19,7 +19,44 @@ function clock(changes) {
 test('focus settles on a dialog that opens a moment after a shortcut', async () => {
   const c = clock([[0, 'writer'], [200, 'save dialog']])
   assert.equal(await settleFocus(c.read, new AbortController().signal, c), 'save dialog')
-  assert.ok(c.now() >= 700 && c.now() < 800)
+  // Once the dialog has the focus, a quarter second of calm is enough.
+  assert.ok(c.now() >= 450 && c.now() < 550, String(c.now()))
+  // A dialog that hands the focus on again restarts the shorter wait.
+  const twice = clock([[0, 'writer'], [200, 'progress'], [360, 'save dialog']])
+  assert.equal(await settleFocus(twice.read, new AbortController().signal, twice), 'save dialog')
+  assert.ok(twice.now() >= 600 && twice.now() < 700, String(twice.now()))
+})
+
+test('editing keys stay in the window, shortcuts and Enter may not', () => {
+  for (const key of ['backspace', 'delete', 'left', 'home', 'pagedown', 'tab', 'primary+a'])
+    assert.ok(staysInWindow.has(key), key)
+  for (const key of ['enter', 'escape', 'space', 'primary+s', 'primary+n', 'primary+t', 'primary+tab'])
+    assert.ok(!staysInWindow.has(key), key)
+})
+
+test('the step after Backspace is proposed without waiting for focus to settle', async () => {
+  const actions = []
+  const session = new Session(
+    { focusToken: () => 'writer', perform: (a) => actions.push([a.name, performance.now()]) },
+    () => {},
+  )
+  Object.assign(session.config, { desktop: true })
+  const work = session.submit('press backspace then type rooftop party')
+  let reviewed = 0
+  while (reviewed < 2) {
+    while (session.state.phase !== 'review') await new Promise((resolve) => setTimeout(resolve, 5))
+    session.review(session.state.id, true)
+    reviewed++
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  await work
+  assert.equal(session.state.phase, 'done')
+  assert.deepEqual(
+    actions.map(([name]) => name),
+    ['key', 'type'],
+  )
+  // Before, the half-second focus wait came between the two.
+  assert.ok(actions[1][1] - actions[0][1] < 300, String(actions[1][1] - actions[0][1]))
 })
 
 test('an unchanged window waits only the quiet period, a busy one only the limit', async () => {

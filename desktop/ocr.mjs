@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { posix, win32 } from 'node:path'
-import { ocrTarget } from '../src/actions.mjs'
+import { ocrTarget, treeTarget } from '../src/actions.mjs'
 
 // Apps opened from the Dock, Start menu or a desktop launcher get a short PATH
 // that misses common Tesseract installs, so also look in the usual places.
@@ -305,7 +305,10 @@ export function bindTextClick(a, labels) {
 export async function verifyOcrClick(a, locate, signal) {
   signal.throwIfAborted()
   // The approved point lets the host re-read a hover-highlighted label in place.
-  const fresh = await locate({ label: a[ocrTarget], gesture: a.name }, signal, { x: a.x, y: a.y })
+  const fresh = await locate({ label: a[ocrTarget], gesture: a.name, tree: !!a[treeTarget] }, signal, {
+    x: a.x,
+    y: a.y,
+  })
   signal.throwIfAborted()
   // Allow small OCR rounding differences. Never redirect the approved click.
   if (Math.abs(fresh.x - a.x) > 2 || Math.abs(fresh.y - a.y) > 2)

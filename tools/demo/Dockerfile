@@ -4,7 +4,7 @@ FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates curl xz-utils locales python3 \
-    xvfb xcompmgr xdotool wmctrl x11-utils x11-xserver-utils openbox \
+    xvfb xcompmgr xdotool wmctrl x11-utils x11-xserver-utils openbox dbus-x11 at-spi2-core \
     ffmpeg pulseaudio pulseaudio-utils \
     tesseract-ocr tesseract-ocr-eng \
     libreoffice-writer libreoffice-gtk3 fonts-dejavu fonts-liberation fonts-noto-core fonts-inter \

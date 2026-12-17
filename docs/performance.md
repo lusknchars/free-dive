@@ -11,7 +11,29 @@ Speech recognition, image capture and action planning run concurrently. Both **S
 5. **Takeover.** In decision mode, sustained voice activity can hold an old approval before the first transcript arrives. A new utterance transfers the hold to the classifier. A background verdict releases it. A missing verdict or stalled recognizer can pause work. The driver rechecks any target validated across a hold and blocks a mouse-down interrupted in flight. A correction cannot undo input already delivered.
 6. **Feedback.** The planner observes each interaction. A click and one field edit may stay together while the window remains unchanged. After input, observation starts immediately, with retries after 50 and 150 ms if needed. An unchanged screen blocks a new input or completion claim. An unrelated animation can still change the image digest.
 
-Set `FREEDIVE_TIMINGS=1` to log stage names and milliseconds. `firstPartial` and `speechEndpoint` are relative to the application's speech turn. `approval` includes operator decision time. `visualReviewer` measures a planner location check. `decisionSpeech`, `decisionTarget`, `decisionRisk` and `decisionReplan` measure decision calls. Count `riskReused` events to see how often an early risk check matched. Avoid adding overlapping durations. Use the [replay meter](testing.md#single-model-voice-replay) for timing relative to the last audible packet.
+Set `FREEDIVE_TIMINGS=1` to log stage names and milliseconds. `firstPartial` and `speechEndpoint` are relative to the application's speech turn. `approval` includes operator decision time. `visualReviewer` measures a planner location check. `decisionSpeech`, `decisionTarget`, `decisionRisk` and `decisionReplan` measure decision calls. `locateTree` and `locateOcr` measure finding a named control in local mode; `locateOcr` includes a tree lookup that found no single match. Count `riskReused` events to see how often an early risk check matched. Avoid adding overlapping durations. Use the [replay meter](testing.md#single-model-voice-replay) for timing relative to the last audible packet.
+
+<a id="named-controls-and-step-gaps"></a>
+
+## Named controls and step gaps
+
+Local mode now finds a spoken control name such as “Styles” in the accessibility tree before it tries OCR, and waits less between steps.
+
+**How the tree lookup works.** On Linux, a helper process reads the active window through AT-SPI and keeps only showing, visible elements whose name matches the spoken label the same way OCR text does. It skips containers such as toolbars, elements inside a zero-size parent, and anything outside the window or the selected area. Entries that mostly overlap count as one control. Only a single match is used; two matches, no match, a window over 4000 elements or no answer within 600 ms all fall back to OCR. A helper that misses three answers in a row is restarted, and one that cannot start is left alone for a minute. On a wide row the point sits near the start, where the words are, and never under the control bar. The check after hovering asks the same source again and cancels the click if the point moved. The macOS reader (AX) uses the same rules and is opt-in with `FREEDIVE_ACCESSIBILITY=1`; Windows uses OCR.
+
+**Waits between steps.** After a key that keeps focus in the same window (Backspace, Delete, arrows, Tab, Home, End, Page Up/Down, select all, copy), the next step starts at once. After other keys, such as Enter or Ctrl+S, FreeDive still waits for focus to stay unchanged for 500 ms, but only 250 ms once focus has moved, for example to a Save dialog. At normal speed the pointer glide is capped at 600 ms (1.4 s in slow mode).
+
+**Measurement, 2026-12-17.** The [Writer demo](../tools/demo/README.md#speed-check) in Docker on a 1440 × 900 Xvfb screen, the same four voice files, approval pressed as soon as each review appears. One run each, so expect about ±100 ms per step. Time runs from the first approval of a command to *Done*, so speech recognition is not counted.
+
+| Command | Before | Fixed waits, OCR only | Fixed waits and tree |
+| --- | ---: | ---: | ---: |
+| Type, click **Styles**, click **Title** | 3387 ms | 3207 ms | 2426 ms |
+| Enter, type | 1016 ms | 996 ms | 1005 ms |
+| Enter, type | 1021 ms | 1006 ms | 1002 ms |
+| Ctrl+S, Backspace, type, Enter | 1894 ms | 829 ms | 983 ms |
+| **All four** | **7318 ms** | **6038 ms** | **5416 ms** |
+
+Finding **Styles** or **Title** took 160 to 170 ms in the tree (248 ms for the first lookup) and 287 to 389 ms with OCR. Enter still waits the full 500 ms, so the two middle commands did not change. Reproduce with `FREEDIVE_BENCH=1` and compare with `FREEDIVE_ACCESSIBILITY=0`.
 
 ## Decision providers
 

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { delay, ocrTarget } from '../src/actions.mjs'
+import { delay, ocrTarget, treeTarget } from '../src/actions.mjs'
 import { checkReplan, checkRisk, confirmListSelection, stepEvidence, createDecider, decideSpeech, decisionReviewer, expectedEffect, routeSpeech } from './dual-brain.mjs'
 import { decisionProvider, developmentDecisions } from './decision-provider.mjs'
 import { DuplexPreview } from './duplex-preview.mjs'
@@ -23,6 +23,7 @@ import { watchPlanning } from './planning-watch.mjs'
 import { VoiceFlow, literalClicks } from './voice-flow.mjs'
 import { cancelled, unfinished, voiceLabel } from './voice-intent.mjs'
 import { Control } from './control.mjs'
+import { AccessibilityTree, pickControl } from './accessibility.mjs'
 import { adoptLegacyEnv, adoptSettingsFile, defaultVisionSlot, loadConfig, modelMenu, registerShortcut, selectModel } from './config.mjs'
 import { createOcrReader, matchingLabels, readNear, resolveLabel } from './ocr.mjs'
 import { screenRows, textPlan } from './text-model.mjs'
@@ -49,6 +50,49 @@ const fastGoalVerifier = fastProvider && nativeGoalVerifier(fastProvider)
 let config = base,
   setup,
   installing = false
+// Named controls come from the accessibility tree when the platform has a
+// reader; OCR stays the fallback everywhere. On by default on Linux (AT-SPI).
+// The macOS reader (AX) is opt-in with FREEDIVE_ACCESSIBILITY=1 until it has
+// been checked against real apps; FREEDIVE_ACCESSIBILITY=0 turns it off.
+const treeSetting = process.env.FREEDIVE_ACCESSIBILITY
+const accessibility =
+  treeSetting === '0' ||
+  !(process.platform === 'linux' || (process.platform === 'darwin' && treeSetting === '1'))
+    ? null
+    : new AccessibilityTree(() =>
+        electron.utilityProcess.fork(fileURLToPath(new URL('./accessibility-helper.mjs', import.meta.url)), [], {
+          serviceName: 'FreeDive accessibility',
+          stdio: 'ignore',
+        }),
+      )
+
+// A spoken control name resolved through the accessibility tree, or null.
+async function accessibleTarget(command, signal) {
+  if (!control || !accessibility || command.gesture === 'mark') return null
+  const result = await accessibility.find(command.label, signal, {
+    exclude: process.pid,
+    // On macOS the controlled app is known by its process id.
+    ...(process.platform === 'darwin' && control.target && { pid: control.target }),
+  })
+  signal.throwIfAborted()
+  // AT-SPI reports physical pixels, AX reports points like Electron.
+  const found = pickControl(result, control.area, process.platform === 'darwin' ? 1 : control.display.scaleFactor, [
+    control.panel.getBounds(),
+  ])
+  if (process.env.FREEDIVE_TIMINGS === '1') {
+    const items = result?.items.map((i) => [i.role, i.x, i.y, i.width, i.height])
+    console.info('accessibility', found ? 'picked' : 'skipped', JSON.stringify(items ?? null), result?.seen ?? '')
+  }
+  if (!found) return null
+  return {
+    name: command.gesture,
+    x: found.x,
+    y: found.y,
+    review: 'Accessibility · ' + found.text,
+    [ocrTarget]: found.text,
+    [treeTarget]: true,
+  }
+}
 const index = join(root, 'ui/index.html')
 const winURL = pathToFileURL(index).href
 const prefs = (file) => ({
@@ -493,8 +537,20 @@ const host = {
   forget: () => ocr.clear(),
   anchors: () => (control ? null : geometry),
   async locate(command, signal, near) {
+    const started = performance.now()
+    // The check after hovering asks the source that found the target first,
+    // so a control's center is never compared with its text's center.
+    if (!near || command.tree) {
+      const found = await accessibleTarget(command, signal)
+      if (found) {
+        timing('locateTree', started)
+        return found
+      }
+      if (near) throw Error('目标已移动，已取消点击，请重新下令')
+    }
     const frame = await image(signal)
     const labels = await ocr.scan(frame, signal, config.ocrLang)
+    timing('locateOcr', started)
     // Only the post-hover check passes an approved point. A highlighted
     // label may then be confirmed in place, never searched for elsewhere.
     if (near && control && matchingLabels(command.label, labels).length === 0) {
@@ -1138,6 +1194,7 @@ async function configure(options, notify = true) {
   dispose()
   try {
     if (settings.desktop) {
+      accessibility?.warm()
       control = new Control(electron, win, {
         region,
         overlay: mark,
@@ -1528,6 +1585,7 @@ app.whenReady().then(async () => {
 })
 app.on('window-all-closed', () => app.quit())
 app.on('will-quit', () => {
+  accessibility?.close()
   bridge?.close()
   globalShortcut.unregisterAll()
 })

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ocrTarget } from '../src/actions.mjs'
+import { ocrTarget, treeTarget } from '../src/actions.mjs'
 import { grayscale, labelRuns, nearRect, nearZoom, readNear, verifyOcrClick } from '../desktop/ocr.mjs'
 
 const signal = new AbortController().signal
@@ -94,6 +94,10 @@ test('the post-hover check hands the host the approved point and still rejects a
   const a = { name: 'click', x: 263, y: 238, [ocrTarget]: 'Title' }
   const calls = []
   await verifyOcrClick(a, async (command, _signal, near) => (calls.push([command, near]), { x: 264, y: 237 }), signal)
-  assert.deepEqual(calls, [[{ label: 'Title', gesture: 'click' }, { x: 263, y: 238 }]])
+  assert.deepEqual(calls, [[{ label: 'Title', gesture: 'click', tree: false }, { x: 263, y: 238 }]])
   await assert.rejects(verifyOcrClick(a, async () => ({ x: 270, y: 238 }), signal), /已移动/)
+  // A control found in the accessibility tree is checked there again.
+  calls.length = 0
+  await verifyOcrClick({ ...a, [treeTarget]: true }, async (command) => (calls.push(command), a), signal)
+  assert.deepEqual(calls, [{ label: 'Title', gesture: 'click', tree: true }])
 })

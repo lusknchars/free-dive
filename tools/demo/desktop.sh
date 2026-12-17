@@ -17,6 +17,9 @@ mkdir -p -m 700 "$XDG_RUNTIME_DIR"
 Xvfb :7 -screen 0 1440x900x24 -nolisten tcp >/tmp/xvfb.log 2>&1 &
 for i in $(seq 50); do [ -e /tmp/.X11-unix/X7 ] && break; sleep 0.1; done
 export DISPLAY=:7
+# A session bus, so apps publish their accessibility tree (AT-SPI). FreeDive
+# finds named controls there first and falls back to OCR.
+eval "$(dbus-launch --sh-syntax)"
 xcompmgr -n >/dev/null 2>&1 &
 openbox >/tmp/openbox.log 2>&1 &
 pulseaudio -D --exit-idle-time=-1 --disallow-exit >/tmp/pulse.log 2>&1 || true

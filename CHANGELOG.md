@@ -4,6 +4,22 @@ FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive)
 
 ## Unreleased
 
+### Faster steps after you speak
+
+Measured on the Writer demo below, with the same voice recordings: the four commands take 5.4 s of work after approval instead of 7.3 s. Speech recognition time is not counted and did not change. See [performance](docs/performance.md#named-controls-and-step-gaps).
+
+- **Named buttons and menus come from the accessibility tree.** “Click styles” used to need a screenshot and an OCR pass of about 300 to 400 ms. On Linux FreeDive now asks the desktop's accessibility service (AT-SPI) for a visible control with that exact name, which takes about 160 ms. It runs in its own helper process with a 600 ms limit. OCR still decides when the tree has no single match, is slow, or is missing. The check after hovering uses the same source as the first look.
+- **The tree's point is where you would click.** On a wide menu row the point sits near the words, like OCR, and never under FreeDive's own control bar. A zero-height copy of a menu bar that LibreOffice keeps for itself is ignored.
+- **No fixed pause after keys that stay in the window.** Backspace, Delete, arrows, Tab, Home, End, Page Up/Down, select all and copy no longer wait half a second for focus to settle. Backspace to the next step went from 646 ms to 48 ms.
+- **Shorter wait once a dialog has taken focus.** After a shortcut such as Ctrl+S, FreeDive waits 250 ms of quiet once focus has moved, instead of 500 ms. Ctrl+S to the next step went from 815 ms to 495 ms.
+- **Shorter pointer glide.** At normal speed the visible pointer move is capped at 600 ms instead of 1.4 s. Slow mode keeps the old cap.
+- **macOS reader, opt-in.** The same lookup through the macOS accessibility API (AX) is included but off by default until it has been checked against real Mac apps. Set `FREEDIVE_ACCESSIBILITY=1` to try it. Windows keeps using OCR.
+- `FREEDIVE_BENCH=1` runs the Writer demo without recording and writes per-step times to `freedive-writer.bench.json`. `FREEDIVE_TIMINGS=1` now also logs `locateTree` and `locateOcr`.
+
+### New look
+
+- New app icon and wordmark: a frosted-glass parachute on a sky-blue tile. The README opens with a banner. The wordmark uses Inter (SIL Open Font License), credited in `NOTICE`.
+
 ### Voice control of everyday apps
 
 These came up while recording FreeDive writing and saving a document in LibreOffice Writer by voice.

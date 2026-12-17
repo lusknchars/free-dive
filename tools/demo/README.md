@@ -34,9 +34,20 @@ It writes three files to `out/writer`:
 
 The script fails unless the saved `rooftop party.odt` contains all three lines and the heading in the Title style.
 
+<a id="speed-check"></a>
+
+## Speed check
+
+```sh
+FREEDIVE_BENCH=1 tools/demo/record-writer.sh voice out/bench
+FREEDIVE_BENCH=1 FREEDIVE_ACCESSIBILITY=0 tools/demo/record-writer.sh voice out/bench-ocr
+```
+
+With `FREEDIVE_BENCH=1` nothing is recorded. Approve is pressed as soon as a review appears, and `freedive-writer.bench.json` lists, for each command, the time from the end of the audio to the first review, the time of each step from approval to the next review, and FreeDive's own stage timings. A misheard word is logged instead of failing the run, since the times stay valid. The second line turns the accessibility tree off to compare with OCR only. `desktop.sh` starts a D-Bus session so the tree is available inside the container.
+
 ## What is real and what is staged
 
-**Real.** Each WAV plays into a virtual microphone. FreeDive hears it with the same offline speech model as the app, plans the steps with its local command parser, finds **Styles** and **Title** with local OCR, and clicks and types with real X11 input.
+**Real.** Each WAV plays into a virtual microphone. FreeDive hears it with the same offline speech model as the app, plans the steps with its local command parser, finds **Styles** and **Title** in Writer's accessibility tree (local OCR when the tree has no single match), and clicks and types with real X11 input.
 
 **Staged.** The voice is synthetic, and the script clicks **Approve** on each review. The desktop is a fixed 1440 × 900 screen, and two small GTK style settings in `desktop.sh` give menu labels more room so OCR reads each one as its own word.
 

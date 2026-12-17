@@ -35,6 +35,9 @@ export const keys = new Set([
 // Only local code can bind an OCR observation to a click. Symbol keys survive
 // validation here but never enter JSON model prompts or saved task history.
 export const ocrTarget = Symbol('OCR target')
+// Set when the accessibility tree, not OCR, found the label. The check after
+// hovering then asks the same source, so the two readings are comparable.
+export const treeTarget = Symbol('accessibility target')
 
 export const visibleOnly = new Set(['mark', 'arrow', 'draw', 'clear', 'wait', 'done'])
 const pointerActions = new Set(['move', 'click', 'doubleClick', 'rightClick', 'drag', 'mark', 'arrow'])
@@ -114,6 +117,7 @@ export function action(input) {
   if (input.expectedEffect && !visibleOnly.has(a.name)) a.expectedEffect = string(input.expectedEffect, 240)
   if (input.review) a.review = string(input.review, 160)
   if (input[ocrTarget]) a[ocrTarget] = input[ocrTarget]
+  if (input[treeTarget]) a[treeTarget] = true
   return a
 }
 
@@ -204,29 +208,54 @@ export function delay(ms, signal) {
   })
 }
 
+// Editing and caret keys act inside the focused field. They never open or
+// close a window, so the step after them needs no wait for focus to settle.
+export const staysInWindow = new Set([
+  'tab',
+  'shift+tab',
+  'backspace',
+  'delete',
+  'left',
+  'right',
+  'up',
+  'down',
+  'home',
+  'end',
+  'pageup',
+  'pagedown',
+  'primary+a',
+  'primary+c',
+])
+
 // A shortcut such as Ctrl+S can open a dialog a moment after the key. Wait
 // until the focused window has stayed the same for `quiet` ms (at most
 // `limit` ms), so the next step is proposed for, and approved against, the
-// window that will actually receive it. Never skips a check, only waits.
-export async function settleFocus(read, signal, { quiet = 500, limit = 2000, step = 40, now = () => performance.now(), wait = delay } = {}) {
+// window that will actually receive it. Once the focus has moved, the new
+// window has appeared, and a shorter `moved` quiet period is enough.
+// Never skips a check, only waits.
+export async function settleFocus(read, signal, { quiet = 500, moved = 250, limit = 2000, step = 40, now = () => performance.now(), wait = delay } = {}) {
   const end = now() + limit
   let last = read(),
-    since = now()
+    since = now(),
+    changed = false
   while (now() < end) {
     await wait(step, signal)
     const current = read()
     if (current !== last) {
       last = current
       since = now()
-    } else if (now() - since >= quiet) return current
+      changed = true
+    } else if (now() - since >= (changed ? moved : quiet)) return current
   }
   return last
 }
 
 export async function tween(from, to, speed, signal, move) {
   const distance = Math.hypot(to.x - from.x, to.y - from.y)
+  // A long glide at normal speed used to take most of a click. It stays
+  // visible, but ends within 600 ms; slow keeps the full 1.4 s.
   const duration = Math.min(
-    1400,
+    speed === 'slow' ? 1400 : 600,
     Math.max(90, distance * ({ slow: 1.8, normal: 0.7, fast: 0.25 }[speed] ?? 0.7)),
   )
   const start = performance.now()
