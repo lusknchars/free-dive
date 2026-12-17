@@ -101,7 +101,7 @@ Get the file for your computer from the [Releases page](https://github.com/luskn
 | Linux · x64 | `free-dive_<version>_amd64.deb` or `free-dive-linux-x64.tar.gz` | Debian and Ubuntu package, or portable archive for other distributions. |
 | Linux · Arm64 | `free-dive_<version>_arm64.deb` or `free-dive-linux-arm64.tar.gz` | Same, for Raspberry Pi 5 and Arm laptops. |
 
-Desktop control needs X11 on Linux. On Wayland, use the practice canvas. Control on macOS and Windows is still experimental, so start in **Guide only**. [Installation, checksums and what we tested](docs/packaging.md)
+Desktop control needs X11 on Linux. On Wayland, use the practice canvas or [switch to an X11 session](docs/packaging.md#linux-on-wayland). Shortcuts, OCR language and other options go in an optional [settings file](docs/packaging.md#settings-file). Control on macOS and Windows is still experimental, so start in **Guide only**. [Installation, checksums and what we tested](docs/packaging.md)
 
 <a id="local"></a>
 

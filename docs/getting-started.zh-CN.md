@@ -80,7 +80,8 @@
 
 ## 遇到问题
 
-- **无法控制窗口**　macOS 在“隐私与安全性”中允许辅助功能和录屏。Windows 先使用普通权限窗口。Linux 需要 X11、libX11 和 libXtst，Wayland 可用练习画布。
+- **无法控制窗口**　macOS 在“隐私与安全性”中允许辅助功能和录屏。Windows 先使用普通权限窗口。Linux 需要 X11 会话、libX11 和 libXtst。Wayland 下可用练习画布，或[切换到 X11 会话](packaging.md#linux-on-wayland)。
+- **快捷键没反应**　可能被其他应用或输入法占用。在设置的 **环境与权限自检** 中查看当前快捷键，再[自定义快捷键](packaging.md#shortcuts)。
 - **连接失败**　检查网络、密钥、额度和模型权限。测试成功只代表模型能回复文字。
 - **定位不准**　缩小选区并保留目标周围的文字。
 - **语音包下载失败**　检查 GitHub 连接，或按[离线安装说明](packaging.md#optional-speech-pack)操作。

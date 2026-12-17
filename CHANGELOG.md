@@ -22,6 +22,13 @@ FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive)
 - New release workflow: pushing a `v*` tag builds all six targets on GitHub Actions, writes `SHA256SUMS.txt` and opens a draft release for review.
 - Continuous integration now also runs the test suite on macOS and on Linux Arm64.
 
+### Settings
+
+- **Choose your own shortcuts.** Control+Space and Alt+Space clash with some input methods and with the Windows window menu. Set `FREEDIVE_SHORTCUT` and `FREEDIVE_VOICE_SHORTCUT` to other keys, a list of keys, or `off`. A mistyped key is skipped instead of stopping the app.
+- **A settings file for installed apps.** Installed apps had nowhere to keep `FREEDIVE_` settings, and a Mac app opened from the Dock does not see shell variables. FreeDive now also reads them from `settings.env` in its user folder.
+- The **System & permission check** shows the active shortcuts and where the settings file lives.
+- Clearer guidance for Linux on Wayland, including how to check your session and switch to X11.
+
 ### Fixes
 
 - **Mac shortcuts follow your keyboard layout.** They used fixed US key positions, so on a French AZERTY keyboard Command+A pressed Command+Q and quit the app, and on German QWERTZ Command+Z pressed Command+Y. A letter your layout cannot type is now refused instead of guessed.

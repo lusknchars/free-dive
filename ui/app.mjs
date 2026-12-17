@@ -647,10 +647,16 @@ if (native) {
   document.querySelector('.traffic').hidden = false
   native.listen(event)
   caps = await call('boot')
-  const formatKey = (key) =>
+  // Shortcuts can be changed with FREEDIVE_SHORTCUT, so name every modifier.
+  const keyNames =
     caps.platform === 'darwin'
-      ? key.replaceAll('Alt+', '⌥ + ').replaceAll('Control+', '⌃ + ')
-      : key.replaceAll('+', ' + ')
+      ? { Alt: '⌥', Option: '⌥', AltGr: '⌥', Control: '⌃', Ctrl: '⌃', Shift: '⇧', Command: '⌘', Cmd: '⌘', CommandOrControl: '⌘', CmdOrCtrl: '⌘', Super: '⌘', Meta: '⌘' }
+      : { CommandOrControl: 'Control', CmdOrCtrl: 'Control', Ctrl: 'Control', Option: 'Alt', Command: 'Super', Cmd: 'Super', Meta: 'Super' }
+  const formatKey = (key) =>
+    key
+      .split('+')
+      .map((part) => keyNames[part] ?? part)
+      .join(' + ')
   const hints = []
   if (caps.hotkey) hints.push(formatKey(caps.hotkey) + (en ? ' to toggle' : ' 唤出/收起'))
   if (caps.voiceHotkey) {

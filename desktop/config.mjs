@@ -26,6 +26,55 @@ export function adoptLegacyEnv(env) {
   return env
 }
 
+// An installed app has no project folder for a .env, and an app opened from
+// the Dock does not see shell variables. So FreeDive also reads
+// FREEDIVE_* settings from settings.env in its user data folder. Variables set
+// at launch still win. Model keys belong in the app's Model connection form.
+export function adoptSettingsFile(file, env = process.env, warn = console.warn) {
+  let values
+  try {
+    values = adoptLegacyEnv(parseEnv(readFileSync(file, 'utf8')))
+  } catch (e) {
+    if (e.code !== 'ENOENT') warn(`FreeDive: ignoring ${file}: ${e.message}`)
+    return []
+  }
+  const used = []
+  for (const [key, value] of Object.entries(values)) {
+    if (!key.startsWith('FREEDIVE_') || env[key] != null) continue
+    env[key] = value
+    used.push(key)
+  }
+  return used
+}
+
+export const DEFAULT_SHORTCUTS = ['Control+Space', 'Control+Shift+Space']
+export const DEFAULT_VOICE_SHORTCUTS = ['Alt+Space', 'Alt+Shift+Space']
+
+// Global shortcuts are Electron accelerators such as CommandOrControl+Shift+K.
+// A comma-separated list is tried in order until one is free. "off" turns the
+// shortcut off, which helps when an input method already uses Ctrl+Space.
+export function shortcutList(value, fallback) {
+  const text = String(value ?? '').trim()
+  if (!text) return [...fallback]
+  if (/^(off|none|false|0)$/i.test(text)) return []
+  return [...new Set(text.split(',').map((key) => key.trim().replace(/\s*\+\s*/g, '+')).filter(Boolean))]
+}
+
+// Register the first free shortcut and return it, or '' when none is free.
+// Another app may own a key, and a mistyped accelerator makes Electron throw;
+// neither should stop FreeDive from starting.
+export function registerShortcut(globalShortcut, keys, action, warn = console.warn) {
+  for (const key of keys) {
+    try {
+      if (globalShortcut.register(key, action)) return key
+    } catch (e) {
+      warn(`FreeDive: ignoring shortcut "${key}": ${e.message}`)
+    }
+  }
+  if (keys.length) warn(`FreeDive: no free shortcut among ${keys.join(', ')}`)
+  return ''
+}
+
 export function loadConfig(file, env = process.env) {
   let dot = {}
   try {
@@ -91,6 +140,8 @@ export function loadConfig(file, env = process.env) {
     jevModel: opts.JEV_MODEL?.trim() || 'jev-latest',
     typesafeKey: opts.TYPESAFE_API_KEY?.trim() || opts.JEV_API_KEY?.trim() || '',
     voicePath: opts.FREEDIVE_ASR_DIR,
+    shortcuts: shortcutList(opts.FREEDIVE_SHORTCUT, DEFAULT_SHORTCUTS),
+    voiceShortcuts: shortcutList(opts.FREEDIVE_VOICE_SHORTCUT, DEFAULT_VOICE_SHORTCUTS),
   }
 }
 

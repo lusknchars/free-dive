@@ -80,7 +80,8 @@ Choose **Set up speech → Download speech pack** on the canvas or **Download ·
 
 ## Troubleshooting
 
-- **Window won't respond.** macOS requires Accessibility and Screen Recording under Privacy & Security. Use a non-elevated window on Windows. Linux needs X11, libX11 and libXtst. Use the canvas on Wayland.
+- **Window won't respond.** macOS requires Accessibility and Screen Recording under Privacy & Security. Use a non-elevated window on Windows. Linux needs an X11 session, libX11 and libXtst. On Wayland, use the canvas or [switch to X11](packaging.md#linux-on-wayland).
+- **Shortcut does nothing.** Another app or input method may own it. Open **System & permission check** in the settings to see the active keys, then [choose your own](packaging.md#shortcuts).
 - **Connection fails.** Check network access, key, quota and model permissions. A successful test only verifies a text response.
 - **Wrong target.** Narrow the selection while keeping nearby labels visible.
 - **Speech download fails.** Check GitHub access or [install offline](packaging.md#optional-speech-pack).

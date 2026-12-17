@@ -46,11 +46,51 @@ Keep the extracted files together. If your distribution blocks sandbox creation,
 
 ## Desktop features
 
-- **Linux input** requires X11, libX11 and libXtst. Use the canvas on Wayland. Linux input has been exercised on an isolated X11 display.
+- **Linux input** requires an X11 session, libX11 and libXtst. On Wayland, see [Linux on Wayland](#linux-on-wayland). Linux input has been exercised on an isolated X11 display.
 - **Mac input** requires Accessibility permission. Screen capture needs Screen Recording access. Only grant microphone access if using speech.
 - **Windows input** has automated tests with simulated events. Live Windows installation and input are unverified. Treat Mac and Windows control as experimental. Start in **Guide only** with a test document.
-- **Optional local OCR** requires Tesseract and the corresponding language data. FreeDive looks on PATH and in the usual install folders (Homebrew and MacPorts on macOS, `Program Files\Tesseract-OCR` on Windows). Set `FREEDIVE_TESSERACT` to the full path if it lives elsewhere. For English and Simplified Chinese, install both language packs and set `FREEDIVE_OCR_LANG=eng+chi_sim` before launch.
+- **Optional local OCR** requires Tesseract and the corresponding language data. FreeDive looks on PATH and in the usual install folders (Homebrew and MacPorts on macOS, `Program Files\Tesseract-OCR` on Windows). Set `FREEDIVE_TESSERACT` to the full path if it lives elsewhere. For English and Simplified Chinese, install both language packs and set `FREEDIVE_OCR_LANG=eng+chi_sim` in [your settings file](#settings-file).
 - **Remote models** are optional. The current source opens with a DeepSeek Vision key field and a choice of Single or Dual. For other providers, use **More settings → Model connection**. From the practice canvas, choose **Settings → Model connection**. When available, system encryption can remember the key. For launch-time variables see [the configuration example](../.env.example). Remove any saved connection in the app before uninstalling if you want to clear it. The Windows uninstaller leaves user data and downloaded speech files in place.
+
+## Settings file
+
+Installed copies of FreeDive read optional settings from `settings.env` in the app's user folder. The file doesn't exist until you create it. The **System & permission check** in the app's settings shows the exact path.
+
+| System | Location |
+| --- | --- |
+| macOS | `~/Library/Application Support/FreeDive/settings.env` |
+| Windows | `%APPDATA%\FreeDive\settings.env` |
+| Linux | `~/.config/FreeDive/settings.env` |
+
+Write one setting per line and restart FreeDive afterwards. Only `FREEDIVE_` settings are read from this file. Put model keys in **Model connection** instead, where system encryption can protect them. A variable set when the app is launched takes priority over the file.
+
+```sh
+# Use Ctrl+Shift+K (Command+Shift+K on a Mac) to show or hide the panel.
+FREEDIVE_SHORTCUT=CommandOrControl+Shift+K
+# Turn off the voice shortcut.
+FREEDIVE_VOICE_SHORTCUT=off
+FREEDIVE_OCR_LANG=eng+chi_sim
+FREEDIVE_TESSERACT=/opt/homebrew/bin/tesseract
+```
+
+### Shortcuts
+
+By default **Control+Space** shows or hides the panel and **Alt+Space** (Option+Space on a Mac) starts speaking. If a key is taken, FreeDive tries the same key with Shift. These keys clash with some input methods and with the Windows window menu, so you can change them:
+
+- `FREEDIVE_SHORTCUT` sets the panel shortcut and `FREEDIVE_VOICE_SHORTCUT` sets the voice shortcut.
+- Use [Electron accelerator](https://www.electronjs.org/docs/latest/api/accelerator) names joined with `+`, such as `Alt+F1`, `F9` or `CommandOrControl+Shift+K`.
+- List several, separated by commas, and FreeDive uses the first free one.
+- Use `off` to turn a shortcut off.
+
+The **System & permission check** shows which shortcuts are active, or says when none of yours could be used.
+
+## Linux on Wayland
+
+FreeDive controls Linux desktops through X11. Wayland, the default on most new distributions, does not let one app move the pointer or press keys in other apps' windows. FreeDive therefore refuses to control a Wayland desktop instead of sending input that would only reach some windows. The practice canvas and offline speech still work.
+
+To check your session, run `echo $XDG_SESSION_TYPE` in a terminal. It prints `x11` or `wayland`.
+
+To control the desktop, sign out and pick an X11 session on the login screen if one is offered. It is usually listed as **Xorg** or **X11**, for example **Plasma (X11)**. Recent GNOME releases no longer include an X11 session. On those systems, use the practice canvas, or a desktop that runs on X11, such as Xfce, MATE or Cinnamon.
 
 ## Optional speech pack
 

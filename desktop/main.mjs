@@ -23,7 +23,7 @@ import { watchPlanning } from './planning-watch.mjs'
 import { VoiceFlow, literalClicks } from './voice-flow.mjs'
 import { cancelled, unfinished, voiceLabel } from './voice-intent.mjs'
 import { Control } from './control.mjs'
-import { adoptLegacyEnv, defaultVisionSlot, loadConfig, modelMenu, selectModel } from './config.mjs'
+import { adoptLegacyEnv, adoptSettingsFile, defaultVisionSlot, loadConfig, modelMenu, registerShortcut, selectModel } from './config.mjs'
 import { createOcrReader, resolveLabel } from './ocr.mjs'
 import { screenRows, textPlan } from './text-model.mjs'
 import { executionSettings, nativePlanner, visualReviewer } from './native-route.mjs'
@@ -38,6 +38,8 @@ import { startBridge } from './bridge.mjs'
 const { app, BrowserWindow, Menu, globalShortcut, ipcMain, screen, shell, systemPreferences } = electron
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 adoptLegacyEnv(process.env)
+const settingsFile = join(app.getPath('userData'), 'settings.env')
+adoptSettingsFile(settingsFile)
 const base = loadConfig(join(root, '.env'))
 const development = await developmentDecisions(base, app.isPackaged)
 const goalVerifier = createGoalVerifier(base, development)
@@ -1267,7 +1269,16 @@ function register() {
         case 'boot':
           return capabilities()
         case 'doctor':
-          return await runDoctor({ systemPreferences, config })
+          return await runDoctor({
+            systemPreferences,
+            config,
+            settingsFile,
+            shortcuts: {
+              panel: shortcut,
+              voice: voiceShortcut,
+              wanted: { panel: base.shortcuts, voice: base.voiceShortcuts },
+            },
+          })
         case 'openSettings':
           if (
             process.platform === 'darwin' &&
@@ -1431,35 +1442,21 @@ app.whenReady().then(async () => {
   makeStudio()
   permissionHandlers()
   register()
-  for (const key of ['Control+Space', 'Control+Shift+Space']) {
-    if (
-      globalShortcut.register(key, () => {
-        if (win.isVisible()) {
-          closeSession()
-          win.hide()
-        } else {
-          win.show()
-          win.focus()
-        }
-      })
-    ) {
-      shortcut = key
-      break
+  shortcut = registerShortcut(globalShortcut, base.shortcuts, () => {
+    if (win.isVisible()) {
+      closeSession()
+      win.hide()
+    } else {
+      win.show()
+      win.focus()
     }
-  }
-  for (const key of ['Alt+Space', 'Alt+Shift+Space']) {
-    if (
-      globalShortcut.register(key, () => {
-        if (!win || win.isDestroyed() || selecting) return
-        if (!win.isVisible()) win.show()
-        win.focus()
-        send('voiceToggle')
-      })
-    ) {
-      voiceShortcut = key
-      break
-    }
-  }
+  })
+  voiceShortcut = registerShortcut(globalShortcut, base.voiceShortcuts, () => {
+    if (!win || win.isDestroyed() || selecting) return
+    if (!win.isVisible()) win.show()
+    win.focus()
+    send('voiceToggle')
+  })
   win.webContents.on('before-input-event', (_event, input) => {
     if (input.type === 'keyDown' && (input.meta || input.control) && input.key.toLowerCase() === 'q')
       app.quit()

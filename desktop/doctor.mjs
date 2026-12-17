@@ -152,6 +152,34 @@ function checkModels(config) {
   }
 }
 
+// Global shortcuts fail quietly when another app owns the keys, so say which
+// keys are active and how to change them.
+export function checkShortcuts({ panel = '', voice = '', wanted = {} } = {}) {
+  const part = (name, key, keys = [], setting) =>
+    key ? `${name} ${key}` : keys.length ? `${name} not available (key in use or not valid), set ${setting}` : `${name} off`
+  const blocked = Boolean((!panel && wanted.panel?.length) || (!voice && wanted.voice?.length))
+  return {
+    id: 'shortcuts',
+    label: 'Shortcuts',
+    status: blocked ? 'warn' : 'ok',
+    detail: [
+      part('panel', panel, wanted.panel, 'FREEDIVE_SHORTCUT'),
+      part('voice', voice, wanted.voice, 'FREEDIVE_VOICE_SHORTCUT'),
+    ].join(' · '),
+    fix: blocked ? 'Choose free keys in settings.env, then restart FreeDive.' : '',
+  }
+}
+
+export function checkSettingsFile(file, exists = existsSync) {
+  return {
+    id: 'settings',
+    label: 'Settings file',
+    status: 'ok',
+    detail: exists(file) ? file : `${file} (not created, optional)`,
+    fix: '',
+  }
+}
+
 export async function runDoctor({
   platform = process.platform,
   nodeVersion = process.versions.node,
@@ -161,6 +189,8 @@ export async function runDoctor({
   exec = execFileAsync,
   checkVoice = modelFiles,
   exists = existsSync,
+  settingsFile = '',
+  shortcuts = null,
 } = {}) {
   const voiceReady = Boolean(checkVoice(config?.voicePath || env.FREEDIVE_ASR_DIR))
   const checks = [
@@ -176,6 +206,8 @@ export async function runDoctor({
     },
     checkModels(config),
   ]
+  if (shortcuts) checks.push(checkShortcuts(shortcuts))
+  if (settingsFile) checks.push(checkSettingsFile(settingsFile, exists))
   const ok = checks.every((c) => c.status !== 'missing')
   return { ok, platform, checks }
 }

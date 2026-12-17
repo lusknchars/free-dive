@@ -101,7 +101,7 @@
 | Linux · x64 | `free-dive_<版本>_amd64.deb` 或 `free-dive-linux-x64.tar.gz` | Debian、Ubuntu 安装包，或适用于其他发行版的便携版。 |
 | Linux · Arm64 | `free-dive_<版本>_arm64.deb` 或 `free-dive-linux-arm64.tar.gz` | 同上，适用于树莓派 5 和 Arm 笔记本。 |
 
-Linux 上控制桌面需要 X11，Wayland 下可以使用练习画布。macOS 和 Windows 的桌面控制仍属实验功能，请先从 **只标注，不操作** 开始。[安装、校验与测试范围](docs/packaging.md)
+Linux 上控制桌面需要 X11，Wayland 下可以使用练习画布，或[切换到 X11 会话](docs/packaging.md#linux-on-wayland)。快捷键、OCR 语言等选项可写在可选的[设置文件](docs/packaging.md#settings-file)中。macOS 和 Windows 的桌面控制仍属实验功能，请先从 **只标注，不操作** 开始。[安装、校验与测试范围](docs/packaging.md)
 
 <a id="local"></a>
 
