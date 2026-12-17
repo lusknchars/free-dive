@@ -1,27 +1,29 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/wordmark-dark.svg">
-    <img src="docs/media/wordmark.svg" width="390" alt="Open Skydive">
+    <img src="docs/media/wordmark.svg" width="300" alt="FreeDive">
   </picture>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Valen-Team/open-skydive/releases/latest"><img src="https://img.shields.io/github/v/release/Valen-Team/open-skydive?style=flat&amp;color=3964FE&amp;labelColor=1E232C" alt="Latest release"></a>
-  <a href="#download"><img src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-3964FE?style=flat&amp;labelColor=1E232C" alt="macOS, Windows and Linux"></a>
-  <a href="https://github.com/Valen-Team/open-skydive/actions/workflows/ci.yml"><img src="https://github.com/Valen-Team/open-skydive/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/lusknchars/free-dive/releases"><img src="https://img.shields.io/github/v/release/lusknchars/free-dive?include_prereleases&amp;style=flat&amp;color=ff6b4a&amp;labelColor=1E232C" alt="Latest release"></a>
+  <a href="#download"><img src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-c2407a?style=flat&amp;labelColor=1E232C" alt="macOS, Windows and Linux"></a>
+  <a href="https://github.com/lusknchars/free-dive/actions/workflows/ci.yml"><img src="https://github.com/lusknchars/free-dive/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-555555?style=flat&amp;labelColor=1E232C" alt="Apache 2.0"></a>
 </p>
 
-<p align="center"><b>Control your desktop as you speak.</b><br>Speak in English or Mandarin, or type a request. Speech recognition runs locally and you review each click.</p>
+<p align="center"><b>Control your desktop as you speak.</b><br>Speak in English or Mandarin, or type a request. Speech recognition runs on your computer and you approve each click.</p>
 
 <p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a>　<a href="#first-run">Start here</a> · <a href="#download">Download</a> · <a href="#build">Run from source</a> · <a href="docs/getting-started.md">Setup guide</a> · <a href="#mcp">MCP</a></p>
+
+> **FreeDive is a community fork of [Open Skydive](https://github.com/Valen-Team/open-skydive)** by Valen Team. It keeps everything Open Skydive does and ships installers for every common desktop: Intel and Apple silicon Macs, Windows on x64 and Arm, and Linux on x64 and Arm64. [See what changed](#whats-different).
 
 <a id="workflows"></a>
 <p align="center">
   <a href="docs/moon-beat/moon-beat.mp4?raw=true"><img src="docs/moon-beat/preview.gif" width="672" alt="Add drums and bass, edit a concert poster in Excalidraw and find three seats together"></a>
   <br><strong>MOON BEAT · Build a beat, edit the poster and make room for one more friend</strong>
   <br><a href="docs/moon-beat/moon-beat.mp4?raw=true"><b>▶ Watch with sound · 35 s</b></a> &nbsp;·&nbsp; <a href="docs/moon-beat/README.md">Full-length clips and samples</a>
-  <br><sub>Edited desktop footage · Synthetic Mandarin commands for music and seating · Scripted poster edit</sub>
+  <br><sub>Edited desktop footage recorded by the Open Skydive team · Synthetic Mandarin commands for music and seating · Scripted poster edit</sub>
 </p>
 
 ## Desktop tasks by voice
@@ -45,15 +47,35 @@
   </tr>
 </table>
 
-Both demos run at original speed on Linux X11. Open Skydive transcribes synthetic English speech locally and finds menus with OCR. A script handles approval during recording. In daily use, you review each action.
+Both demos run at original speed on Linux X11. The app transcribes synthetic English speech locally and finds menus with OCR (reading text from the screen). A script handles approval during recording. In daily use, you review each action.
 
 [All 24 commands with timestamps](docs/examples/voice-commands.md) · [Reproduce both demos](docs/getting-started.md#demos)
+
+<a id="whats-different"></a>
+
+## What's different from Open Skydive
+
+| | Open Skydive 0.4.0 | FreeDive 0.5.0 |
+| --- | --- | --- |
+| Mac · Apple silicon installer | ✓ | ✓ |
+| Mac · Intel installer | — | ✓ |
+| Windows · x64 installer | ✓ | ✓ |
+| Windows · Arm installer | — | ✓ |
+| Linux · x64 (Debian package and portable) | ✓ | ✓ |
+| Linux · Arm64 (Debian package and portable) | — | ✓ |
+| Build any installer with one command | — | ✓ |
+| Automatic release builds for all six targets | — | ✓ |
+| Tests run on Linux x64, Linux Arm64 and macOS | — | ✓ |
+
+- **Your Open Skydive setup keeps working.** Old `SKYDIVE_*` settings in `.env` or launchers are still read, and an already downloaded speech pack is reused instead of fetched again.
+- **MCP tool names changed** from `skydive_*` to `freedive_*`. Update any agent prompts that name the tools. [MCP guide](docs/mcp.md)
+- **New name and icon.** Full list in the [changelog](CHANGELOG.md).
 
 <a id="first-run"></a>
 
 ## First task · edit a poster
 
-1. Open the [online canvas](https://valen-team.github.io/open-skydive/demo/) or [download the offline HTML](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/open-skydive.html). No account, API key, speech pack or desktop permissions needed.
+1. Open the [online canvas](https://lusknchars.github.io/free-dive/free-dive.html) or download [`free-dive.html`](https://github.com/lusknchars/free-dive/releases/latest/download/free-dive.html) to use it offline. No account, API key, speech pack or desktop permissions needed.
 2. Choose **♫ Moon Beat → Poster**, paste this request and press **Enter**.
 
    ```text
@@ -62,21 +84,24 @@ Both demos run at original speed on Linux X11. Open Skydive transcribes syntheti
 
 3. Look for the yellow background, **08.24** and the sticker on the record. Choose **Export** to save an editable copy.
 
-The canvas stays inside the page. To work in other windows, install the desktop app or run the current source.
+The canvas stays inside the page. To work in other windows, install the desktop app or run the source.
 
 <a id="download"></a>
 
 ## Download
 
-**The v0.4.0 installers** open on the practice canvas. To reproduce the two voice demos or use Single and Dual modes, [run the current source](#build).
+Get the file for your computer from the [Releases page](https://github.com/lusknchars/free-dive/releases). Each release also has `SHA256SUMS.txt` so you can check the download is intact.
 
-| Platform | Get v0.4.0 | What to expect |
+| Your computer | File | Notes |
 | --- | --- | --- |
-| macOS · Apple silicon | [DMG](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/Open-Skydive-0.4.0-mac-arm64.dmg) · [PKG](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/Open-Skydive-0.4.0-mac-arm64.pkg) | Drag the app into Applications or use the package installer. Ad hoc app signature only. No Apple notarization. |
-| Windows · x64 | [EXE](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/Open-Skydive-0.4.0-windows-x64.exe) | Installs for the current user. Unsigned. Archive and x64 binaries checked. Installation and control have not been tested on Windows. |
-| Linux · x64 | [Debian / Ubuntu](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/open-skydive_0.4.0_amd64.deb) · [Portable](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/open-skydive-linux-x64.tar.gz) | Unsigned. Use X11 for desktop control. On Wayland, use the practice canvas. |
+| Mac · Apple silicon (M1 and newer) | `FreeDive-<version>-mac-arm64.dmg` or `.pkg` | Ad hoc signature, not notarized by Apple. First launch: **right-click → Open**. |
+| Mac · Intel | `FreeDive-<version>-mac-x64.dmg` or `.pkg` | Same as above. |
+| Windows · x64 | `FreeDive-<version>-windows-x64.exe` | Installs for the current user. Unsigned, so SmartScreen may ask you to confirm. |
+| Windows · Arm | `FreeDive-<version>-windows-arm64.exe` | Native build for Snapdragon and other Arm PCs. |
+| Linux · x64 | `free-dive_<version>_amd64.deb` or `free-dive-linux-x64.tar.gz` | Debian and Ubuntu package, or portable archive for other distributions. |
+| Linux · Arm64 | `free-dive_<version>_arm64.deb` or `free-dive-linux-arm64.tar.gz` | Same, for Raspberry Pi 5 and Arm laptops. |
 
-[SHA-256 checksums](https://github.com/Valen-Team/open-skydive/releases/download/v0.4.0/SHA256SUMS.txt) · [Installation, signatures and test coverage](docs/packaging.md) · [Other releases](https://github.com/Valen-Team/open-skydive/releases)
+Desktop control needs X11 on Linux. On Wayland, use the practice canvas. Control on macOS and Windows is still experimental, so start in **Guide only**. [Installation, checksums and what we tested](docs/packaging.md)
 
 <a id="local"></a>
 
@@ -88,13 +113,13 @@ The canvas stays inside the page. To work in other windows, install the desktop 
 
 <a id="build"></a>
 
-## Run the version in the videos
+## Run from source
 
-Use a graphical desktop, Node.js 22.12+ and npm. Desktop control on macOS and Windows is experimental.
+Use a computer with a graphical desktop, [Node.js](https://nodejs.org) 22.12 or newer and npm.
 
 ```sh
-git clone https://github.com/Valen-Team/open-skydive.git
-cd open-skydive
+git clone https://github.com/lusknchars/free-dive.git
+cd free-dive
 npm ci
 npx install-electron
 npm start
@@ -108,35 +133,24 @@ npm start
 2. **Choose what to share.** Close private windows first. **Allow screenshots and desktop control** shares the entire primary display. To share less, configure your connection under **More settings** first, then select an area.
 3. **Give a command.** Type directly, or download the 134 MB speech pack and click the microphone. Focus the target window. Try `Circle the search box` first.
 
-**Pause or exit.** Review the target before each click. Keystrokes go to the focused window. Move the pointer to pause. On the current build, press **Esc** once to interrupt or twice within a second to exit desktop control.
+**Pause or exit.** Review the target before each click. Keystrokes go to the focused window. Move the pointer to pause. Press **Esc** once to interrupt, or twice within a second to exit desktop control.
 
 <a id="privacy"></a>
 
 **Data and costs.** Vision providers receive screenshots, instructions, transcript fragments and recent actions. API usage may incur charges. With early location enabled, opening the mic sends DeepSeek a screenshot of your primary display. [Setup and troubleshooting](docs/getting-started.md) · [Environment variables](.env.example)
 
+**Build your own installers.** `npm run package:installer -- <target>` builds one installer, for example `darwin-x64` or `win32-arm64`. It downloads and checks everything the target needs. [Build guide](docs/packaging.md#build-from-source)
+
 <a id="mcp"></a>
 
 ## Development and integrations
 
-- [Connect Claude Code, Codex or Cursor over MCP](docs/mcp.md) · [Testing](docs/testing.md) · [Performance](docs/performance.md) · [Build installers](docs/packaging.md#build-from-source)
-- [Documentation](https://valen-team.github.io/open-skydive/) · [Hugging Face](https://huggingface.co/spaces/Valen-Team/Open-Skydive) · [Valen-Decision](https://github.com/Valen-Team/Valen) · [Roller](https://github.com/Valen-Team/Roller)
+- [Connect Claude Code, Codex or Cursor over MCP](docs/mcp.md) · [Testing](docs/testing.md) · [Performance](docs/performance.md) · [Build installers](docs/packaging.md#build-from-source) · [Changelog](CHANGELOG.md)
+- Dual mode uses [Valen-Decision](https://github.com/Valen-Team/Valen) by Valen Team. See also [Roller](https://github.com/Valen-Team/Roller).
 
-Open Skydive is an independent, open-source alternative to [OpenAI Skydive](https://openai.com/index/meet-skydive/) by [Valen Team](https://github.com/Valen-Team). It has no affiliation with OpenAI. [Technical observations](docs/observations.md) · [Apache 2.0 license](LICENSE)
+## Credits
 
-## Community
-
-### Join the WeChat group
-
-Scan the code to join the **Open Skydive WeChat group**. Share a desktop task you completed by voice, trade tips or tell us what you’d like to see next.
-
-<p align="center">
-  <a href="docs/media/wechat-group.png"><img src="docs/media/wechat-group-compact.svg" width="172" height="172" alt="Scan with WeChat to join the Open Skydive group"></a>
-  <br><sub>Scan before December 22, 2026. If the code has expired, please let us know in <a href="https://github.com/Valen-Team/open-skydive/issues">Issues</a>.</sub>
-</p>
-
-### Contributors
-
-Thanks to everyone who writes code, improves the docs and tests desktop workflows. [View all contributors](https://github.com/Valen-Team/open-skydive/graphs/contributors)
+FreeDive is built on [Open Skydive](https://github.com/Valen-Team/open-skydive), an independent open-source alternative to [OpenAI Skydive](https://openai.com/index/meet-skydive/) created by [Valen Team](https://github.com/Valen-Team). FreeDive is not affiliated with Valen Team or OpenAI. Thanks to the Open Skydive contributors whose work this fork carries forward:
 
 <table>
   <tr>
@@ -148,3 +162,5 @@ Thanks to everyone who writes code, improves the docs and tests desktop workflow
     <td align="center"><a href="https://github.com/cbbtoagi"><img src="https://github.com/cbbtoagi.png?size=128" width="64" height="64" alt="cbbtoagi"><br><sub><b>cbbtoagi</b></sub></a></td>
   </tr>
 </table>
+
+[Technical observations](docs/observations.md) · [Apache 2.0 license](LICENSE) · [Notice](NOTICE)

@@ -1,4 +1,8 @@
-// Usage: node tools/build-installers.mjs darwin-arm64|win32-x64|linux-x64 electron.zip [--check]
+// Usage: node tools/build-installers.mjs <target> [electron.zip] [--check]
+// Targets: darwin-arm64 darwin-x64 (on macOS), linux-x64 linux-arm64 (on Linux),
+// win32-x64 win32-arm64 (on Linux or macOS with makensis). Without a ZIP the pinned
+// official Electron build is downloaded and checked against Electron's checksums.
+// Native modules for a different OS or CPU are fetched by tools/fetch-native.mjs.
 import { execFileSync } from 'node:child_process'
 import {
   accessSync,
@@ -14,23 +18,43 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { delimiter, dirname, join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { root, manifest, sha256, stageApp, verifyElectron } from './stage-app.mjs'
+import { fetchNative, targets } from './fetch-native.mjs'
 
-const [target, input, flag] = process.argv.slice(2)
-const mac = target === 'darwin-arm64'
-const win = target === 'win32-x64'
-if ((!mac && !win && target !== 'linux-x64') || !input || (flag && flag !== '--check'))
-  throw Error('Expected darwin-arm64, win32-x64 or linux-x64 and a path to the official Electron ZIP')
-if (mac ? process.platform !== 'darwin' : process.platform !== 'linux')
-  throw Error('Run Mac builds on macOS and Windows/Linux builds on Linux')
-const zip = resolve(input)
+const args = process.argv.slice(2)
+const [target] = args
+const check = args.includes('--check')
+const input = args.slice(1).find((a) => a !== '--check')
+if (!targets.includes(target) || args.slice(1).some((a) => a.startsWith('--') && a !== '--check'))
+  throw Error('Expected one of ' + targets.join(', ') + ', then optionally the official Electron ZIP and --check')
+const [os, arch] = target.split('-')
+const mac = os === 'darwin'
+const win = os === 'win32'
+const hosts = mac ? ['darwin'] : win ? ['linux', 'darwin'] : ['linux']
+if (!hosts.includes(process.platform))
+  throw Error('Build ' + target + ' on ' + hosts.join(' or ') + '. Mac builds need macOS and .deb builds need Linux.')
+// Only run the bundled runtime when this machine can execute it.
+const native = process.platform === os && process.arch === arch
+if (!native && !process.env.FREEDIVE_NATIVE_MODULES) process.env.FREEDIVE_NATIVE_MODULES = fetchNative(target)
+async function electronZip() {
+  if (input) return resolve(input)
+  const { downloadArtifact } = await import('@electron/get')
+  return downloadArtifact({
+    version: manifest.devDependencies.electron,
+    platform: os,
+    arch,
+    artifactName: 'electron',
+  })
+}
+const zip = await electronZip()
 const { version } = manifest
-const base = 'Open-Skydive-' + version
+const base = 'FreeDive-' + version
 const icon = join(root, 'assets', mac ? 'icon.icns' : win ? 'icon.ico' : 'icon.png')
+const debArch = { x64: 'amd64', arm64: 'arm64' }[arch]
 const out = join(root, 'out')
-const id = 'org.valenteam.open-skydive'
+const id = 'io.github.lusknchars.free-dive'
 const exec = (binary, args, options = {}) => execFileSync(binary, args, { stdio: 'inherit', ...options })
 const write = (file, contents, mode = 0o644) => {
   mkdirSync(dirname(file), { recursive: true })
@@ -47,7 +71,7 @@ const tools = mac
     : ['unzip', 'dpkg-deb']
 for (const command of tools) {
   if (
-    !process.env.PATH.split(':').some((dir) => {
+    !process.env.PATH.split(delimiter).some((dir) => {
       try {
         accessSync(join(dir, command), constants.X_OK)
         return true
@@ -80,6 +104,10 @@ async function deliver(src, name) {
 }
 
 function smoke(executable, app) {
+  if (!native) {
+    console.warn('Skipped the runtime smoke test: this machine cannot run ' + target + ' binaries.')
+    return
+  }
   const env = {
     PATH: process.env.PATH,
     HOME: process.env.HOME,
@@ -105,7 +133,7 @@ function smoke(executable, app) {
 async function buildMac(dir) {
   const extracted = join(dir, 'electron')
   const payload = join(dir, 'payload')
-  const bundle = join(payload, 'Open Skydive.app')
+  const bundle = join(payload, 'FreeDive.app')
   const contents = join(bundle, 'Contents')
   const resources = join(contents, 'Resources')
   const app = join(resources, 'app')
@@ -118,8 +146,8 @@ async function buildMac(dir) {
   const files = stageApp(target, app)
   copy(icon, join(resources, 'electron.icns'))
   for (const [k, v] of Object.entries({
-    CFBundleName: 'Open Skydive',
-    CFBundleDisplayName: 'Open Skydive',
+    CFBundleName: 'FreeDive',
+    CFBundleDisplayName: 'FreeDive',
     CFBundleIdentifier: id,
     CFBundleShortVersionString: version,
     CFBundleVersion: version,
@@ -152,7 +180,7 @@ async function buildMac(dir) {
   exec('codesign', [...sign, '--deep', bundle])
   exec('codesign', ['--verify', '--strict', '--deep', bundle])
   smoke(join(contents, 'MacOS/Electron'), app)
-  const pkg = base + '-mac-arm64.pkg'
+  const pkg = base + '-mac-' + arch + '.pkg'
   const components = join(dir, 'components.plist')
   exec('pkgbuild', ['--analyze', '--root', payload, components])
   exec('plutil', ['-replace', '0.BundleIsRelocatable', '-bool', 'NO', components])
@@ -170,14 +198,14 @@ async function buildMac(dir) {
     join(dir, pkg),
   ])
   await deliver(join(dir, pkg), pkg)
-  if (process.env.SKYDIVE_SKIP_DMG === '1') return
-  const dmg = base + '-mac-arm64.dmg'
+  if (process.env.FREEDIVE_SKIP_DMG === '1') return
+  const dmg = base + '-mac-' + arch + '.dmg'
   symlinkSync('/Applications', join(payload, 'Applications'))
   try {
     exec('hdiutil', [
       'create',
       '-volname',
-      'Open Skydive',
+      'FreeDive',
       '-srcfolder',
       payload,
       '-fs',
@@ -206,7 +234,7 @@ function extractElectron(payload) {
 async function buildWindows(dir) {
   const payload = join(dir, 'payload')
   extractElectron(payload)
-  renameSync(join(payload, 'electron.exe'), join(payload, 'Open Skydive.exe'))
+  renameSync(join(payload, 'electron.exe'), join(payload, 'FreeDive.exe'))
   copy(icon, join(dir, 'icon.ico'))
   copy(icon, join(payload, 'icon.ico'))
   write(
@@ -215,9 +243,9 @@ async function buildWindows(dir) {
       '@echo off',
       'setlocal',
       'set "ELECTRON_RUN_AS_NODE=1"',
-      '"%~dp0Open Skydive.exe" "%~dp0resources\\app\\tools\\voice-install.mjs" %*',
+      '"%~dp0FreeDive.exe" "%~dp0resources\\app\\tools\\voice-install.mjs" %*',
       'if errorlevel 1 (pause & exit /b 1)',
-      'echo Voice model ready. Restart Open Skydive.',
+      'echo Voice model ready. Restart FreeDive.',
       'pause',
       '',
     ].join('\r\n'),
@@ -238,15 +266,24 @@ async function buildWindows(dir) {
   collect('')
   write(join(dir, 'uninstall-files.nsh'), commands.join('\n') + '\n')
   copy(join(root, 'tools/windows.nsi'), join(dir, 'windows.nsi'))
-  exec('makensis', ['-V2', '-DVERSION=' + version, 'windows.nsi'], { cwd: dir })
-  await deliver(join(dir, 'Open-Skydive-x64.exe'), base + '-windows-x64.exe')
+  // makensis aborts with std::bad_alloc when no UTF-8 locale is set, which is the
+  // default for apps and agents started outside a login shell.
+  const locale = process.env.LC_ALL || process.env.LC_CTYPE || process.env.LANG || ''
+  const env = /utf-?8/i.test(locale)
+    ? process.env
+    : { ...process.env, LC_ALL: process.platform === 'darwin' ? 'en_US.UTF-8' : 'C.UTF-8' }
+  exec('makensis', ['-V2', '-DVERSION=' + version, '-DARCH=' + arch, ...(arch === 'arm64' ? ['-DARM64'] : []), 'windows.nsi'], {
+    cwd: dir,
+    env,
+  })
+  await deliver(join(dir, 'FreeDive-' + arch + '.exe'), base + '-windows-' + arch + '.exe')
 }
 
 async function buildLinux(dir) {
   const tree = join(dir, 'deb')
-  const payload = join(tree, 'opt/open-skydive')
+  const payload = join(tree, 'opt/free-dive')
   const app = extractElectron(payload)
-  const binary = join(payload, 'open-skydive')
+  const binary = join(payload, 'free-dive')
   renameSync(join(payload, 'electron'), binary)
   for (const f of [binary, join(payload, 'chrome-sandbox'), join(payload, 'chrome_crashpad_handler')])
     chmodSync(f, 0o755)
@@ -258,57 +295,57 @@ async function buildLinux(dir) {
       'set -eu',
       'dir=$(CDPATH="" cd -- "$(dirname -- "$0")" && pwd)',
       'export ELECTRON_RUN_AS_NODE=1',
-      'exec "$dir/open-skydive" "$dir/resources/app/tools/voice-install.mjs" "$@"',
+      'exec "$dir/free-dive" "$dir/resources/app/tools/voice-install.mjs" "$@"',
       '',
     ].join('\n'),
     0o755,
   )
   mkdirSync(join(tree, 'usr/bin'), { recursive: true })
-  symlinkSync('/opt/open-skydive/open-skydive', join(tree, 'usr/bin/open-skydive'))
-  copy(icon, join(tree, 'usr/share/icons/hicolor/512x512/apps/open-skydive.png'))
+  symlinkSync('/opt/free-dive/free-dive', join(tree, 'usr/bin/free-dive'))
+  copy(icon, join(tree, 'usr/share/icons/hicolor/512x512/apps/free-dive.png'))
   write(
-    join(tree, 'usr/share/applications/open-skydive.desktop'),
+    join(tree, 'usr/share/applications/free-dive.desktop'),
     [
       '[Desktop Entry]',
       'Version=1.0',
       'Type=Application',
-      'Name=Open Skydive',
+      'Name=FreeDive',
       'Comment=Control your desktop with text and voice',
-      'Exec=/usr/bin/open-skydive',
-      'Icon=open-skydive',
+      'Exec=/usr/bin/free-dive',
+      'Icon=free-dive',
       'Terminal=false',
       'Categories=Utility;Accessibility;',
-      'StartupWMClass=open-skydive',
+      'StartupWMClass=free-dive',
       '',
     ].join('\n'),
   )
   write(
     join(tree, 'DEBIAN/control'),
     [
-      'Package: open-skydive',
+      'Package: free-dive',
       'Version: ' + version,
-      'Architecture: amd64',
+      'Architecture: ' + debArch,
       'Section: utils',
       'Priority: optional',
-      'Maintainer: Valen Team <Valen-Team@users.noreply.github.com>',
-      'Homepage: https://github.com/Valen-Team/open-skydive',
+      'Maintainer: FreeDive contributors <lusknchars@users.noreply.github.com>',
+      'Homepage: https://github.com/lusknchars/free-dive',
       'Depends: libc6, libgtk-3-0 | libgtk-3-0t64, libnss3, libx11-6, libxtst6, libxss1, libgbm1, libasound2 | libasound2t64, libatk-bridge2.0-0 | libatk-bridge2.0-0t64, libdrm2, libxkbcommon0, libxcomposite1, libxdamage1, libxfixes3, libxrandr2, libdbus-1-3, libnspr4',
       'Recommends: tesseract-ocr, tesseract-ocr-eng, curl, bzip2, tar',
       'Description: Desktop control with local voice and optional model assistance',
-      ' Open Skydive supports practice, screen annotation, local speech and',
+      ' FreeDive supports practice, screen annotation, local speech and',
       ' reviewed desktop actions. Desktop control on Linux requires X11.',
       '',
     ].join('\n'),
   )
-  const deb = 'open-skydive_' + version + '_amd64.deb'
+  const deb = 'free-dive_' + version + '_' + debArch + '.deb'
   exec('dpkg-deb', ['--root-owner-group', '-Zgzip', '-z6', '--build', tree, join(dir, deb)])
   exec('dpkg-deb', ['--info', join(dir, deb)])
   await deliver(join(dir, deb), deb)
 }
 
-if (flag !== '--check') {
+if (!check) {
   mkdirSync(out, { recursive: true })
-  const dir = mkdtempSync(join(tmpdir(), 'open-skydive-build-'))
+  const dir = mkdtempSync(join(tmpdir(), 'free-dive-build-'))
   try {
     if (mac) await buildMac(dir)
     else if (win) await buildWindows(dir)

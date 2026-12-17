@@ -1,8 +1,9 @@
-// Build on a clean Linux x64 npm ci installation with Electron already installed.
+// Build on a clean Linux x64 or arm64 npm ci installation with Electron already installed.
 import { execFileSync } from 'node:child_process'
 import {
   chmodSync,
   copyFileSync,
+  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -18,7 +19,9 @@ import { tmpdir } from 'node:os'
 import { modelName } from '../desktop/speech.mjs'
 import { manifest, root, sha256, stageApp } from './stage-app.mjs'
 
-if (process.platform !== 'linux' || process.arch !== 'x64') throw Error('Build on Linux x64')
+if (process.platform !== 'linux' || !['x64', 'arm64'].includes(process.arch))
+  throw Error('Build on Linux x64 or arm64')
+const target = 'linux-' + process.arch
 const json = (file) => JSON.parse(readFileSync(join(root, file), 'utf8'))
 const lock = json('package-lock.json').packages
 const dist = 'node_modules/electron/dist'
@@ -28,8 +31,8 @@ const runtime = readFileSync(join(root, dist, 'version'), 'utf8')
 if (runtime !== manifest.devDependencies.electron || runtime !== lock['node_modules/electron'].version)
   throw Error('Install the pinned Electron distribution first')
 
-const stem = 'open-skydive-linux-x64'
-const stage = mkdtempSync(join(tmpdir(), 'skydive-package-'))
+const stem = 'free-dive-' + target
+const stage = mkdtempSync(join(tmpdir(), 'free-dive-package-'))
 const bundle = join(stage, stem)
 const app = join(bundle, 'resources/app')
 const out = join(root, 'out')
@@ -46,7 +49,7 @@ function copy(file, destination, executable = false) {
 function smokeTest() {
   // Resolve from the staged tree, away from the project's own node_modules.
   execFileSync(
-    join(bundle, 'open-skydive'),
+    join(bundle, 'free-dive'),
     [
       '--input-type=module',
       '-e',
@@ -70,7 +73,7 @@ function smokeTest() {
   )
   // Exercise the end-user launcher without fetching a model or touching the user's cache.
   const home = join(stage, 'mock home')
-  const model = join(home, '.cache/open-skydive', modelName)
+  const model = join(home, '.cache/free-dive', modelName)
   mkdirSync(model, { recursive: true })
   for (const file of ['tokens.txt', 'encoder.onnx', 'decoder.onnx', 'joiner.onnx'])
     writeFileSync(join(model, file), '')
@@ -112,7 +115,7 @@ async function pack() {
 }
 
 try {
-  copy(dist + '/electron', join(bundle, 'open-skydive'), true)
+  copy(dist + '/electron', join(bundle, 'free-dive'), true)
   for (const binary of ['chrome-sandbox', 'chrome_crashpad_handler'])
     copy(dist + '/' + binary, join(bundle, binary), true)
   for (const file of [
@@ -122,28 +125,29 @@ try {
     'chrome_200_percent.pak',
     'icudtl.dat',
     'libffmpeg.so',
-    'libvk_swiftshader.so',
-    'libvulkan.so.1',
     'resources.pak',
     'snapshot_blob.bin',
     'v8_context_snapshot.bin',
     'version',
-    'vk_swiftshader_icd.json',
   ])
     copy(dist + '/' + file, join(bundle, file))
+  // The software Vulkan fallback is not shipped for every architecture.
+  for (const file of ['vk_swiftshader_icd.json'])
+    if (existsSync(join(root, dist, file))) copy(dist + '/' + file, join(bundle, file))
   for (const file of readdirSync(join(root, dist)))
-    if (['libEGL.so', 'libGLESv2.so'].includes(file)) copy(join(dist, file), join(bundle, file))
+    if (['libEGL.so', 'libGLESv2.so', 'libvk_swiftshader.so', 'libvulkan.so.1'].includes(file))
+      copy(join(dist, file), join(bundle, file))
   const locales = join(dist, 'locales')
   for (const file of readdirSync(join(root, locales)))
     if (/^[\w-]+\.pak$/.test(file)) copy(join(locales, file), join(bundle, 'locales', file))
-  stageApp('linux-x64', app)
+  stageApp(target, app)
   writeFileSync(
     join(bundle, 'install-voice'),
     `#!/bin/sh
 set -eu
 dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 export ELECTRON_RUN_AS_NODE=1
-exec "$dir/open-skydive" "$dir/resources/app/tools/voice-install.mjs" "$@"
+exec "$dir/free-dive" "$dir/resources/app/tools/voice-install.mjs" "$@"
 `,
     { mode: 0o755 },
   )
