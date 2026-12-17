@@ -14,3 +14,8 @@ The LibreOffice Writer demo video (docs/media/freedive-writer.*) uses a
 synthetic voice made with Piper (https://github.com/rhasspy/piper) and the
 en_US-ljspeech-high voice, trained on the public-domain LJ Speech Dataset
 (https://keithito.com/LJ-Speech-Dataset/).
+
+The lettering in the FreeDive banner and wordmarks (docs/media/banner.svg,
+docs/media/wordmark*.svg) is the Inter typeface (https://rsms.me/inter/),
+Copyright (c) 2016 The Inter Project Authors, licensed under the SIL Open
+Font License 1.1, converted to outlines.

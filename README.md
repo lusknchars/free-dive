@@ -1,8 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/wordmark-dark.svg">
-    <img src="docs/media/wordmark.svg" width="300" alt="FreeDive">
-  </picture>
+  <img src="docs/media/banner.svg" width="820" alt="FreeDive">
 </p>
 
 <p align="center">
