@@ -49,7 +49,7 @@ Keep the extracted files together. If your distribution blocks sandbox creation,
 - **Linux input** requires X11, libX11 and libXtst. Use the canvas on Wayland. Linux input has been exercised on an isolated X11 display.
 - **Mac input** requires Accessibility permission. Screen capture needs Screen Recording access. Only grant microphone access if using speech.
 - **Windows input** has automated tests with simulated events. Live Windows installation and input are unverified. Treat Mac and Windows control as experimental. Start in **Guide only** with a test document.
-- **Optional local OCR** requires Tesseract on the application's PATH and the corresponding language data. For English and Simplified Chinese, install both language packs and set `FREEDIVE_OCR_LANG=eng+chi_sim` before launch.
+- **Optional local OCR** requires Tesseract and the corresponding language data. FreeDive looks on PATH and in the usual install folders (Homebrew and MacPorts on macOS, `Program Files\Tesseract-OCR` on Windows). Set `FREEDIVE_TESSERACT` to the full path if it lives elsewhere. For English and Simplified Chinese, install both language packs and set `FREEDIVE_OCR_LANG=eng+chi_sim` before launch.
 - **Remote models** are optional. The current source opens with a DeepSeek Vision key field and a choice of Single or Dual. For other providers, use **More settings → Model connection**. From the practice canvas, choose **Settings → Model connection**. When available, system encryption can remember the key. For launch-time variables see [the configuration example](../.env.example). Remove any saved connection in the app before uninstalling if you want to clear it. The Windows uninstaller leaves user data and downloaded speech files in place.
 
 ## Optional speech pack

@@ -1,6 +1,40 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { posix, win32 } from 'node:path'
 import { ocrTarget } from '../src/actions.mjs'
+
+// Apps opened from the Dock, Start menu or a desktop launcher get a short PATH
+// that misses common Tesseract installs, so also look in the usual places.
+// FREEDIVE_TESSERACT, set by the user, names the program directly.
+export function findTesseract({ env = process.env, platform = process.platform, exists = existsSync } = {}) {
+  if (env.FREEDIVE_TESSERACT) return env.FREEDIVE_TESSERACT
+  const windows = platform === 'win32'
+  const path = windows ? win32.join : posix.join
+  const name = windows ? 'tesseract.exe' : 'tesseract'
+  const extra = windows
+    ? [env.ProgramFiles, env['ProgramFiles(x86)'], env.LOCALAPPDATA && path(env.LOCALAPPDATA, 'Programs')]
+        .filter(Boolean)
+        .map((dir) => path(dir, 'Tesseract-OCR'))
+    : platform === 'darwin'
+      ? ['/opt/homebrew/bin', '/usr/local/bin', '/opt/local/bin']
+      : ['/usr/bin', '/usr/local/bin', '/snap/bin']
+  const dirs = [...String(env.PATH || env.Path || '').split(windows ? ';' : ':'), ...extra]
+  for (const dir of dirs) if (dir && exists(path(dir, name))) return path(dir, name)
+  return 'tesseract'
+}
+
+// Environment for the Tesseract child. Windows programs need SystemRoot.
+export function tesseractEnv(env = process.env) {
+  return {
+    PATH: env.PATH ?? env.Path,
+    SystemRoot: env.SystemRoot,
+    LD_LIBRARY_PATH: env.LD_LIBRARY_PATH,
+    TESSDATA_PREFIX: env.TESSDATA_PREFIX,
+  }
+}
+
+let tesseract
 
 // Local OCR reduces a frame to labeled boxes. Nothing from the child process
 // is persisted, and the model cannot supply a command or a file path.
@@ -113,20 +147,16 @@ function scan(image, signal, language, mode) {
   signal.throwIfAborted()
   if (!/^[a-zA-Z0-9_+]{2,60}$/.test(language)) throw Error('Invalid OCR language')
   return new Promise((resolve, reject) => {
+    tesseract ??= findTesseract()
     const child = execFile(
-      'tesseract',
+      tesseract,
       ['stdin', 'stdout', '-l', language, '--psm', mode, 'tsv'],
       {
         signal,
         timeout: 6500,
         maxBuffer: 2 * 1024 * 1024,
-        env: {
-          PATH: process.env.PATH,
-          LANG: 'C.UTF-8',
-          OMP_THREAD_LIMIT: '1',
-          LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH,
-          TESSDATA_PREFIX: process.env.TESSDATA_PREFIX,
-        },
+        windowsHide: true,
+        env: { ...tesseractEnv(), LANG: 'C.UTF-8', OMP_THREAD_LIMIT: '1' },
       },
       (err, out) => {
         if (err)

@@ -1,6 +1,8 @@
 import { execFile } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { promisify } from 'node:util'
 import { isLoopbackUrl } from './chat-vision.mjs'
+import { findTesseract, tesseractEnv } from './ocr.mjs'
 import { modelFiles } from './speech.mjs'
 
 const execFileAsync = promisify(execFile)
@@ -23,12 +25,12 @@ function checkNode(version = process.versions.node) {
   }
 }
 
-async function checkTesseract(exec, env) {
+async function checkTesseract(exec, env, platform, exists) {
   try {
-    const { stdout } = await exec('tesseract', ['--list-langs'], {
+    const { stdout } = await exec(findTesseract({ env, platform, exists }), ['--list-langs'], {
       timeout: 3000,
       windowsHide: true,
-      env: { PATH: env.PATH, LD_LIBRARY_PATH: env.LD_LIBRARY_PATH, TESSDATA_PREFIX: env.TESSDATA_PREFIX },
+      env: tesseractEnv(env),
     })
     const langs = String(stdout)
       .split(/\r?\n/)
@@ -52,8 +54,8 @@ async function checkTesseract(exec, env) {
       id: 'tesseract',
       label: 'Local OCR (Tesseract)',
       status: 'warn',
-      detail: 'not found on PATH (optional)',
-      fix: 'Install Tesseract for quoted label clicks and text-only OCR mode.',
+      detail: 'not found (optional)',
+      fix: 'Install Tesseract for quoted label clicks and text-only OCR mode, or set FREEDIVE_TESSERACT to its path.',
     }
   }
 }
@@ -158,12 +160,13 @@ export async function runDoctor({
   config = null,
   exec = execFileAsync,
   checkVoice = modelFiles,
+  exists = existsSync,
 } = {}) {
   const voiceReady = Boolean(checkVoice(config?.voicePath || env.FREEDIVE_ASR_DIR))
   const checks = [
     checkNode(nodeVersion),
     ...checkPlatformPermissions(platform, env, systemPreferences),
-    await checkTesseract(exec, env),
+    await checkTesseract(exec, env, platform, exists),
     {
       id: 'speech',
       label: 'Offline Speech Pack',
