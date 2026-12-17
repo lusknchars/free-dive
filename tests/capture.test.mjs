@@ -95,3 +95,57 @@ test('the text provider receives only the cropped OCR labels, never pixels or co
     },
   )
 })
+
+test('with several monitors and one unlabeled whole-desktop source, only the primary display is used', async () => {
+  // A 1280x720 monitor on the left of the 640x480 primary display.
+  const display = {
+    id: 42,
+    bounds: { x: 1280, y: 0, width: 640, height: 480 },
+    size: { width: 640, height: 480 },
+  }
+  const other = { id: 7, bounds: { x: 0, y: 0, width: 1280, height: 720 }, size: { width: 1280, height: 720 } }
+  const controller = new AbortController()
+  const panel = { getBounds: () => ({ x: -100, y: -100, width: 1, height: 1 }) }
+  const requests = []
+  let desktopSize = { width: 1920, height: 720 }
+  const primary = {
+    isEmpty: () => false,
+    getSize: () => display.size,
+    toBitmap: () => Buffer.alloc(640 * 480 * 4, 66),
+    crop: () => primary,
+  }
+  const crops = []
+  const desktop = {
+    isEmpty: () => false,
+    getSize: () => desktopSize,
+    crop(bounds) {
+      crops.push(bounds)
+      return primary
+    },
+  }
+  const platform = {
+    desktopCapturer: {
+      async getSources(options) {
+        requests.push(options.thumbnailSize)
+        return [{ display_id: '', thumbnail: desktop }]
+      },
+    },
+    nativeImage: {
+      createFromBitmap(pixels, { width, height }) {
+        assert.deepEqual([width, height], [640, 480])
+        return { toJPEG: () => Buffer.from('primary') }
+      },
+    },
+    screen: { getAllDisplays: () => [other, display] },
+  }
+  const control = { display, assertDisplay() {} }
+  const result = await snapshot(platform, control, panel, null, controller.signal)
+  assert.equal(result, 'data:image/jpeg;base64,' + Buffer.from('primary').toString('base64'))
+  assert.deepEqual(requests, [display.size, { width: 1920, height: 720 }])
+  assert.deepEqual(crops, [{ x: 1280, y: 0, width: 640, height: 480 }])
+
+  // A frame that does not span every display is refused rather than guessed.
+  desktopSize = { width: 1280, height: 720 }
+  await assert.rejects(snapshot(platform, control, panel, null, controller.signal), /主屏/)
+  assert.equal(crops.length, 1)
+})

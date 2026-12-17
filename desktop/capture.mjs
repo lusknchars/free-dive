@@ -220,6 +220,25 @@ export async function revalidateAction({ planned, action, capture, review, signa
     (!verifyTarget || inspectTarget(current.evidence, latest.evidence, action))
 }
 
+// With several monitors, X11 offers a single unlabeled source for the whole
+// desktop. Cut the primary display out of it, but only after checking that the
+// frame spans every display, so another monitor's pixels are never sent instead.
+async function primaryFromDesktop(desktopCapturer, displays, display, signal) {
+  const left = Math.min(...displays.map((d) => d.bounds.x)),
+    top = Math.min(...displays.map((d) => d.bounds.y)),
+    right = Math.max(...displays.map((d) => d.bounds.x + d.bounds.width)),
+    bottom = Math.max(...displays.map((d) => d.bounds.y + d.bounds.height))
+  const size = { width: right - left, height: bottom - top }
+  const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size, fetchWindowIcons: false })
+  signal.throwIfAborted()
+  const frame = sources.length === 1 && !sources[0].display_id ? sources[0].thumbnail : null
+  if (!frame || frame.isEmpty()) return null
+  const actual = frame.getSize()
+  if (Math.abs(actual.width - size.width) > 1 || Math.abs(actual.height - size.height) > 1) return null
+  const { x, y, width, height } = display.bounds
+  return frame.crop({ x: x - left, y: y - top, width, height })
+}
+
 // One-shot capture keeps the pointer out of the OCR input on X11. Only the
 // primary display can be selected, even if an OS changes the source order.
 export async function snapshot(platform, control, panel, region, signal, compact = false) {
@@ -233,11 +252,16 @@ export async function snapshot(platform, control, panel, region, signal, compact
   })
   signal.throwIfAborted()
   control.assertDisplay()
-  const source =
-    sources.find((s) => s.display_id === String(display.id)) ??
-    (sources.length === 1 && screen.getAllDisplays().length === 1 ? sources[0] : null)
-  if (!source?.thumbnail || source.thumbnail.isEmpty()) throw Error('无法获取主屏画面，请检查录屏权限')
-  const frame = source.thumbnail
+  let frame = sources.find((s) => s.display_id === String(display.id))?.thumbnail
+  if (!frame && sources.length === 1) {
+    const displays = screen.getAllDisplays()
+    if (displays.length === 1) frame = sources[0].thumbnail
+    else if (!sources[0].display_id) {
+      frame = await primaryFromDesktop(desktopCapturer, displays, display, signal)
+      control.assertDisplay()
+    }
+  }
+  if (!frame || frame.isEmpty()) throw Error('无法获取主屏画面，请检查录屏权限')
   const size = frame.getSize()
   const layout = (bounds) =>
     frameLayout({ display: display.bounds, region, panel: bounds }, size.width, size.height)
