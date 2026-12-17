@@ -14,7 +14,8 @@ These came up while recording FreeDive writing and saving a document in LibreOff
 
 ### Demo
 
-- New README video: FreeDive types a heading, sets the Title style, adds two lines and saves `rooftop party.odt` in LibreOffice Writer, all by voice and offline. It replaces the Open Skydive demos at the top, which moved to a collapsible section.
+- New README video: FreeDive types a heading, sets the Title style, adds two lines and saves `rooftop party.odt` in LibreOffice Writer, all by voice and offline. It replaces the Open Skydive demos, which are no longer in the README. The setup guide still walks through them.
+- The README credits section is shorter: the Open Skydive contributor list is gone, and `NOTICE` keeps the license attribution.
 - `tools/demo/` records it again in Docker: `voice.sh` makes the voice with Piper and the public-domain LJSpeech voice, and `record-writer.sh` records and checks the saved file.
 
 ### Known limit

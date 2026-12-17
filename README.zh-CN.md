@@ -16,7 +16,7 @@
 
 <p align="center"><a href="README.md">English</a> · <b>简体中文</b>　<a href="#first-run">第一次使用</a> · <a href="#download">下载安装</a> · <a href="#build">从源码运行</a> · <a href="docs/getting-started.zh-CN.md">图文指南</a> · <a href="#mcp">MCP</a></p>
 
-> **FreeDive 是 [Open Skydive](https://github.com/Valen-Team/open-skydive)（Valen Team 出品）的社区分支。** 保留 Open Skydive 的全部功能，并为常见桌面提供安装包：Intel 与 Apple 芯片 Mac、x64 与 Arm 版 Windows、x64 与 Arm64 版 Linux。[查看改动](#whats-different)
+> **FreeDive 为常见桌面提供安装包：** Intel 与 Apple 芯片 Mac、x64 与 Arm 版 Windows、x64 与 Arm64 版 Linux。[查看新功能](#whats-different)
 
 <a id="workflows"></a>
 <p align="center">
@@ -38,39 +38,6 @@ FreeDive 能操作普通桌面软件，不需要专门的画布或插件。视�
 | “Press control S, then press backspace, then type rooftop party, then press enter.” | 打开 **保存** 对话框，删掉默认文件名，输入新文件名并保存。 |
 
 **真实的部分**：本地语音模型通过麦克风听每句话，本地指令解析器把它拆成步骤，本地 OCR（读取屏幕文字）找到 **Styles** 和 **Title**，再用真实的键盘和鼠标输入完成操作。录完后脚本打开保存的 `rooftop party.odt`，核对了标题样式和三行文字。**安排好的部分**：语音是合成的（开源 [Piper](https://github.com/rhasspy/piper) 语音，基于公有领域的 [LJSpeech](https://keithito.com/LJ-Speech-Dataset/) 录音训练），每一步由脚本点 **确认执行**，录制用的桌面把菜单项间距调宽了一点，方便 OCR 逐个识别。我们录了几遍，选了一遍干净的。全程没有用 API 密钥，语音识别和 OCR 都在本机运行。[自己录一遍](tools/demo/README.md)
-
-<details>
-<summary><b>Open Skydive 的更多演示</b>：编曲和海报、Impress 幻灯片、JupyterLab 图表</summary>
-<br>
-<p align="center">
-  <a href="docs/moon-beat/moon-beat.mp4?raw=true"><img src="docs/moon-beat/preview.gif" width="672" alt="给旋律加上鼓点和贝斯，在 Excalidraw 修改演出海报，再换成三个连座"></a>
-  <br><strong>MOON BEAT · 加鼓点、改海报，再给临时加入的朋友换个座</strong>
-  <br><a href="docs/moon-beat/moon-beat.mp4?raw=true"><b>▶ 有声合辑 · 35 秒</b></a> &nbsp;·&nbsp; <a href="docs/moon-beat/README.md#zh">原速分段与素材</a>
-  <br><sub>Open Skydive 团队录制的桌面实录剪辑 · 编曲和模拟选座使用合成中文语音 · 海报编辑由脚本提交指令</sub>
-</p>
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <a href="docs/media/impress-voice.mp4?raw=true"><img src="docs/media/impress-voice.gif" width="440" alt="在 LibreOffice Impress 中口述标题、重排照片并放映演示文稿"></a>
-      <br><a href="docs/media/impress-voice.mp4?raw=true"><strong>▶ PPT 编辑 · 94 秒</strong></a>
-      <br><sub>17 条口令 · 37 个动作</sub>
-      <p>在 Impress 口述四页标题，重排照片，保存后逐页放映。</p>
-      <a href="docs/examples/Studio.pptx?raw=true">下载原稿</a> · <a href="docs/examples/Chasing-light.pptx?raw=true">查看成稿</a>
-    </td>
-    <td width="50%" valign="top">
-      <a href="docs/media/jupyter-voice.mp4?raw=true"><img src="docs/media/jupyter-voice.gif" width="440" alt="在 JupyterLab 逐格运行代码，导出苹果与微软的股价对比图表"></a>
-      <br><a href="docs/media/jupyter-voice.mp4?raw=true"><strong>▶ 股价分析 · 67 秒</strong></a>
-      <br><sub>7 条口令 · 21 个动作</sub>
-      <p>在 JupyterLab 逐格运行代码，导出苹果与微软 22 年的股价对比图。</p>
-      <a href="docs/examples/Study.ipynb?raw=true">Notebook</a> · <a href="docs/examples/Report.html?raw=true">报告</a>
-    </td>
-  </tr>
-</table>
-
-以上由 Open Skydive 团队在 Linux X11 原速录制，使用英文合成语音和本地 OCR，由脚本批准动作。[按时间查看全部 24 条口令](docs/examples/voice-commands.md) · [跟着视频操作](docs/getting-started.zh-CN.md#demos)
-
-</details>
 
 <a id="whats-different"></a>
 
@@ -153,8 +120,6 @@ npm start
 
 **录制 Writer 演示**　用 Docker 运行 `tools/demo/voice.sh` 和 `tools/demo/record-writer.sh`。[录制说明](tools/demo/README.md)
 
-**复现 PPT 和 JupyterLab**　从练习画布进入 **控制电脑**，选 **本地指令** 并启用 **本地文字定位**。准备好语音包、英文菜单和 Tesseract 英文数据即可，无需 API 密钥。[分步操作](docs/getting-started.zh-CN.md#demos)
-
 **使用视觉模型**
 
 1. **选模式**　先选 **单脑**，填写 DeepSeek API 密钥。**双脑** 默认还会把工作区截图和语音转写发给 Valen，核对意图、点击位置和操作结果。
@@ -174,26 +139,13 @@ npm start
 ## 开发与集成
 
 - [用 MCP 接入 Claude Code、Codex 或 Cursor](docs/mcp.md) · [测试](docs/testing.md) · [性能实测](docs/performance.md) · [构建安装包](docs/packaging.md#build-from-source) · [更新记录](CHANGELOG.md)
-- 双脑模式使用 Valen Team 的 [Valen-Decision](https://github.com/Valen-Team/Valen)。另见 [Roller](https://github.com/Valen-Team/Roller)。
+- 双脑模式默认把核对请求发给在线的 [Valen-Decision](https://github.com/Valen-Team/Valen) 服务。想改用其他服务器，见[环境变量](.env.example)。
 
 ## 致谢
 
-FreeDive 由 [lusknchars](https://github.com/lusknchars) 维护。
+FreeDive 由 [lusknchars](https://github.com/lusknchars) 维护。它是 Open Skydive 的修改版本，依据 Apache 2.0 许可证使用，与 OpenAI 无隶属关系。详见 [NOTICE](NOTICE)。
 
-它基于 [Open Skydive](https://github.com/Valen-Team/open-skydive) 开发。Open Skydive 是 [Valen Team](https://github.com/Valen-Team) 打造的 [OpenAI Skydive](https://openai.com/index/meet-skydive/) 独立开源替代方案。FreeDive 与 Valen Team 和 OpenAI 均无隶属关系。感谢 Open Skydive 的各位贡献者，这个分支延续了你们的工作：
-
-<table>
-  <tr>
-    <td align="center"><a href="https://github.com/Liuziyu77"><img src="https://github.com/Liuziyu77.png?size=128" width="64" height="64" alt="Liuziyu77"><br><sub><b>Liuziyu77</b></sub></a></td>
-    <td align="center"><a href="https://github.com/SYuan03"><img src="https://github.com/SYuan03.png?size=128" width="64" height="64" alt="SYuan03"><br><sub><b>SYuan03</b></sub></a></td>
-    <td align="center"><a href="https://github.com/yuhangzang"><img src="https://github.com/yuhangzang.png?size=128" width="64" height="64" alt="yuhangzang"><br><sub><b>yuhangzang</b></sub></a></td>
-    <td align="center"><a href="https://github.com/caseclose"><img src="https://github.com/caseclose.png?size=128" width="64" height="64" alt="caseclose"><br><sub><b>caseclose</b></sub></a></td>
-    <td align="center"><a href="https://github.com/qiaowoo"><img src="https://github.com/qiaowoo.png?size=128" width="64" height="64" alt="qiaowoo"><br><sub><b>qiaowoo</b></sub></a></td>
-    <td align="center"><a href="https://github.com/cbbtoagi"><img src="https://github.com/cbbtoagi.png?size=128" width="64" height="64" alt="cbbtoagi"><br><sub><b>cbbtoagi</b></sub></a></td>
-  </tr>
-</table>
-
-**使用的开源项目**　[Electron](https://www.electronjs.org/) · 离线语音识别 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) · OCR [Tesseract](https://github.com/tesseract-ocr/tesseract) · 原生输入 [Koffi](https://koffi.dev/) · 双脑核对 [Valen](https://github.com/Valen-Team/Valen)。
+**使用的开源项目**　[Electron](https://www.electronjs.org/) · 离线语音识别 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) · OCR [Tesseract](https://github.com/tesseract-ocr/tesseract) · 原生输入 [Koffi](https://koffi.dev/)。
 
 **Writer 演示**使用 [LibreOffice](https://www.libreoffice.org/) 录制，语音来自 [Piper](https://github.com/rhasspy/piper)（`en_US-ljspeech-high`），基于公有领域的 [LJ Speech Dataset](https://keithito.com/LJ-Speech-Dataset/) 训练。
 

@@ -16,7 +16,7 @@
 
 <p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a>　<a href="#first-run">Start here</a> · <a href="#download">Download</a> · <a href="#build">Run from source</a> · <a href="docs/getting-started.md">Setup guide</a> · <a href="#mcp">MCP</a></p>
 
-> **FreeDive is a community fork of [Open Skydive](https://github.com/Valen-Team/open-skydive)** by Valen Team. It keeps everything Open Skydive does and ships installers for every common desktop: Intel and Apple silicon Macs, Windows on x64 and Arm, and Linux on x64 and Arm64. [See what changed](#whats-different).
+> **FreeDive ships installers for every common desktop:** Intel and Apple silicon Macs, Windows on x64 and Arm, and Linux on x64 and Arm64. [See what's new](#whats-different).
 
 <a id="workflows"></a>
 <p align="center">
@@ -38,39 +38,6 @@ FreeDive works in ordinary desktop apps. It does not need a special canvas or pl
 | “Press control S, then press backspace, then type rooftop party, then press enter.” | Opens **Save**, clears the suggested name, names the file and saves it. |
 
 **What is real:** the offline speech model hears each sentence through a microphone, the local command parser turns it into steps, local OCR (reading text from the screen) finds **Styles** and **Title**, and real keyboard and mouse input does the work. The recorder then opened the saved `rooftop party.odt` and checked the title style and all three lines. **What is staged:** the voice is synthetic (the open [Piper](https://github.com/rhasspy/piper) voice trained on the public-domain [LJSpeech](https://keithito.com/LJ-Speech-Dataset/) recordings), a script clicks **Approve** on each review, and the recording desktop gives menu labels a little more room so OCR reads each one. We recorded a few runs and kept a clean one. No API key was used: speech and OCR ran on the computer. [Record it yourself](tools/demo/README.md)
-
-<details>
-<summary><b>More demos from Open Skydive</b>: music and a poster, slides in Impress, charts in JupyterLab</summary>
-<br>
-<p align="center">
-  <a href="docs/moon-beat/moon-beat.mp4?raw=true"><img src="docs/moon-beat/preview.gif" width="672" alt="Add drums and bass, edit a concert poster in Excalidraw and find three seats together"></a>
-  <br><strong>MOON BEAT · Build a beat, edit the poster and make room for one more friend</strong>
-  <br><a href="docs/moon-beat/moon-beat.mp4?raw=true"><b>▶ Watch with sound · 35 s</b></a> &nbsp;·&nbsp; <a href="docs/moon-beat/README.md">Full-length clips and samples</a>
-  <br><sub>Edited desktop footage recorded by the Open Skydive team · Synthetic Mandarin commands for music and seating · Scripted poster edit</sub>
-</p>
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <a href="docs/media/impress-voice.mp4?raw=true"><img src="docs/media/impress-voice.gif" width="440" alt="Edit slide titles, reorder photos and present the deck in LibreOffice Impress"></a>
-      <br><a href="docs/media/impress-voice.mp4?raw=true"><strong>▶ Edit slides · 94 s</strong></a>
-      <br><sub>17 commands · 37 actions</sub>
-      <p>In Impress, dictate four titles, reorder the photos, save the deck and present all five slides.</p>
-      <a href="docs/examples/Studio.pptx?raw=true">Original PPTX</a> · <a href="docs/examples/Chasing-light.pptx?raw=true">Edited deck</a>
-    </td>
-    <td width="50%" valign="top">
-      <a href="docs/media/jupyter-voice.mp4?raw=true"><img src="docs/media/jupyter-voice.gif" width="440" alt="Run individual cells in JupyterLab and export two charts comparing Apple and Microsoft stock prices"></a>
-      <br><a href="docs/media/jupyter-voice.mp4?raw=true"><strong>▶ Chart prices · 67 s</strong></a>
-      <br><sub>7 commands · 21 actions</sub>
-      <p>Run cells in JupyterLab and export two charts comparing 22 years of Apple and Microsoft stock prices.</p>
-      <a href="docs/examples/Study.ipynb?raw=true">Notebook</a> · <a href="docs/examples/Report.html?raw=true">HTML report</a>
-    </td>
-  </tr>
-</table>
-
-These were recorded by the Open Skydive team on Linux X11 at original speed, with synthetic English speech, local OCR and a script for approvals. [All 24 commands with timestamps](docs/examples/voice-commands.md) · [Reproduce them](docs/getting-started.md#demos)
-
-</details>
 
 <a id="whats-different"></a>
 
@@ -153,8 +120,6 @@ npm start
 
 **To record the Writer demo**, run `tools/demo/voice.sh` and `tools/demo/record-writer.sh` with Docker. [Recording guide](tools/demo/README.md)
 
-**To reproduce the Impress and JupyterLab demos**, open the practice canvas and choose **Control desktop → Local commands**. Enable **Find labels with local OCR**. Use the speech pack, English menus and Tesseract with English data. No API key is needed. [Follow the steps](docs/getting-started.md#demos)
-
 **To use a vision model**
 
 1. **Choose a mode.** Start with **Single** and enter your DeepSeek API key. By default, **Dual** also shares workspace screenshots and transcripts with Valen to check intent, click targets and results.
@@ -174,26 +139,13 @@ npm start
 ## Development and integrations
 
 - [Connect Claude Code, Codex or Cursor over MCP](docs/mcp.md) · [Testing](docs/testing.md) · [Performance](docs/performance.md) · [Build installers](docs/packaging.md#build-from-source) · [Changelog](CHANGELOG.md)
-- Dual mode uses [Valen-Decision](https://github.com/Valen-Team/Valen) by Valen Team. See also [Roller](https://github.com/Valen-Team/Roller).
+- By default, Dual mode sends its checks to the hosted [Valen-Decision](https://github.com/Valen-Team/Valen) service. To use another server, see [Environment variables](.env.example).
 
 ## Credits
 
-FreeDive is maintained by [lusknchars](https://github.com/lusknchars).
+FreeDive is maintained by [lusknchars](https://github.com/lusknchars). It is a modified version of Open Skydive, used under the Apache 2.0 license, and is not affiliated with OpenAI. Details are in [NOTICE](NOTICE).
 
-It is built on [Open Skydive](https://github.com/Valen-Team/open-skydive), an independent open-source alternative to [OpenAI Skydive](https://openai.com/index/meet-skydive/) created by [Valen Team](https://github.com/Valen-Team). FreeDive is not affiliated with Valen Team or OpenAI. Thanks to the Open Skydive contributors whose work this fork carries forward:
-
-<table>
-  <tr>
-    <td align="center"><a href="https://github.com/Liuziyu77"><img src="https://github.com/Liuziyu77.png?size=128" width="64" height="64" alt="Liuziyu77"><br><sub><b>Liuziyu77</b></sub></a></td>
-    <td align="center"><a href="https://github.com/SYuan03"><img src="https://github.com/SYuan03.png?size=128" width="64" height="64" alt="SYuan03"><br><sub><b>SYuan03</b></sub></a></td>
-    <td align="center"><a href="https://github.com/yuhangzang"><img src="https://github.com/yuhangzang.png?size=128" width="64" height="64" alt="yuhangzang"><br><sub><b>yuhangzang</b></sub></a></td>
-    <td align="center"><a href="https://github.com/caseclose"><img src="https://github.com/caseclose.png?size=128" width="64" height="64" alt="caseclose"><br><sub><b>caseclose</b></sub></a></td>
-    <td align="center"><a href="https://github.com/qiaowoo"><img src="https://github.com/qiaowoo.png?size=128" width="64" height="64" alt="qiaowoo"><br><sub><b>qiaowoo</b></sub></a></td>
-    <td align="center"><a href="https://github.com/cbbtoagi"><img src="https://github.com/cbbtoagi.png?size=128" width="64" height="64" alt="cbbtoagi"><br><sub><b>cbbtoagi</b></sub></a></td>
-  </tr>
-</table>
-
-**Built with** [Electron](https://www.electronjs.org/) · [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) for offline speech · [Tesseract](https://github.com/tesseract-ocr/tesseract) for OCR · [Koffi](https://koffi.dev/) for native input · [Valen](https://github.com/Valen-Team/Valen) for Dual mode checks.
+**Built with** [Electron](https://www.electronjs.org/) · [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) for offline speech · [Tesseract](https://github.com/tesseract-ocr/tesseract) for OCR · [Koffi](https://koffi.dev/) for native input.
 
 **Writer demo** recorded with [LibreOffice](https://www.libreoffice.org/) and a voice from [Piper](https://github.com/rhasspy/piper) (`en_US-ljspeech-high`), trained on the public-domain [LJ Speech Dataset](https://keithito.com/LJ-Speech-Dataset/).
 

@@ -2,14 +2,13 @@ FreeDive
 Copyright 2026 FreeDive contributors
 
 This product is a modified version of Open Skydive
-(https://github.com/Valen-Team/open-skydive),
-Copyright 2026 Valen Team and the Open Skydive contributors,
+(https://github.com/Valen-Team/open-skydive), copyright its authors,
 licensed under the Apache License, Version 2.0.
 
 Files have been changed from the Open Skydive originals. The changes are
 recorded in this repository's git history and summarised in CHANGELOG.md.
 
-FreeDive is not affiliated with Valen Team or with OpenAI.
+FreeDive is not affiliated with the Open Skydive authors or with OpenAI.
 
 The LibreOffice Writer demo video (docs/media/freedive-writer.*) uses a
 synthetic voice made with Piper (https://github.com/rhasspy/piper) and the
