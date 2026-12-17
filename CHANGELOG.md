@@ -22,6 +22,14 @@ FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive)
 - New release workflow: pushing a `v*` tag builds all six targets on GitHub Actions, writes `SHA256SUMS.txt` and opens a draft release for review.
 - Continuous integration now also runs the test suite on macOS and on Linux Arm64.
 
+### Fixes
+
+- **Mac shortcuts follow your keyboard layout.** They used fixed US key positions, so on a French AZERTY keyboard Command+A pressed Command+Q and quit the app, and on German QWERTZ Command+Z pressed Command+Y. A letter your layout cannot type is now refused instead of guessed.
+- **Screenshots work with several monitors on Linux.** X11 offers one picture of the whole desktop, which used to fail every time. FreeDive now cuts out the primary display after checking the picture covers every monitor.
+- **Local OCR finds Tesseract when the app is opened from the Dock or Start menu.** It also looks in Homebrew, MacPorts and `Program Files\Tesseract-OCR`, and `FREEDIVE_TESSERACT` can name the program directly.
+- **Every desktop error has English text.** 47 messages, such as screen recording, keyboard focus and microphone errors, appeared in Chinese in the English interface. A new test keeps the list complete.
+- **Windows installers build outside a login shell.** NSIS crashed without a UTF-8 locale.
+
 ### Name and identity
 
 - Renamed to FreeDive with a new icon. Bundle id `io.github.lusknchars.free-dive`, Debian package `free-dive`, MCP command `free-dive-mcp`.
