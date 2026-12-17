@@ -20,13 +20,34 @@
 
 <a id="workflows"></a>
 <p align="center">
+  <a href="docs/media/freedive-writer.mp4?raw=true"><img src="docs/media/freedive-writer.gif" width="720" alt="FreeDive writes a party invite in LibreOffice Writer by voice, styles the title and saves the file"></a>
+  <br><strong>Write, style and save a document in LibreOffice Writer, by voice</strong>
+  <br><a href="docs/media/freedive-writer.mp4?raw=true"><b>▶ Watch with sound · 55 s</b></a>
+  <br><sub>One continuous run on Linux X11 at original speed · Synthetic open voice · A script clicks Approve</sub>
+</p>
+
+## Use the apps you already have
+
+FreeDive works in ordinary desktop apps. It does not need a special canvas or plugin. In the video it writes a party invite in LibreOffice Writer, the free Word-compatible word processor:
+
+| You say | FreeDive does |
+| --- | --- |
+| “Type Friday rooftop party, then click styles, then click title.” | Types the heading, opens the **Styles** menu and picks **Title**. |
+| “Press enter, then type June twentieth at seven, on the roof deck.” | Starts a new line and types the date. |
+| “Press enter, then type bring a snack and a friend.” | Adds the last line. |
+| “Press control S, then press backspace, then type rooftop party, then press enter.” | Opens **Save**, clears the suggested name, names the file and saves it. |
+
+**What is real:** the offline speech model hears each sentence through a microphone, the local command parser turns it into steps, local OCR (reading text from the screen) finds **Styles** and **Title**, and real keyboard and mouse input does the work. The recorder then opened the saved `rooftop party.odt` and checked the title style and all three lines. **What is staged:** the voice is synthetic (the open [Piper](https://github.com/rhasspy/piper) voice trained on the public-domain [LJSpeech](https://keithito.com/LJ-Speech-Dataset/) recordings), a script clicks **Approve** on each review, and the recording desktop gives menu labels a little more room so OCR reads each one. We recorded a few runs and kept a clean one. No API key was used: speech and OCR ran on the computer. [Record it yourself](tools/demo/README.md)
+
+<details>
+<summary><b>More demos from Open Skydive</b>: music and a poster, slides in Impress, charts in JupyterLab</summary>
+<br>
+<p align="center">
   <a href="docs/moon-beat/moon-beat.mp4?raw=true"><img src="docs/moon-beat/preview.gif" width="672" alt="Add drums and bass, edit a concert poster in Excalidraw and find three seats together"></a>
   <br><strong>MOON BEAT · Build a beat, edit the poster and make room for one more friend</strong>
   <br><a href="docs/moon-beat/moon-beat.mp4?raw=true"><b>▶ Watch with sound · 35 s</b></a> &nbsp;·&nbsp; <a href="docs/moon-beat/README.md">Full-length clips and samples</a>
   <br><sub>Edited desktop footage recorded by the Open Skydive team · Synthetic Mandarin commands for music and seating · Scripted poster edit</sub>
 </p>
-
-## Desktop tasks by voice
 
 <table>
   <tr>
@@ -47,9 +68,9 @@
   </tr>
 </table>
 
-Both demos run at original speed on Linux X11. The app transcribes synthetic English speech locally and finds menus with OCR (reading text from the screen). A script handles approval during recording. In daily use, you review each action.
+These were recorded by the Open Skydive team on Linux X11 at original speed, with synthetic English speech, local OCR and a script for approvals. [All 24 commands with timestamps](docs/examples/voice-commands.md) · [Reproduce them](docs/getting-started.md#demos)
 
-[All 24 commands with timestamps](docs/examples/voice-commands.md) · [Reproduce both demos](docs/getting-started.md#demos)
+</details>
 
 <a id="whats-different"></a>
 
@@ -67,24 +88,29 @@ Both demos run at original speed on Linux X11. The app transcribes synthetic Eng
 | Automatic release builds for all six targets | — | ✓ |
 | Tests run on Linux x64, Linux Arm64 and macOS | — | ✓ |
 
+- **Smoother voice control of everyday apps.** Found while recording the Writer demo:
+  - **Menu items under the pointer.** Hovering a menu item changes its colors, and the OCR check before the click could no longer read it. FreeDive now re-reads that one spot, enlarged and in grayscale.
+  - **Shortcuts that open a window.** In “press control S, then type rooftop party”, the typing was refused because the Save dialog took focus. FreeDive now waits for focus to settle after a shortcut and types into the new dialog.
+  - **A pause in the middle of a shortcut.** Speech recognition can cut “press control … S” into two sentences, which ran “press control” alone. FreeDive now joins them, also in local mode without an API key.
 - **Your Open Skydive setup keeps working.** Old `SKYDIVE_*` settings in `.env` or launchers are still read, and an already downloaded speech pack is reused instead of fetched again.
 - **MCP tool names changed** from `skydive_*` to `freedive_*`. Update any agent prompts that name the tools. [MCP guide](docs/mcp.md)
 - **New name and icon.** Full list in the [changelog](CHANGELOG.md).
 
 <a id="first-run"></a>
 
-## First task · edit a poster
+## First task · write a note in Writer
 
-1. Open the [online canvas](https://lusknchars.github.io/free-dive/free-dive.html) or download [`free-dive.html`](https://github.com/lusknchars/free-dive/releases/latest/download/free-dive.html) to use it offline. No account, API key, speech pack or desktop permissions needed.
-2. Choose **♫ Moon Beat → Poster**, paste this request and press **Enter**.
+You need the [desktop app](#download), the free [LibreOffice](https://www.libreoffice.org/download/), [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html) with English data for OCR, and English menus. No API key is needed. This works best on Linux with X11; on macOS and Windows desktop control is still experimental.
 
-   ```text
-   Make the poster butter yellow, move the date to August 24, and put the sticker on the record
-   ```
+1. Open FreeDive and choose **Download · 134 MB** to get the offline speech pack.
+2. Open the practice canvas and choose **Control desktop**. Choose **Local commands**, enable **Find labels with local OCR**, turn off **Guide only** and click **Enable desktop**.
+3. Open a new Writer document and click inside the page. Click the microphone in the FreeDive bar.
+4. Say the four sentences from the [table above](#workflows), one at a time. Check each step and click **Approve**. On a Mac, “control S” presses Command+S.
+5. Look for **Friday rooftop party** in the Title style and `rooftop party.odt` in your Documents folder.
 
-3. Look for the yellow background, **08.24** and the sticker on the record. Choose **Export** to save an editable copy.
+Keystrokes go to the focused window, so keep Writer in front. Move the mouse to pause, or press **Esc** to stop.
 
-The canvas stays inside the page. To work in other windows, install the desktop app or run the source.
+**No install?** The [online canvas](https://lusknchars.github.io/free-dive/free-dive.html) runs in any browser with no account, key or speech pack. Choose **♫ Moon Beat → Poster** and enter `Make the poster butter yellow, move the date to August 24, and put the sticker on the record`.
 
 <a id="download"></a>
 
@@ -125,6 +151,8 @@ npx install-electron
 npm start
 ```
 
+**To record the Writer demo**, run `tools/demo/voice.sh` and `tools/demo/record-writer.sh` with Docker. [Recording guide](tools/demo/README.md)
+
 **To reproduce the Impress and JupyterLab demos**, open the practice canvas and choose **Control desktop → Local commands**. Enable **Find labels with local OCR**. Use the speech pack, English menus and Tesseract with English data. No API key is needed. [Follow the steps](docs/getting-started.md#demos)
 
 **To use a vision model**
@@ -150,7 +178,9 @@ npm start
 
 ## Credits
 
-FreeDive is built on [Open Skydive](https://github.com/Valen-Team/open-skydive), an independent open-source alternative to [OpenAI Skydive](https://openai.com/index/meet-skydive/) created by [Valen Team](https://github.com/Valen-Team). FreeDive is not affiliated with Valen Team or OpenAI. Thanks to the Open Skydive contributors whose work this fork carries forward:
+FreeDive is maintained by [lusknchars](https://github.com/lusknchars).
+
+It is built on [Open Skydive](https://github.com/Valen-Team/open-skydive), an independent open-source alternative to [OpenAI Skydive](https://openai.com/index/meet-skydive/) created by [Valen Team](https://github.com/Valen-Team). FreeDive is not affiliated with Valen Team or OpenAI. Thanks to the Open Skydive contributors whose work this fork carries forward:
 
 <table>
   <tr>
@@ -162,5 +192,9 @@ FreeDive is built on [Open Skydive](https://github.com/Valen-Team/open-skydive),
     <td align="center"><a href="https://github.com/cbbtoagi"><img src="https://github.com/cbbtoagi.png?size=128" width="64" height="64" alt="cbbtoagi"><br><sub><b>cbbtoagi</b></sub></a></td>
   </tr>
 </table>
+
+**Built with** [Electron](https://www.electronjs.org/) · [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) for offline speech · [Tesseract](https://github.com/tesseract-ocr/tesseract) for OCR · [Koffi](https://koffi.dev/) for native input · [Valen](https://github.com/Valen-Team/Valen) for Dual mode checks.
+
+**Writer demo** recorded with [LibreOffice](https://www.libreoffice.org/) and a voice from [Piper](https://github.com/rhasspy/piper) (`en_US-ljspeech-high`), trained on the public-domain [LJ Speech Dataset](https://keithito.com/LJ-Speech-Dataset/).
 
 [Technical observations](docs/observations.md) · [Apache 2.0 license](LICENSE) · [Notice](NOTICE)

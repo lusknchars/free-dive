@@ -20,13 +20,34 @@
 
 <a id="workflows"></a>
 <p align="center">
+  <a href="docs/media/freedive-writer.mp4?raw=true"><img src="docs/media/freedive-writer.gif" width="720" alt="FreeDive 用语音在 LibreOffice Writer 中写一份聚会邀请，设置标题样式并保存文件"></a>
+  <br><strong>用语音在 LibreOffice Writer 里写文档、设样式、存文件</strong>
+  <br><a href="docs/media/freedive-writer.mp4?raw=true"><b>▶ 有声视频 · 55 秒</b></a>
+  <br><sub>Linux X11 原速实录，一次连续完成 · 开源合成语音 · 由脚本点击确认</sub>
+</p>
+
+## 直接操作你常用的软件
+
+FreeDive 能操作普通桌面软件，不需要专门的画布或插件。视频里它在 LibreOffice Writer（兼容 Word 的免费文字处理软件）中写了一份聚会邀请。录制使用英文语音和英文菜单：
+
+| 你说 | FreeDive 做 |
+| --- | --- |
+| “Type Friday rooftop party, then click styles, then click title.” | 输入标题，打开 **Styles（样式）** 菜单并选 **Title（标题）**。 |
+| “Press enter, then type June twentieth at seven, on the roof deck.” | 换行并输入日期。 |
+| “Press enter, then type bring a snack and a friend.” | 输入最后一行。 |
+| “Press control S, then press backspace, then type rooftop party, then press enter.” | 打开 **保存** 对话框，删掉默认文件名，输入新文件名并保存。 |
+
+**真实的部分**：本地语音模型通过麦克风听每句话，本地指令解析器把它拆成步骤，本地 OCR（读取屏幕文字）找到 **Styles** 和 **Title**，再用真实的键盘和鼠标输入完成操作。录完后脚本打开保存的 `rooftop party.odt`，核对了标题样式和三行文字。**安排好的部分**：语音是合成的（开源 [Piper](https://github.com/rhasspy/piper) 语音，基于公有领域的 [LJSpeech](https://keithito.com/LJ-Speech-Dataset/) 录音训练），每一步由脚本点 **确认执行**，录制用的桌面把菜单项间距调宽了一点，方便 OCR 逐个识别。我们录了几遍，选了一遍干净的。全程没有用 API 密钥，语音识别和 OCR 都在本机运行。[自己录一遍](tools/demo/README.md)
+
+<details>
+<summary><b>Open Skydive 的更多演示</b>：编曲和海报、Impress 幻灯片、JupyterLab 图表</summary>
+<br>
+<p align="center">
   <a href="docs/moon-beat/moon-beat.mp4?raw=true"><img src="docs/moon-beat/preview.gif" width="672" alt="给旋律加上鼓点和贝斯，在 Excalidraw 修改演出海报，再换成三个连座"></a>
   <br><strong>MOON BEAT · 加鼓点、改海报，再给临时加入的朋友换个座</strong>
   <br><a href="docs/moon-beat/moon-beat.mp4?raw=true"><b>▶ 有声合辑 · 35 秒</b></a> &nbsp;·&nbsp; <a href="docs/moon-beat/README.md#zh">原速分段与素材</a>
   <br><sub>Open Skydive 团队录制的桌面实录剪辑 · 编曲和模拟选座使用合成中文语音 · 海报编辑由脚本提交指令</sub>
 </p>
-
-## 全程语音操作
 
 <table>
   <tr>
@@ -47,9 +68,9 @@
   </tr>
 </table>
 
-两段均为 Linux X11 原速实录。应用在本机识别英文合成语音，用 OCR（读取屏幕文字）定位菜单。录制时由脚本核对并批准动作，日常使用时由你确认。
+以上由 Open Skydive 团队在 Linux X11 原速录制，使用英文合成语音和本地 OCR，由脚本批准动作。[按时间查看全部 24 条口令](docs/examples/voice-commands.md) · [跟着视频操作](docs/getting-started.zh-CN.md#demos)
 
-[按时间查看全部 24 条口令](docs/examples/voice-commands.md) · [跟着视频操作](docs/getting-started.zh-CN.md#demos)
+</details>
 
 <a id="whats-different"></a>
 
@@ -67,24 +88,29 @@
 | 自动构建全部六个平台的发布版 | — | ✓ |
 | 在 Linux x64、Linux Arm64 和 macOS 上运行测试 | — | ✓ |
 
+- **操作日常软件更顺畅。** 录制 Writer 演示时发现并修复：
+  - **鼠标下的菜单项。** 鼠标悬停会改变菜单项的颜色，点击前的 OCR 复核因此读不出文字。现在 FreeDive 会把那一小块放大、转成灰度后重新读取。
+  - **会打开新窗口的快捷键。** 说“press control S, then type rooftop party”时，保存对话框抢走焦点，输入会被拒绝。现在 FreeDive 会等焦点稳定后再输入到新对话框。
+  - **快捷键说到一半停顿。** 语音识别可能把“press control … S”切成两句，导致单独执行“press control”。现在会合并成一句，本地模式不用 API 密钥也一样。
 - **原有配置照常可用。** `.env` 或启动脚本里的 `SKYDIVE_*` 设置仍会读取，已下载的语音包会直接复用，无需重新下载。
 - **MCP 工具改名**，由 `skydive_*` 改为 `freedive_*`。如果智能体提示词里写了工具名，请同步更新。[MCP 指南](docs/mcp.md)
 - **新名称和图标。** 完整列表见[更新记录](CHANGELOG.md)。
 
 <a id="first-run"></a>
 
-## 第一次使用，先改一张海报
+## 第一次使用，在 Writer 里写一段文字
 
-1. 打开[在线画布](https://lusknchars.github.io/free-dive/free-dive.html)，或下载 [`free-dive.html`](https://github.com/lusknchars/free-dive/releases/latest/download/free-dive.html) 离线使用。无需账号、密钥、语音包或桌面权限。
-2. 点 **♫ 夜航现场 → 海报**，粘贴下面的指令，按 **Enter**。
+需要[桌面版](#download)、免费的 [LibreOffice](https://zh-cn.libreoffice.org/download/)、带英文数据的 [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html)（用于 OCR）和英文菜单。无需 API 密钥。在 Linux X11 上效果最好，macOS 和 Windows 的桌面控制仍在实验阶段。
 
-   ```text
-   把海报底色换成奶油黄，日期改到8月24日，把 ALL NIGHT 贴纸贴到唱片上
-   ```
+1. 打开 FreeDive，下载约 134 MB 的离线语音包。
+2. 进入练习画布，点 **控制电脑**。选 **本地指令**，打开 **本地文字定位**，关闭 **只标注，不操作**，再点 **开启主屏控制**。
+3. 在 Writer 新建文档，点一下页面，然后点 FreeDive 浮动条上的麦克风。
+4. 依次说出[上面表格](#workflows)里的四句英文。每一步核对后点 **确认执行**。在 Mac 上，“control S”会按 Command+S。
+5. 核对 **Friday rooftop party** 是否为标题样式，以及“文档”文件夹里的 `rooftop party.odt`。
 
-3. 核对黄色底色、**08.24** 和唱片上的贴纸。点 **导出**，保存可编辑的海报。
+键盘输入会发到当前焦点窗口，请让 Writer 保持在前台。移动鼠标可暂停，按 **Esc** 停止。
 
-画布只操作页面内的内容。要操作其他窗口，请安装桌面版或从源码运行。
+**不想安装？** [在线画布](https://lusknchars.github.io/free-dive/free-dive.html)在任何浏览器里都能用，无需账号、密钥或语音包。点 **♫ 夜航现场 → 海报**，输入 `把海报底色换成奶油黄，日期改到8月24日，把 ALL NIGHT 贴纸贴到唱片上`。
 
 <a id="download"></a>
 
@@ -125,6 +151,8 @@ npx install-electron
 npm start
 ```
 
+**录制 Writer 演示**　用 Docker 运行 `tools/demo/voice.sh` 和 `tools/demo/record-writer.sh`。[录制说明](tools/demo/README.md)
+
 **复现 PPT 和 JupyterLab**　从练习画布进入 **控制电脑**，选 **本地指令** 并启用 **本地文字定位**。准备好语音包、英文菜单和 Tesseract 英文数据即可，无需 API 密钥。[分步操作](docs/getting-started.zh-CN.md#demos)
 
 **使用视觉模型**
@@ -150,7 +178,9 @@ npm start
 
 ## 致谢
 
-FreeDive 基于 [Open Skydive](https://github.com/Valen-Team/open-skydive) 开发。Open Skydive 是 [Valen Team](https://github.com/Valen-Team) 打造的 [OpenAI Skydive](https://openai.com/index/meet-skydive/) 独立开源替代方案。FreeDive 与 Valen Team 和 OpenAI 均无隶属关系。感谢 Open Skydive 的各位贡献者，这个分支延续了你们的工作：
+FreeDive 由 [lusknchars](https://github.com/lusknchars) 维护。
+
+它基于 [Open Skydive](https://github.com/Valen-Team/open-skydive) 开发。Open Skydive 是 [Valen Team](https://github.com/Valen-Team) 打造的 [OpenAI Skydive](https://openai.com/index/meet-skydive/) 独立开源替代方案。FreeDive 与 Valen Team 和 OpenAI 均无隶属关系。感谢 Open Skydive 的各位贡献者，这个分支延续了你们的工作：
 
 <table>
   <tr>
@@ -162,5 +192,9 @@ FreeDive 基于 [Open Skydive](https://github.com/Valen-Team/open-skydive) 开�
     <td align="center"><a href="https://github.com/cbbtoagi"><img src="https://github.com/cbbtoagi.png?size=128" width="64" height="64" alt="cbbtoagi"><br><sub><b>cbbtoagi</b></sub></a></td>
   </tr>
 </table>
+
+**使用的开源项目**　[Electron](https://www.electronjs.org/) · 离线语音识别 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) · OCR [Tesseract](https://github.com/tesseract-ocr/tesseract) · 原生输入 [Koffi](https://koffi.dev/) · 双脑核对 [Valen](https://github.com/Valen-Team/Valen)。
+
+**Writer 演示**使用 [LibreOffice](https://www.libreoffice.org/) 录制，语音来自 [Piper](https://github.com/rhasspy/piper)（`en_US-ljspeech-high`），基于公有领域的 [LJ Speech Dataset](https://keithito.com/LJ-Speech-Dataset/) 训练。
 
 [技术观察与局限](docs/observations.md) · [Apache 2.0 许可证](LICENSE) · [NOTICE](NOTICE)

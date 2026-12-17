@@ -1,0 +1,122 @@
+{
+  "captions": [
+    {
+      "from": 1805.6414590000004,
+      "to": 14918.396340000001,
+      "text": "Type Friday rooftop party, then click styles, then click title."
+    },
+    {
+      "from": 16326.053839999999,
+      "to": 25011.056178,
+      "text": "Press enter, then type June twentieth at seven, on the roof deck."
+    },
+    {
+      "from": 26417.313304000003,
+      "to": 34472.912349,
+      "text": "Press enter, then type bring a snack and a friend."
+    },
+    {
+      "from": 35881.088683,
+      "to": 50299.838606000005,
+      "text": "Press control S, then press backspace, then type rooftop party, then press enter."
+    }
+  ],
+  "log": [
+    {
+      "ms": 1806,
+      "value": "say Type Friday rooftop party, then click styles, then click title."
+    },
+    {
+      "ms": 7159,
+      "value": "heard Type Friday rooftop party, then click styles, then click tit"
+    },
+    {
+      "ms": 7788,
+      "value": "review Review  ·  Type “Friday rooftop party”"
+    },
+    {
+      "ms": 9754,
+      "value": "review Review  ·  Click (253, 185)"
+    },
+    {
+      "ms": 12793,
+      "value": "review Review  ·  Click (263, 238)"
+    },
+    {
+      "ms": 14918,
+      "value": "done Done"
+    },
+    {
+      "ms": 16326,
+      "value": "say Press enter, then type June twentieth at seven, on the roof deck."
+    },
+    {
+      "ms": 21243,
+      "value": "heard press enter, then type June twentieth at seven on the roof deck"
+    },
+    {
+      "ms": 21401,
+      "value": "review Review  ·  Press enter"
+    },
+    {
+      "ms": 23361,
+      "value": "review Review  ·  Type “June twentieth at seven on the roof deck”"
+    },
+    {
+      "ms": 25011,
+      "value": "done Done"
+    },
+    {
+      "ms": 26417,
+      "value": "say Press enter, then type bring a snack and a friend."
+    },
+    {
+      "ms": 30534,
+      "value": "heard press enter, then type bring a snack and a friend"
+    },
+    {
+      "ms": 30845,
+      "value": "review Review  ·  Press enter"
+    },
+    {
+      "ms": 32816,
+      "value": "review Review  ·  Type “bring a snack and a friend”"
+    },
+    {
+      "ms": 34473,
+      "value": "done Done"
+    },
+    {
+      "ms": 35881,
+      "value": "say Press control S, then press backspace, then type rooftop party, then press enter."
+    },
+    {
+      "ms": 42886,
+      "value": "heard press control S, then press backspace, then type rooftop party, then press enter"
+    },
+    {
+      "ms": 43199,
+      "value": "review Review  ·  Press primary+s"
+    },
+    {
+      "ms": 45317,
+      "value": "review Review  ·  Press backspace"
+    },
+    {
+      "ms": 47310,
+      "value": "review Review  ·  Type “rooftop party”"
+    },
+    {
+      "ms": 48955,
+      "value": "review Review  ·  Press enter"
+    },
+    {
+      "ms": 50300,
+      "value": "done Done"
+    },
+    {
+      "ms": 52526,
+      "value": "Verified ~/Documents/rooftop party.odt (Title style and all three lines)"
+    }
+  ]
+}

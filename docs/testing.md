@@ -58,6 +58,12 @@ The test requires one click on Sunset, a changed theme and task completion. Use 
 
 Compare `ms.click - ms.endpoint` separately for delay after endpoint detection. `ms.earlyRequest` is the UI notification before a speculative request. Only the fixture records receipt in `ms.fixtureReceived`. `requests` counts recorded model requests. To compare revisions, use the same meter and settings on both. The `--baseline` flag instead turns off incremental planning within the current build. See [replay results](performance.md#last-voiced-packet-to-first-action).
 
+## Writer demo on a private X11 desktop
+
+[`tools/demo/record-writer.sh`](../tools/demo/README.md) records FreeDive driving LibreOffice Writer by voice inside Docker, with local speech, local OCR and no API key. It is also an end-to-end check: it fails unless every spoken command finishes and the saved `rooftop party.odt` has the heading in the Title style and all three lines. Make the voice with `tools/demo/voice.sh`. The log in `freedive-writer.json` shows what was heard, each reviewed step and when it finished.
+
+**Known X11 limit.** Typing goes through the clipboard, and on X11 that also takes the primary selection. A GTK text field with highlighted text, such as the suggested name in a Save dialog, drops the highlight before the paste lands, so the text is added instead of replaced. Say “press backspace” first. The demo does this in its last command.
+
 ## Continuous voice on a private X11 desktop
 
 This optional [Electron replay](../tools/benchmark-voice-desktop.mjs) sends **real pointer clicks** to a six-button test window. Use a non-root Linux account and a fresh, empty Xvfb display owned by that account. Install the X11 dependencies above and FFmpeg with Flite. Run `npm run voice:install` for the local recognizer. Keep `DEEPSEEK_API_KEY` in a private `.env` outside version control.

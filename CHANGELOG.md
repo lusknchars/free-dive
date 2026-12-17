@@ -2,6 +2,25 @@
 
 FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive) 0.4.0 (commit `cc2df15`). This file lists what FreeDive changes. For earlier history, see the Open Skydive repository.
 
+## Unreleased
+
+### Voice control of everyday apps
+
+These came up while recording FreeDive writing and saving a document in LibreOffice Writer by voice.
+
+- **Menu items under the pointer are found again.** Before each OCR click, FreeDive hovers the target and reads the screen again. A hovered menu item changes colors, so Tesseract could no longer read it and the click was cancelled. FreeDive now re-reads that small spot, enlarged three times and in grayscale, and only accepts the same label in the same place.
+- **Typing goes into the dialog a shortcut opened.** In “press control S, then type rooftop party, then press enter”, the typing step was planned for the document window, so it was refused once the Save dialog took focus. In local mode FreeDive now waits up to two seconds for focus to settle after a shortcut when more steps follow.
+- **A pause inside a shortcut no longer splits it.** Speech recognition can cut “press control … S” into two sentences, and “press control” then failed as an unsupported shortcut. FreeDive now treats a command ending in a bare modifier as unfinished and joins it with the next sentence. Sentences ending in “click” or “then” were already joined, but only when a model was preparing a plan, so it did not work in local mode without an API key. Now it does.
+
+### Demo
+
+- New README video: FreeDive types a heading, sets the Title style, adds two lines and saves `rooftop party.odt` in LibreOffice Writer, all by voice and offline. It replaces the Open Skydive demos at the top, which moved to a collapsible section.
+- `tools/demo/` records it again in Docker: `voice.sh` makes the voice with Piper and the public-domain LJSpeech voice, and `record-writer.sh` records and checks the saved file.
+
+### Known limit
+
+- On Linux X11, typing goes through the clipboard, which also takes the primary selection. A text field with highlighted text, such as the suggested name in a GTK Save dialog, drops the highlight before the paste lands, so the text is added instead of replaced. Say “press backspace” first to clear the highlighted text. “Select all” does not help here, because the field drops that highlight too.
+
 ## 0.5.0 · first FreeDive release
 
 ### Runs on more computers
