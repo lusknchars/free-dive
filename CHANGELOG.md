@@ -56,6 +56,7 @@ These came up while recording FreeDive building a phone screen in the Figma desk
 - Installers for six targets: Mac with Apple silicon and Intel, Windows on x64 and Arm, Linux on x64 and Arm64. Open Skydive 0.4.0 shipped three.
 - Windows on Arm gets its own installer, which refuses to run on x64 PCs. The x64 installer still runs on Arm through emulation.
 - Debian packages and portable archives for Linux Arm64, including Raspberry Pi 5.
+- The Debian package starts on a bare Ubuntu 24.04. It asked for the old sound library name first, and apt picked a stand-in library that Electron cannot use. Checked in clean Ubuntu 24.04, Ubuntu 22.04 and Debian 12 containers.
 
 ### Simpler builds
 

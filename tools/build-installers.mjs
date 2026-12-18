@@ -329,7 +329,10 @@ async function buildLinux(dir) {
       'Priority: optional',
       'Maintainer: FreeDive contributors <lusknchars@users.noreply.github.com>',
       'Homepage: https://github.com/lusknchars/free-dive',
-      'Depends: libc6, libgtk-3-0 | libgtk-3-0t64, libnss3, libx11-6, libxtst6, libxss1, libgbm1, libasound2 | libasound2t64, libatk-bridge2.0-0 | libatk-bridge2.0-0t64, libdrm2, libxkbcommon0, libxcomposite1, libxdamage1, libxfixes3, libxrandr2, libdbus-1-3, libnspr4',
+      // The t64 names come first. On Ubuntu 24.04 and later, libasound2 is only a
+      // virtual name, and apt on a bare system satisfies it with the OSS
+      // stand-in, which lacks ALSA symbols Electron needs, so the app does not start.
+      'Depends: libc6, libgtk-3-0t64 | libgtk-3-0, libnss3, libx11-6, libxtst6, libxss1, libgbm1, libasound2t64 | libasound2, libatk-bridge2.0-0t64 | libatk-bridge2.0-0, libdrm2, libxkbcommon0, libxcomposite1, libxdamage1, libxfixes3, libxrandr2, libdbus-1-3, libnspr4',
       'Recommends: tesseract-ocr, tesseract-ocr-eng, curl, bzip2, tar',
       'Description: Desktop control with local voice and optional model assistance',
       ' FreeDive supports practice, screen annotation, local speech and',
