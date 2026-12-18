@@ -23,6 +23,13 @@
   <br><sub>One continuous run on Linux X11 at original speed · Synthetic open voice · A script clicks Approve</sub>
 </p>
 
+<p align="center">
+  <a href="docs/media/freedive-figma.mp4?raw=true"><img src="docs/media/freedive-figma.gif" width="720" alt="FreeDive builds a phone screen in the Figma desktop app by voice: an Android frame with auto layout, a bold title and a subtitle"></a>
+  <br><strong>Build a phone screen in the Figma desktop app on a Mac, by voice</strong>
+  <br><a href="docs/media/freedive-figma.mp4?raw=true"><b>▶ Watch with sound · 90 s</b></a>
+  <br><sub>One continuous run on macOS at original speed · Synthetic open voice · A script clicks Approve</sub>
+</p>
+
 ## Use the apps you already have
 
 FreeDive works in ordinary desktop apps. It does not need a special canvas or plugin. In the video it writes a party invite in LibreOffice Writer, the free Word-compatible word processor:
@@ -35,6 +42,18 @@ FreeDive works in ordinary desktop apps. It does not need a special canvas or pl
 | “Press control S, then press backspace, then type rooftop party, then press enter.” | Opens **Save**, clears the suggested name, names the file and saves it. |
 
 **What is real:** the offline speech model hears each sentence through a microphone, the local command parser turns it into steps, local OCR (reading text from the screen) finds **Styles** and **Title**, and real keyboard and mouse input does the work. The recorder then opened the saved `rooftop party.odt` and checked the title style and all three lines. **What is staged:** the voice is synthetic (the open [Piper](https://github.com/rhasspy/piper) voice trained on the public-domain [LJSpeech](https://keithito.com/LJ-Speech-Dataset/) recordings), a script clicks **Approve** on each review, and the recording desktop gives menu labels a little more room so OCR reads each one. We recorded a few runs and kept a clean one. No API key was used: speech and OCR ran on the computer. [Record it yourself](tools/demo/README.md)
+
+**In Figma on a Mac** it builds a phone screen in the Figma desktop app. FreeDive points at the screen in thousandths, so “click five hundred, seven hundred” means halfway across and 70% of the way down.
+
+| You say | FreeDive does |
+| --- | --- |
+| “Press F, then click Android compact, then click vertical.” | Picks the Frame tool, adds a 412 × 917 Android Compact frame and turns on vertical auto layout. |
+| “Press T, then click five hundred five hundred, then type weekend hikes, then press escape.” | Picks the Text tool, clicks inside the frame and types the title. Auto layout puts it at the top. |
+| “Click font style, then click bold, then click font size, then type forty, then press enter, then press escape.” | Sets the title to Bold, 40 px. |
+| “Press T, then click five hundred, seven hundred, then type three trails near you, then press escape.” | Adds the subtitle under the title. |
+| “Click font style, then click regular, then click font size, then type twenty, then press enter, then press escape.” | Sets the subtitle to Regular, 20 px. |
+
+**What is real:** the offline speech model hears each sentence, the local command parser plans the steps, the macOS accessibility tree (the list of controls an app shares with screen readers) finds **Android Compact**, **Vertical**, **Font style**, **Bold** and **Font size**, and real macOS keys, clicks and pastes do the work. After the recording, the recorder selected each layer and read from Figma itself that the frame is 412 × 917 with auto layout and that both texts sit inside it with the right style and size. **What is staged:** the same synthetic voice plays straight into FreeDive's microphone input with its pauses shortened, a script clicks **Approve**, and it places the Figma window and clears the canvas before it starts. In the video the account picture is blurred and a plain backdrop hides the desktop around Figma. No API key was used. [Record it yourself](tools/demo/README.md#figma)
 
 <a id="whats-different"></a>
 
@@ -56,6 +75,11 @@ FreeDive works in ordinary desktop apps. It does not need a special canvas or pl
   - **Menu items under the pointer.** Hovering a menu item changes its colors, and the OCR check before the click could no longer read it. FreeDive now re-reads that one spot, enlarged and in grayscale.
   - **Shortcuts that open a window.** In “press control S, then type rooftop party”, the typing was refused because the Save dialog took focus. FreeDive now waits for focus to settle after a shortcut and types into the new dialog.
   - **A pause in the middle of a shortcut.** Speech recognition can cut “press control … S” into two sentences, which ran “press control” alone. FreeDive now joins them, also in local mode without an API key.
+- **Design apps on a Mac.** Found while recording the Figma demo, with the macOS accessibility reader turned on (`FREEDIVE_ACCESSIBILITY=1`):
+  - **Figma's controls by name.** Figma, like other Electron apps, shares only its window frame with the accessibility API until a screen reader asks for more. FreeDive now asks, and “click font size” also finds a field that Figma names “Font size: 12 px”.
+  - **Tool keys and spoken numbers.** “Press F” and “press T” pick tools. Speech recognition writes numbers as words, so “click five hundred, seven hundred” and “type forty” now become digits.
+  - **An open list beats the field above it.** With the font style list open, “click bold” picks the list entry, not the current value shown in the field.
+  - **Control keeps running when the Dock or Stage Manager moves.** Only a change to the screen's size, scale or rotation ends it now, or locking the screen.
 - **Your Open Skydive setup keeps working.** Old `SKYDIVE_*` settings in `.env` or launchers are still read, and an already downloaded speech pack is reused instead of fetched again.
 - **MCP tool names changed** from `skydive_*` to `freedive_*`. Update any agent prompts that name the tools. [MCP guide](docs/mcp.md)
 - **New name and icon.** Full list in the [changelog](CHANGELOG.md).
@@ -115,7 +139,7 @@ npx install-electron
 npm start
 ```
 
-**To record the Writer demo**, run `tools/demo/voice.sh` and `tools/demo/record-writer.sh` with Docker. [Recording guide](tools/demo/README.md)
+**To record the Writer demo**, run `tools/demo/voice.sh` and `tools/demo/record-writer.sh` with Docker. The Figma demo runs on a Mac with `tools/demo-figma.mjs`. [Recording guide](tools/demo/README.md)
 
 **To use a vision model**
 
@@ -145,5 +169,7 @@ FreeDive is maintained by [lusknchars](https://github.com/lusknchars). It is a m
 **Built with** [Electron](https://www.electronjs.org/) · [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) for offline speech · [Tesseract](https://github.com/tesseract-ocr/tesseract) for OCR · [Koffi](https://koffi.dev/) for native input.
 
 **Writer demo** recorded with [LibreOffice](https://www.libreoffice.org/) and a voice from [Piper](https://github.com/rhasspy/piper) (`en_US-ljspeech-high`), trained on the public-domain [LJ Speech Dataset](https://keithito.com/LJ-Speech-Dataset/).
+
+**Figma demo** recorded in the [Figma](https://www.figma.com/) desktop app with the same voice. Figma is a trademark of Figma, Inc. FreeDive is not affiliated with Figma.
 
 [Technical observations](docs/observations.md) · [Apache 2.0 license](LICENSE) · [Notice](NOTICE)

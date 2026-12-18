@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module'
+import { sameName } from './accessibility.mjs'
 
 // Linux accessibility tree (AT-SPI) through libatspi, which every desktop
 // that runs Electron already has. Runs only in the accessibility helper
@@ -162,7 +163,7 @@ export function openAtspi() {
           win,
           (node) => {
             const label = api.name(node, null)
-            if (!label || clean(label) !== name) return
+            if (!label || !sameName(label, name, clean)) return
             const rect = rectOf(node)
             if (rect && rect.width > 0 && rect.height > 0 && !hiddenByAncestor(node, win))
               items.push({ name: label, role: api.role(node, null) ?? '', ...rect })

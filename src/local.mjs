@@ -2,6 +2,71 @@
 import { action } from './actions.mjs'
 
 const point = /(-?\d+)\s*[,， ]\s*(-?\d+)/g
+
+// Speech recognition writes numbers as words ("click five hundred, two
+// hundred", "type forty"). Voice commands turn a run of number words into
+// digits where a number is expected: a coordinate pair, or a typed value that
+// is nothing but a number. Labels keep their words.
+const units = (
+  'zero one two three four five six seven eight nine ten ' +
+  'eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'
+).split(' ')
+const tens = 'twenty thirty forty fifty sixty seventy eighty ninety'.split(' ')
+const numberWord = `(?:${[...units, ...tens].join('|')})`
+const numberRun = new RegExp(
+  `\\b${numberWord}(?:(?:[\\s-]+|\\s+and\\s+)(?:${numberWord}|hundred|thousand))*\\b`,
+  'gi',
+)
+
+function spokenValue(words) {
+  let total = 0,
+    part = 0,
+    last = ''
+  for (const word of words) {
+    const unit = units.indexOf(word),
+      ten = tens.indexOf(word)
+    if (word === 'and') {
+      if (last !== 'hundred' && last !== 'thousand') return null
+    } else if (unit >= 0) {
+      if (last === 'unit' || (last === 'ten' && !(unit > 0 && unit < 10))) return null
+      part += unit
+      last = 'unit'
+    } else if (ten >= 0) {
+      if (last === 'unit' || last === 'ten') return null
+      part += (ten + 2) * 10
+      last = 'ten'
+    } else if (word === 'hundred') {
+      if (last !== 'unit' || !(part > 0 && part < 10)) return null
+      part *= 100
+      last = 'hundred'
+    } else if (word === 'thousand') {
+      if (total || !part) return null
+      total = part * 1000
+      part = 0
+      last = 'thousand'
+    } else return null
+  }
+  return total + part
+}
+
+// Recognition often drops the comma between two numbers. A run is read as
+// the fewest numbers it can be: "five hundred five" is 505, while "five
+// hundred five hundred" can only be 500 and 500.
+function spokenNumbers(text) {
+  const words = text.toLowerCase().split(/[\s-]+/)
+  const best = [[]]
+  for (let end = 1; end <= words.length; end++)
+    for (let start = 0; start < end; start++) {
+      const value = best[start] && spokenValue(words.slice(start, end))
+      if (value != null && (!best[end] || best[start].length + 1 < best[end].length))
+        best[end] = [...best[start], value]
+    }
+  return best[words.length]
+}
+
+export const spokenDigits = (text) =>
+  text.replace(numberRun, (words) => spokenNumbers(words)?.join(', ') ?? words)
+
 const themes = [
   ['dusk', /日落|夕阳|橙|晚霞|黄昏|sunset|dusk|orange/i],
   ['sea', /海蓝|天空|蓝色|蓝天|清晨|blue|ocean|sea/i],
@@ -86,7 +151,11 @@ function single(text, anchors, voice) {
   // ASR can add a final period to a key or label. Keep ellipses, quoted
   // labels and the original text used by dictation intact.
   const raw = text.trim().replace(/[。！!]+$/, '')
-  const s = voice ? raw.replace(/(?<!\.)\.$/, '') : raw
+  let s = voice ? raw.replace(/(?<!\.)\.$/, '') : raw
+  if (voice && !/^(输入|type )/i.test(s)) {
+    const said = spokenDigits(s)
+    if ([...said.matchAll(point)].length > [...s.matchAll(point)].length) s = said
+  }
   const fast = shortcut(s)
   if (fast) return [fast]
   if (withdrawn(s) || /如果|除非|假如|要是|仅当|只在|\b(?:if|unless|when|provided that)\b/i.test(unquoted(s)))
@@ -95,13 +164,18 @@ function single(text, anchors, voice) {
   const [p, end] = points
   const color = annotationColor(s)
   if (/^clear$/i.test(s)) return [{ name: 'clear' }]
-  if (/^(输入|type )/i.test(s))
-    return [{ name: 'type', text: unquote(text.trim().replace(/^(输入|type )\s*/i, '')) }]
+  if (/^(输入|type )/i.test(s)) {
+    const value = unquote(text.trim().replace(/^(输入|type )\s*/i, ''))
+    const number = voice && value.replace(/[.。!！]$/, '').trim()
+    const digits = number && spokenDigits(number)
+    return [{ name: 'type', text: digits && /^\d+$/.test(digits) ? digits : value }]
+  }
   if (/^(按下|按|key |press )/i.test(s)) {
     const key = s
       .replace(/^(按下|按|key |press )\s*/i, '')
       .toLowerCase()
       .replace(/^(control|ctrl|command|cmd) ([a-z])$/, 'primary+$2')
+      .replace(/^shift (tab|[a-z])$/, 'shift+$1')
       .replace(/^page (up|down)$/, 'page$1')
       .replace(/^(cmd|ctrl|command)\+/, 'primary+')
     return [{ name: 'key', key: { 回车: 'enter', 空格: 'space', 退格: 'backspace' }[key] || key }]

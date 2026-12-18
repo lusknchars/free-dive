@@ -29,8 +29,24 @@ These came up while recording FreeDive writing and saving a document in LibreOff
 - **Typing goes into the dialog a shortcut opened.** In “press control S, then type rooftop party, then press enter”, the typing step was planned for the document window, so it was refused once the Save dialog took focus. In local mode FreeDive now waits up to two seconds for focus to settle after a shortcut when more steps follow.
 - **A pause inside a shortcut no longer splits it.** Speech recognition can cut “press control … S” into two sentences, and “press control” then failed as an unsupported shortcut. FreeDive now treats a command ending in a bare modifier as unfinished and joins it with the next sentence. Sentences ending in “click” or “then” were already joined, but only when a model was preparing a plan, so it did not work in local mode without an API key. Now it does.
 
+### Design apps on a Mac
+
+These came up while recording FreeDive building a phone screen in the Figma desktop app by voice, with the macOS accessibility reader turned on (`FREEDIVE_ACCESSIBILITY=1`). It stays opt-in.
+
+- **Electron apps share their controls.** Figma, Slack, VS Code and other Electron or Chromium apps give the macOS accessibility API only their window frame until a screen reader asks for more. The reader now asks once per app. The app builds its tree in the background, so the first lookup in it can still fall back to OCR.
+- **A field named with its value.** Web apps often name a field after its label and its value, such as “Font size: 12 px”. “Click font size” now finds it, on macOS and on Linux.
+- **A sidebar with no size is searched.** Figma reports its whole right sidebar as a wrapper with zero width and height. The reader skipped it as off screen; it now checks the controls inside one by one.
+- **An open list wins over the field above it.** With Figma's font style list open, the current style shows twice: in the field and in the list. “Click bold” gave up as ambiguous; it now picks the list entry. The reader marks text drawn inside a combo box's own outline as its current value.
+- **The check after hovering stays on the approved point.** Hovering a font in Figma's list previews it in the field, so the same name can appear twice. The tree check now only confirms that the approved point still has a control with that name under it, and never moves it.
+- **Tool keys.** “Press F”, “press T” and “press shift A” pick tools in design apps. A single letter or digit and Shift+letter are now allowed keys, for the local parser and for vision models. The macOS fallback key table covers every letter and digit.
+- **Spoken numbers.** Speech recognition writes numbers as words. “Click five hundred, seven hundred” now clicks that point, and “type forty” types 40. Other text keeps its words. When recognition drops the comma, a run is read as the fewest numbers it can be: “five hundred five hundred” is 500 and 500.
+- **The Dock and Stage Manager no longer end control.** macOS reports a display change when the Dock or Stage Manager resizes the work area, and when color or refresh settings change. Each one ended desktop control halfway through a command. Now only a change to the display's size, scale or rotation does.
+- **A locked screen ends control.** Locking the screen now ends desktop control and stops listening, as sleep already did.
+
 ### Demo
 
+- New README video next to the Writer one: FreeDive builds a phone screen in the Figma desktop app on a Mac by voice, an Android Compact frame with auto layout, a bold title and a subtitle. `tools/demo-figma.mjs` records it on your own Mac, blurs the account picture, hides the desktop around Figma and checks the result in Figma's accessibility tree.
+- `tools/demo/voice.sh` takes a lines file, and its takes cycle through three speeds.
 - New README video: FreeDive types a heading, sets the Title style, adds two lines and saves `rooftop party.odt` in LibreOffice Writer, all by voice and offline. It replaces the Open Skydive demos, which are no longer in the README. The setup guide still walks through them.
 - The README credits section is shorter: the Open Skydive contributor list is gone, and `NOTICE` keeps the license attribution.
 - `tools/demo/` records it again in Docker: `voice.sh` makes the voice with Piper and the public-domain LJSpeech voice, and `record-writer.sh` records and checks the saved file.

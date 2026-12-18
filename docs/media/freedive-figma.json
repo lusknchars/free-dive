@@ -1,0 +1,327 @@
+{
+  "captions": [
+    {
+      "from": 2003.182417,
+      "to": 12756.806833000002,
+      "text": "Press F, then click Android compact, then click vertical."
+    },
+    {
+      "from": 14159.456458,
+      "to": 28101.265833,
+      "text": "Press T, then click five hundred five hundred, then type weekend hikes, then press escape."
+    },
+    {
+      "from": 29503.4955,
+      "to": 50375.903083,
+      "text": "Click font style, then click bold, then click font size, then type forty, then press enter, then press escape."
+    },
+    {
+      "from": 51779.30770800001,
+      "to": 66308.51616700001,
+      "text": "Press T, then click five hundred, seven hundred, then type three trails near you, then press escape."
+    },
+    {
+      "from": 67710.85379200001,
+      "to": 86758.23908300001,
+      "text": "Click font style, then click regular, then click font size, then type twenty, then press enter, then press escape."
+    }
+  ],
+  "spoken": [
+    {
+      "file": "1.wav",
+      "at": 2004
+    },
+    {
+      "file": "2.wav",
+      "at": 14161
+    },
+    {
+      "file": "3.wav",
+      "at": 29505
+    },
+    {
+      "file": "4.wav",
+      "at": 51781
+    },
+    {
+      "file": "5.wav",
+      "at": 67713
+    }
+  ],
+  "blur": {
+    "x": 1134,
+    "y": 178,
+    "w": 52,
+    "h": 30
+  },
+  "log": [
+    {
+      "ms": 2003,
+      "value": "say Press F, then click Android compact, then click vertical."
+    },
+    {
+      "ms": 5869,
+      "value": "audio end"
+    },
+    {
+      "ms": 6613,
+      "value": "heard Press F, then click Android compact, then click vertical"
+    },
+    {
+      "ms": 6775,
+      "value": "review Review  ·  Press f"
+    },
+    {
+      "ms": 8076,
+      "value": "allow"
+    },
+    {
+      "ms": 8893,
+      "value": "review Review  ·  Click (815, 769)"
+    },
+    {
+      "ms": 10193,
+      "value": "allow"
+    },
+    {
+      "ms": 11131,
+      "value": "review Review  ·  Click (864, 573)"
+    },
+    {
+      "ms": 12431,
+      "value": "allow"
+    },
+    {
+      "ms": 12757,
+      "value": "done Done"
+    },
+    {
+      "ms": 14159,
+      "value": "say Press T, then click five hundred five hundred, then type weekend hikes, then press escape."
+    },
+    {
+      "ms": 20042,
+      "value": "audio end"
+    },
+    {
+      "ms": 20818,
+      "value": "heard press T, then click five hundred five hundred, then type weekend hikes, then press escape"
+    },
+    {
+      "ms": 21436,
+      "value": "review Review  ·  Press t"
+    },
+    {
+      "ms": 22738,
+      "value": "allow"
+    },
+    {
+      "ms": 23367,
+      "value": "review Review  ·  Click (500, 500)"
+    },
+    {
+      "ms": 24668,
+      "value": "allow"
+    },
+    {
+      "ms": 25303,
+      "value": "review Review  ·  Type “weekend hikes”"
+    },
+    {
+      "ms": 26604,
+      "value": "allow"
+    },
+    {
+      "ms": 26776,
+      "value": "review Review  ·  Press escape"
+    },
+    {
+      "ms": 28078,
+      "value": "allow"
+    },
+    {
+      "ms": 28101,
+      "value": "done Done"
+    },
+    {
+      "ms": 29503,
+      "value": "say Click font style, then click bold, then click font size, then type forty, then press enter, then press escape."
+    },
+    {
+      "ms": 38325,
+      "value": "audio end"
+    },
+    {
+      "ms": 39064,
+      "value": "heard Click font style, then click bold, then click font size, then type forty, then press enter, then press escape"
+    },
+    {
+      "ms": 39835,
+      "value": "review Review  ·  Click (823, 814)"
+    },
+    {
+      "ms": 41136,
+      "value": "allow"
+    },
+    {
+      "ms": 42074,
+      "value": "review Review  ·  Click (818, 465)"
+    },
+    {
+      "ms": 43375,
+      "value": "allow"
+    },
+    {
+      "ms": 44009,
+      "value": "review Review  ·  Click (917, 814)"
+    },
+    {
+      "ms": 45310,
+      "value": "allow"
+    },
+    {
+      "ms": 45790,
+      "value": "review Review  ·  Type “40”"
+    },
+    {
+      "ms": 47091,
+      "value": "allow"
+    },
+    {
+      "ms": 47119,
+      "value": "review Review  ·  Press enter"
+    },
+    {
+      "ms": 48420,
+      "value": "allow"
+    },
+    {
+      "ms": 49048,
+      "value": "review Review  ·  Press escape"
+    },
+    {
+      "ms": 50349,
+      "value": "allow"
+    },
+    {
+      "ms": 50376,
+      "value": "done Done"
+    },
+    {
+      "ms": 51779,
+      "value": "say Press T, then click five hundred, seven hundred, then type three trails near you, then press escape."
+    },
+    {
+      "ms": 58397,
+      "value": "audio end"
+    },
+    {
+      "ms": 59178,
+      "value": "heard Press T, then click five hundred seven hundred, then type three trails near you, then press escape"
+    },
+    {
+      "ms": 59642,
+      "value": "review Review  ·  Press t"
+    },
+    {
+      "ms": 60943,
+      "value": "allow"
+    },
+    {
+      "ms": 61575,
+      "value": "review Review  ·  Click (500, 700)"
+    },
+    {
+      "ms": 62876,
+      "value": "allow"
+    },
+    {
+      "ms": 63510,
+      "value": "review Review  ·  Type “three trails near you”"
+    },
+    {
+      "ms": 64810,
+      "value": "allow"
+    },
+    {
+      "ms": 64985,
+      "value": "review Review  ·  Press escape"
+    },
+    {
+      "ms": 66286,
+      "value": "allow"
+    },
+    {
+      "ms": 66308,
+      "value": "done Done"
+    },
+    {
+      "ms": 67711,
+      "value": "say Click font style, then click regular, then click font size, then type twenty, then press enter, then press escape."
+    },
+    {
+      "ms": 75005,
+      "value": "audio end"
+    },
+    {
+      "ms": 75767,
+      "value": "heard click font style, then click regular, then click font size, then type twenty, then press enter, then press escape"
+    },
+    {
+      "ms": 76078,
+      "value": "review Review  ·  Click (823, 814)"
+    },
+    {
+      "ms": 77379,
+      "value": "allow"
+    },
+    {
+      "ms": 78160,
+      "value": "review Review  ·  Click (818, 401)"
+    },
+    {
+      "ms": 79461,
+      "value": "allow"
+    },
+    {
+      "ms": 80245,
+      "value": "review Review  ·  Click (917, 814)"
+    },
+    {
+      "ms": 81546,
+      "value": "allow"
+    },
+    {
+      "ms": 82176,
+      "value": "review Review  ·  Type “20”"
+    },
+    {
+      "ms": 83476,
+      "value": "allow"
+    },
+    {
+      "ms": 83502,
+      "value": "review Review  ·  Press enter"
+    },
+    {
+      "ms": 84803,
+      "value": "allow"
+    },
+    {
+      "ms": 85432,
+      "value": "review Review  ·  Press escape"
+    },
+    {
+      "ms": 86733,
+      "value": "allow"
+    },
+    {
+      "ms": 86758,
+      "value": "done Done"
+    },
+    {
+      "ms": 96480,
+      "value": "Verified in Figma: 412 × 917 frame with auto layout, title Bold 40, subtitle Regular 20"
+    }
+  ]
+}

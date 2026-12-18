@@ -31,18 +31,11 @@ function fixture() {
     ['down', 116],
     ['pageup', 112],
     ['pagedown', 117],
-    ['a', 38],
-    ['b', 56],
-    ['c', 54],
-    ['f', 41],
-    ['i', 31],
-    ['l', 46],
-    ['n', 57],
-    ['s', 39],
-    ['t', 28],
-    ['u', 30],
-    ['v', 55],
-    ['z', 52],
+    // evdev keycodes of a US layout, one row at a time.
+    ...[...'qwertyuiop'].map((c, i) => [c, 24 + i]),
+    ...[...'asdfghjkl'].map((c, i) => [c, 38 + i]),
+    ...[...'zxcvbnm'].map((c, i) => [c, 52 + i]),
+    ...[...'1234567890'].map((c, i) => [c, 10 + i]),
   ])
   const env = {
     events: [],
@@ -164,7 +157,7 @@ test('X11 shortcuts enforce the allowlist and block input when physical modifier
     ['key', 37, false],
   ])
   assert.throws(() => driver.key('primary+v'), /不支持/)
-  assert.throws(() => driver.key('a'), /不支持/)
+  assert.throws(() => driver.key('alt+f'), /不支持/)
   env.pressed.add(37) // Control_L held physically
   assert.throws(() => driver.key('enter'), /X11/)
   assert.throws(() => driver.move({ x: 10, y: 10 }), /X11/)

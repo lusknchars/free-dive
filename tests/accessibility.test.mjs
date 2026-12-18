@@ -3,7 +3,13 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { fork } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { AccessibilityTree, cleanName, pickControl } from '../desktop/accessibility.mjs'
+import {
+  AccessibilityTree,
+  cleanName,
+  confirmControl,
+  pickControl,
+  sameName,
+} from '../desktop/accessibility.mjs'
 import { toPoint } from '../src/actions.mjs'
 
 const area = { x: 0, y: 0, width: 1440, height: 900 }
@@ -21,6 +27,14 @@ test('names compare like OCR text, and a menu ellipsis is not spoken', () => {
   assert.equal(cleanName('  Save  As…'), 'save as')
   assert.equal(cleanName('Export as PDF...'), 'export as pdf')
   assert.equal(cleanName('ＳＴＹＬＥＳ'), 'styles')
+})
+
+test('a field named after its label and value answers to the label alone', () => {
+  assert.ok(sameName('Font size: 12 px', 'font size'))
+  assert.ok(sameName('Bold', 'bold'))
+  assert.ok(!sameName('Font size: 12 px', '12 px'))
+  assert.ok(!sameName('Font size', 'font'))
+  assert.ok(!sameName('Note: the size of the frame is fixed', 'font size'))
 })
 
 test('one named control becomes a point at its center, in the 0-1000 work area', () => {
@@ -41,6 +55,33 @@ test('two reports of one menu count once, and the point lies inside both', () =>
 test('a container that shares the name is not a target', () => {
   const items = [button('Styles', 293, 21, 63, 29, 'menu'), button('Styles', 1390, 213, 44, 42, 'tool bar')]
   assert.equal(pickControl({ window, items }, area).text, 'Styles')
+})
+
+test('with a list open, its entry wins over the same name shown in the combo box field', () => {
+  // Figma's font style list, opened while the text is already Bold.
+  const field = { ...button('Bold', 1262, 801, 24, 13, 'AXStaticText'), field: true }
+  const entry = button('Bold', 1245, 407, 170, 24, 'AXStaticText')
+  const found = pickControl({ window, items: [field, entry] }, area)
+  assert.equal(found.y, pickControl({ window, items: [entry] }, area).y)
+  // The list closed: the field alone is still the target, and opens it.
+  assert.equal(pickControl({ window, items: [field] }, area).text, 'Bold')
+  // Two entries outside any field stay ambiguous.
+  const other = button('Bold', 1245, 638, 170, 24, 'AXStaticText')
+  assert.equal(pickControl({ window, items: [field, entry, other] }, area), null)
+})
+
+test('after hovering, the approved point is confirmed in place, even when the name shows twice', () => {
+  // A font list: the hovered "Regular" is previewed in the style field too.
+  const entry = button('Regular', 1365, 435, 170, 24, 'AXStaticText')
+  const field = button('Regular', 1382, 901, 41, 13, 'AXStaticText')
+  const approved = pickControl({ window, items: [entry] }, area)
+  assert.deepEqual(confirmControl({ window, items: [field, entry] }, area, approved), approved)
+  // The entry moved away from the approved point, or only a container is left.
+  const moved = { ...entry, y: 600 }
+  assert.equal(confirmControl({ window, items: [field, moved] }, area, approved), null)
+  const panel = button('Regular', 1300, 400, 300, 400, 'AXGroup')
+  assert.equal(confirmControl({ window, items: [panel] }, area, approved), null)
+  assert.equal(confirmControl(null, area, approved), null)
 })
 
 test('OCR decides when the tree is unsure or the control is out of sight', () => {

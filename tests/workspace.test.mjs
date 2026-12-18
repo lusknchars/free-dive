@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { frameLayout, viewport } from '../src/viewport.mjs'
 import { toPoint, parseResult } from '../src/actions.mjs'
-import { planLocal } from '../src/local.mjs'
+import { planLocal, spokenDigits } from '../src/local.mjs'
 import { Session } from '../src/session.mjs'
 import { resolveLabel } from '../desktop/ocr.mjs'
 const display = { x: -100, y: 20, width: 1440, height: 900 }
@@ -61,6 +61,51 @@ test('spoken commands tolerate sentence punctuation without changing dictated te
   assert.equal(spoken('Type Hello.').text, 'Hello.')
   assert.throws(() => spoken('Press control Q.'))
   assert.throws(() => spoken('Press enter if ready.'))
+})
+test('spoken number words become digits for coordinates and number-only values', () => {
+  const spoken = (s) => planLocal(s, undefined, { voice: true }).slice(0, -1)
+  assert.deepEqual(
+    spoken(
+      'Press T, then click five hundred, four hundred fifty, then type weekend hikes, then press escape.',
+    ),
+    [
+      { name: 'key', key: 't' },
+      { name: 'click', x: 500, y: 450 },
+      { name: 'type', text: 'weekend hikes' },
+      { name: 'key', key: 'escape' },
+    ],
+  )
+  assert.deepEqual(spoken('Click font size, then type Forty.'), [
+    { name: 'locate', gesture: 'click', label: 'font size' },
+    { name: 'type', text: '40' },
+  ])
+  assert.deepEqual(spoken('click two hundred and five, one thousand'), [{ name: 'click', x: 205, y: 1000 }])
+  // A label keeps its words, and so does text that is more than a number.
+  assert.equal(spoken('click iPhone seventeen')[0].label, 'iPhone seventeen')
+  assert.equal(spoken('type one more thing')[0].text, 'one more thing')
+  // Typed and non-voice commands are left alone.
+  assert.equal(planLocal('type forty')[0].text, 'forty')
+  // Without the comma, a run splits into the fewest numbers it can be.
+  assert.equal(spokenDigits('five hundred five hundred'), '500, 500')
+  assert.equal(spokenDigits('five hundred five'), '505')
+  assert.equal(spokenDigits('two hundred fifty three hundred'), '250, 300')
+  assert.equal(spokenDigits('five and six'), 'five and six')
+  assert.equal(spokenDigits('twenty-five, nine'), '25, 9')
+})
+
+test('design tool shortcuts accept a bare letter or digit and shift+letter, never other modifiers', () => {
+  const spoken = (s) => planLocal(s, undefined, { voice: true })
+  assert.deepEqual(
+    spoken('Press F, then click Android compact.')
+      .slice(0, 2)
+      .map((a) => a.key ?? a.label),
+    ['f', 'Android compact'],
+  )
+  assert.equal(spoken('Press shift A.')[0].key, 'shift+a')
+  assert.equal(spoken('press T')[0].key, 't')
+  assert.equal(spoken('press 1')[0].key, '1')
+  assert.throws(() => spoken('Press alt F.'))
+  assert.throws(() => spoken('Press shift 1.'))
 })
 test('only unique exact labels resolve and OCR always requests click approval', () => {
   const cmd = planLocal('click save NOTE')[0]

@@ -23,6 +23,13 @@
   <br><sub>Linux X11 原速实录，一次连续完成 · 开源合成语音 · 由脚本点击确认</sub>
 </p>
 
+<p align="center">
+  <a href="docs/media/freedive-figma.mp4?raw=true"><img src="docs/media/freedive-figma.gif" width="720" alt="FreeDive 用语音在 Figma 桌面版里做一个手机页面：带自动布局的安卓画框、粗体标题和副标题"></a>
+  <br><strong>在 Mac 上用语音在 Figma 桌面版里做一个手机页面</strong>
+  <br><a href="docs/media/freedive-figma.mp4?raw=true"><b>▶ 有声视频 · 90 秒</b></a>
+  <br><sub>macOS 原速实录，一次连续完成 · 开源合成语音 · 由脚本点击确认</sub>
+</p>
+
 ## 直接操作你常用的软件
 
 FreeDive 能操作普通桌面软件，不需要专门的画布或插件。视频里它在 LibreOffice Writer（兼容 Word 的免费文字处理软件）中写了一份聚会邀请。录制使用英文语音和英文菜单：
@@ -35,6 +42,18 @@ FreeDive 能操作普通桌面软件，不需要专门的画布或插件。视�
 | “Press control S, then press backspace, then type rooftop party, then press enter.” | 打开 **保存** 对话框，删掉默认文件名，输入新文件名并保存。 |
 
 **真实的部分**：本地语音模型通过麦克风听每句话，本地指令解析器把它拆成步骤，本地 OCR（读取屏幕文字）找到 **Styles** 和 **Title**，再用真实的键盘和鼠标输入完成操作。录完后脚本打开保存的 `rooftop party.odt`，核对了标题样式和三行文字。**安排好的部分**：语音是合成的（开源 [Piper](https://github.com/rhasspy/piper) 语音，基于公有领域的 [LJSpeech](https://keithito.com/LJ-Speech-Dataset/) 录音训练），每一步由脚本点 **确认执行**，录制用的桌面把菜单项间距调宽了一点，方便 OCR 逐个识别。我们录了几遍，选了一遍干净的。全程没有用 API 密钥，语音识别和 OCR 都在本机运行。[自己录一遍](tools/demo/README.md)
+
+**在 Mac 上的 Figma 里**，它用 Figma 桌面版做了一个手机页面。FreeDive 用千分比表示屏幕位置，“click five hundred, seven hundred”就是横向一半、纵向 70% 的位置。录制使用英文语音和英文界面：
+
+| 你说 | FreeDive 做什么 |
+| --- | --- |
+| “Press F, then click Android compact, then click vertical.” | 选画框工具，添加 412 × 917 的 Android Compact 画框，并开启纵向自动布局。 |
+| “Press T, then click five hundred five hundred, then type weekend hikes, then press escape.” | 选文字工具，在画框里点一下并输入标题，自动布局把它放在最上方。 |
+| “Click font style, then click bold, then click font size, then type forty, then press enter, then press escape.” | 把标题设为 Bold、40 px。 |
+| “Press T, then click five hundred, seven hundred, then type three trails near you, then press escape.” | 在标题下面加一行副标题。 |
+| “Click font style, then click regular, then click font size, then type twenty, then press enter, then press escape.” | 把副标题设为 Regular、20 px。 |
+
+**真实的部分**：本地语音模型听每句话，本地指令解析器拆出步骤，macOS 辅助功能树（应用提供给读屏软件的控件列表）找到 **Android Compact**、**Vertical**、**Font style**、**Bold** 和 **Font size**，再用真实的 macOS 按键、点击和粘贴完成操作。录完后脚本逐个选中图层，从 Figma 本身读出画框是 412 × 917 且带自动布局，两段文字都在画框里，字重和字号都对。**安排好的部分**：同样的合成语音直接送进 FreeDive 的麦克风输入，句中停顿被缩短；由脚本点 **确认执行**，并在开始前摆好 Figma 窗口、清空画布。视频里账号头像做了模糊处理，Figma 周围的桌面用纯色背景遮住。全程没有用 API 密钥。[自己录一遍](tools/demo/README.md#figma)
 
 <a id="whats-different"></a>
 
@@ -56,6 +75,11 @@ FreeDive 能操作普通桌面软件，不需要专门的画布或插件。视�
   - **鼠标下的菜单项。** 鼠标悬停会改变菜单项的颜色，点击前的 OCR 复核因此读不出文字。现在 FreeDive 会把那一小块放大、转成灰度后重新读取。
   - **会打开新窗口的快捷键。** 说“press control S, then type rooftop party”时，保存对话框抢走焦点，输入会被拒绝。现在 FreeDive 会等焦点稳定后再输入到新对话框。
   - **快捷键说到一半停顿。** 语音识别可能把“press control … S”切成两句，导致单独执行“press control”。现在会合并成一句，本地模式不用 API 密钥也一样。
+- **在 Mac 上操作设计软件。** 打开 macOS 辅助功能读取（`FREEDIVE_ACCESSIBILITY=1`）录制 Figma 演示时发现并修复：
+  - **按名字找到 Figma 的控件。** Figma 和其他 Electron 应用一样，在读屏软件请求之前只向辅助功能接口提供窗口外框。现在 FreeDive 会主动请求；Figma 把字段命名为“Font size: 12 px”时，“click font size”也能找到它。
+  - **工具快捷键和读出来的数字。** “Press F”“press T”可以切换工具。语音识别会把数字写成英文单词，现在“click five hundred, seven hundred”和“type forty”都会变成数字。
+  - **列表展开时优先点列表项。** 字体样式列表展开后，“click bold”点的是列表里的选项，而不是输入框里显示的当前值。
+  - **程序坞或台前调度变化时不再中断控制。** 现在只有屏幕尺寸、缩放或旋转真正变化，或锁屏时，才会结束桌面控制。
 - **原有配置照常可用。** `.env` 或启动脚本里的 `SKYDIVE_*` 设置仍会读取，已下载的语音包会直接复用，无需重新下载。
 - **MCP 工具改名**，由 `skydive_*` 改为 `freedive_*`。如果智能体提示词里写了工具名，请同步更新。[MCP 指南](docs/mcp.md)
 - **新名称和图标。** 完整列表见[更新记录](CHANGELOG.md)。
@@ -115,7 +139,7 @@ npx install-electron
 npm start
 ```
 
-**录制 Writer 演示**　用 Docker 运行 `tools/demo/voice.sh` 和 `tools/demo/record-writer.sh`。[录制说明](tools/demo/README.md)
+**录制 Writer 演示**　用 Docker 运行 `tools/demo/voice.sh` 和 `tools/demo/record-writer.sh`。Figma 演示在 Mac 上用 `tools/demo-figma.mjs` 录制。[录制说明](tools/demo/README.md)
 
 **使用视觉模型**
 
@@ -145,5 +169,7 @@ FreeDive 由 [lusknchars](https://github.com/lusknchars) 维护。它是 Open Sk
 **使用的开源项目**　[Electron](https://www.electronjs.org/) · 离线语音识别 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) · OCR [Tesseract](https://github.com/tesseract-ocr/tesseract) · 原生输入 [Koffi](https://koffi.dev/)。
 
 **Writer 演示**使用 [LibreOffice](https://www.libreoffice.org/) 录制，语音来自 [Piper](https://github.com/rhasspy/piper)（`en_US-ljspeech-high`），基于公有领域的 [LJ Speech Dataset](https://keithito.com/LJ-Speech-Dataset/) 训练。
+
+**Figma 演示**在 [Figma](https://www.figma.com/) 桌面版中录制，使用同一个语音。Figma 是 Figma, Inc. 的商标，FreeDive 与 Figma 没有关联。
 
 [技术观察与局限](docs/observations.md) · [Apache 2.0 许可证](LICENSE) · [NOTICE](NOTICE)

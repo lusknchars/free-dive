@@ -23,7 +23,7 @@ import { watchPlanning } from './planning-watch.mjs'
 import { VoiceFlow, literalClicks } from './voice-flow.mjs'
 import { cancelled, unfinished, voiceLabel } from './voice-intent.mjs'
 import { Control } from './control.mjs'
-import { AccessibilityTree, pickControl } from './accessibility.mjs'
+import { AccessibilityTree, confirmControl, pickControl } from './accessibility.mjs'
 import { adoptLegacyEnv, adoptSettingsFile, defaultVisionSlot, loadConfig, modelMenu, registerShortcut, selectModel } from './config.mjs'
 import { createOcrReader, matchingLabels, readNear, resolveLabel } from './ocr.mjs'
 import { screenRows, textPlan } from './text-model.mjs'
@@ -67,7 +67,8 @@ const accessibility =
       )
 
 // A spoken control name resolved through the accessibility tree, or null.
-async function accessibleTarget(command, signal) {
+// With `near`, the approved point after hovering, it only confirms that point.
+async function accessibleTarget(command, signal, near) {
   if (!control || !accessibility || command.gesture === 'mark') return null
   const result = await accessibility.find(command.label, signal, {
     exclude: process.pid,
@@ -76,9 +77,10 @@ async function accessibleTarget(command, signal) {
   })
   signal.throwIfAborted()
   // AT-SPI reports physical pixels, AX reports points like Electron.
-  const found = pickControl(result, control.area, process.platform === 'darwin' ? 1 : control.display.scaleFactor, [
-    control.panel.getBounds(),
-  ])
+  const scale = process.platform === 'darwin' ? 1 : control.display.scaleFactor
+  const found = near
+    ? confirmControl(result, control.area, near, scale)
+    : pickControl(result, control.area, scale, [control.panel.getBounds()])
   if (process.env.FREEDIVE_TIMINGS === '1') {
     const items = result?.items.map((i) => [i.role, i.x, i.y, i.width, i.height])
     console.info('accessibility', found ? 'picked' : 'skipped', JSON.stringify(items ?? null), result?.seen ?? '')
@@ -541,7 +543,7 @@ const host = {
     // The check after hovering asks the source that found the target first,
     // so a control's center is never compared with its text's center.
     if (!near || command.tree) {
-      const found = await accessibleTarget(command, signal)
+      const found = await accessibleTarget(command, signal, near)
       if (found) {
         timing('locateTree', started)
         return found
@@ -1532,18 +1534,30 @@ app.whenReady().then(async () => {
   })
   app.on('activate', () => win.show())
   for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) {
-    screen.on(event, () => {
+    screen.on(event, (_event, _display, changed) => {
+      // The Dock or Stage Manager can resize the work area as apps open and
+      // close, and macOS reports color and refresh changes with no metric
+      // named at all. Control is laid out on the display bounds and scale,
+      // so only a change to those ends it.
+      if (
+        event === 'display-metrics-changed' &&
+        Array.isArray(changed) &&
+        !changed.some((m) => m === 'bounds' || m === 'scaleFactor' || m === 'rotation')
+      )
+        return
       selecting?.destroy()
       if (control) closeSession()
     })
   }
-  electron.powerMonitor.on('suspend', () => {
-    if (control) closeSession()
-    else {
-      session.stop()
-      stopMic()
-    }
-  })
+  // Sleep or a locked screen ends control and stops listening.
+  for (const event of ['suspend', 'lock-screen'])
+    electron.powerMonitor.on(event, () => {
+      if (control) closeSession()
+      else {
+        session.stop()
+        stopMic()
+      }
+    })
   await win.loadFile(index)
   win.show()
   if (process.env.FREEDIVE_MCP_PORT && process.env.FREEDIVE_MCP_TOKEN?.trim()) {

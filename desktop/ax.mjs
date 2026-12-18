@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module'
+import { sameName } from './accessibility.mjs'
 
 // macOS accessibility tree (AXUIElement), through the same Accessibility
 // permission FreeDive already needs to press keys. Runs only in the
@@ -46,11 +47,25 @@ export function openAx() {
   const valueType = ax.func('unsigned long AXValueGetTypeID()')()
   const valueKind = ax.func('int AXValueGetType(void *)')
   const readValue = ax.func('bool AXValueGetValue(void *, int, void *)')
+  const setAttribute = ax.func('int AXUIElementSetAttributeValue(void *, void *, void *)')
+  const yes = koffi.decode(cf.symbol('kCFBooleanTrue', 'void *'), 'void *')
 
   const name = (text) => createString(null, text, UTF8)
   const keys = Object.fromEntries(
-    ['AXFocusedApplication', 'AXFocusedWindow', 'AXMenuBar', 'AXChildren'].map((k) => [k, name(k)]),
+    ['AXFocusedApplication', 'AXFocusedWindow', 'AXMenuBar', 'AXChildren', 'AXManualAccessibility'].map(
+      (k) => [k, name(k)],
+    ),
   )
+  // Electron and Chromium apps (Figma, Slack, VS Code) publish only their window
+  // frame until a screen reader asks for more. This flag asks for the full tree;
+  // other apps reject it, which is harmless. The tree is built in the background,
+  // so the first lookup in such an app can still fall back to OCR.
+  const awake = new Set()
+  const wake = (app, pid) => {
+    if (awake.has(pid)) return
+    awake.add(pid)
+    setAttribute(app, keys.AXManualAccessibility, yes)
+  }
   const list = attributes.map(name)
   const wanted = createArray(null, list, list.length, callbacks)
 
@@ -99,6 +114,12 @@ export function openAx() {
 
   const meets = (a, b) =>
     a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+  // The middle of `a` lies within `b`.
+  const centered = (a, b) => {
+    const x = a.x + a.width / 2,
+      y = a.y + a.height / 2
+    return x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height
+  }
   const clipTo = (a, b) => {
     const x = Math.max(a.x, b.x),
       y = Math.max(a.y, b.y)
@@ -129,6 +150,7 @@ export function openAx() {
         return null
       }
       messagingTimeout(app, 0.25)
+      wake(app, owner[0])
       const roots = []
       try {
         const win = attribute(app, keys.AXFocusedWindow)
@@ -155,7 +177,7 @@ export function openAx() {
           complete = true
         const stack = roots.map((r) => ({ ...r, depth: 0 }))
         while (stack.length) {
-          const { element, clip, menu, popup, window, depth } = stack.pop()
+          const { element, clip, menu, popup, window, depth, box } = stack.pop()
           try {
             if (++seen > budget || performance.now() - started > limit) {
               complete = false
@@ -166,10 +188,14 @@ export function openAx() {
             const { role, rect } = node
             let skip = popup && depth === 0 && role !== 'AXMenu'
             // Off-screen or scrolled-out content: OCR could not see it either.
-            if (!window && rect && clip && !meets(rect, clip)) skip = true
+            // Web apps can report a layout wrapper with no size at all (Figma's
+            // whole right sidebar); that says nothing about what is drawn inside,
+            // so its children are checked one by one instead.
+            if (!window && rect && clip && rect.width > 0 && rect.height > 0 && !meets(rect, clip))
+              skip = true
             // Closed menus: keep the bar titles, drop the items under them.
             if (menu && role === 'AXMenuBarItem' && !node.selected) {
-              if (node.name && clean(node.name) === target && rect)
+              if (node.name && sameName(node.name, target, clean) && rect)
                 items.push({ name: node.name, role, ...rect })
               skip = true
             }
@@ -177,12 +203,20 @@ export function openAx() {
               node.children.forEach(release)
               continue
             }
-            if (!window && node.name && rect && clean(node.name) === target)
-              items.push({ name: node.name, role, ...rect })
+            if (!window && node.name && rect && sameName(node.name, target, clean)) {
+              // The current value drawn inside a combo box. Its open list can
+              // sit under it in the tree too, but outside its outline.
+              const field = box && centered(rect, box)
+              items.push({ name: node.name, role, ...rect, ...(field && { field: true }) })
+            }
             const inner =
               rect && clip && ['AXScrollArea', 'AXWindow'].includes(role) ? clipTo(rect, clip) : clip
+            const outline =
+              rect && rect.width > 0 && rect.height > 0 && ['AXComboBox', 'AXPopUpButton'].includes(role)
+                ? rect
+                : box
             for (let i = node.children.length - 1; i >= 0; i--)
-              stack.push({ element: node.children[i], clip: inner, menu, depth: depth + 1 })
+              stack.push({ element: node.children[i], clip: inner, menu, depth: depth + 1, box: outline })
           } finally {
             release(element)
           }

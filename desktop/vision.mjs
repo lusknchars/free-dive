@@ -1,4 +1,4 @@
-import { keys, parseResult } from '../src/actions.mjs'
+import { keys, parseResult, toolKeys } from '../src/actions.mjs'
 import { requestPlan } from './action-stream.mjs'
 
 export const instructions = [
@@ -10,8 +10,8 @@ export const instructions = [
   'Do one UI interaction per turn. If typing in a field, you may output up to THREE actions: click the field, optional primary+a, then type. Never fill multiple fields in the same response. Never retype the same value after a completed type unless a clearly visible value disagrees. Do not add done until the result is visible.',
   'For toggles and seats, read the selected states and count before acting. Never click a selected target again unless asked to deselect it. Verify each requested change in the newest image. Report uncertainty if a change is missing. Do not repeat a drag or a click to check progress.',
   'Actions: move/click/doubleClick/rightClick {x,y}; drag {x,y,x2,y2}; scroll {dy,x,y} positive down, negative up, up to 1200 pixels; type {text} single line, max 500 chars; key {key} allowed ' +
-    [...keys].join(',') +
-    '; wait {ms} 50..3000.',
+    [...keys].filter((k) => !toolKeys.includes(k)).join(',') +
+    ', a single letter or digit, or shift+letter (tool shortcuts in apps such as Figma); wait {ms} 50..3000.',
   'For tutorial or location requests mark the answer without acting. mark {x,y,width,height,shape:"circle"|"box"|"label",label,color} uses CENTER and normalized size. A practice canvas target can replace x and y in a mark. arrow {x,y,x2,y2,label,color}; draw {points:[[x,y],...],color}; clear. Colors blue,red,green,amber,white,black. Finish markings with done in the same array.',
   'When stepVerification is enabled, include expectedEffect for a visible input effect that the next observation can verify. When stepFeedback is present, reevaluate the latest state before proposing another action.',
   'For a sensitive change, stop for user review by including a short "review" reason in that action. If unsure, blocked, finished or answering a question, use {"name":"done","text":"short answer"} with no newline. Never claim success based solely on an attempted action.',

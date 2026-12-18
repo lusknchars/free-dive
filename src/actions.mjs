@@ -1,3 +1,9 @@
+// Design apps such as Figma pick tools with a bare letter (F frame, T text)
+// and Shift+letter (Shift+A auto layout). These keys type nothing a type
+// action could not, so they join the list without a modifier like Ctrl or Alt.
+const letters = 'abcdefghijklmnopqrstuvwxyz'
+export const toolKeys = [...letters, ...'0123456789', ...[...letters].map((c) => 'shift+' + c)]
+
 // The planner speaks in thousandths of the visible viewport, including both edges.
 export const keys = new Set([
   'enter',
@@ -30,6 +36,7 @@ export const keys = new Set([
   'primary+n',
   'primary+tab',
   'primary+shift+tab',
+  ...toolKeys,
 ])
 
 // Only local code can bind an OCR observation to a click. Symbol keys survive

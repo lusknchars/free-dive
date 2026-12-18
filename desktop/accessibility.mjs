@@ -14,6 +14,14 @@ export const cleanName = (text) =>
     .replace(/\s+/g, ' ')
     .toLowerCase()
 
+// Web apps often name a field after its label and value together ("Font size:
+// 12 px"), so the label before the colon also counts as the field's name.
+export const sameName = (name, target, clean = cleanName) => {
+  if (clean(name) === target) return true
+  const colon = String(name).indexOf(': ')
+  return colon > 0 && colon <= 40 && clean(String(name).slice(0, colon)) === target
+}
+
 // Roles a person can point at by their visible name. Containers such as a
 // toolbar or a panel can carry the same name as a button inside them.
 const clickable = new Set([
@@ -73,6 +81,8 @@ function overlap(a, b) {
 // On a wide row (a menu item, a list entry) the point sits near the start,
 // where its words are and where OCR would have clicked, not in the empty
 // middle. It also keeps out of `avoid` (FreeDive's own control bar).
+// A combo box shows its current value inside its own outline (`field`); with
+// its list open, the same name in the list is the one meant.
 export function pickControl(result, area, scale = 1, avoid = []) {
   if (!result?.items?.length || !area?.width || !area?.height) return null
   const window = result.window && {
@@ -100,11 +110,13 @@ export function pickControl(result, area, scale = 1, avoid = []) {
       const smaller = Math.min(g.width * g.height, rect.width * rect.height)
       return shared && shared.width * shared.height >= smaller / 2
     })
-    if (group) Object.assign(group, overlap(group, rect))
-    else groups.push({ ...rect, name: item.name })
+    if (group) Object.assign(group, overlap(group, rect), { field: group.field && !!item.field })
+    else groups.push({ ...rect, name: item.name, field: !!item.field })
   }
-  if (groups.length !== 1) return null
-  const [g] = groups
+  const listed = groups.filter((g) => !g.field)
+  const picks = listed.length && listed.length < groups.length ? listed : groups
+  if (picks.length !== 1) return null
+  const [g] = picks
   const cy = g.y + g.height / 2
   const cx = [Math.min(g.width / 2, g.height * 2), ...[0.5, 0.25, 0.75, 0.125, 0.875].map((f) => g.width * f)]
     .map((dx) => g.x + dx)
@@ -122,6 +134,32 @@ export function pickControl(result, area, scale = 1, avoid = []) {
   const y = point(cy, area.y, area.height)
   if (!(x >= 0 && x <= 1000 && y >= 0 && y <= 1000)) return null
   return { x, y, text: g.name }
+}
+
+// The check after the pointer hovers an approved point: a control with the
+// name must still be under it. Hovering can change the screen elsewhere (a
+// font list previews the hovered style in its field, so the name shows
+// twice), so only the approved point counts, and it is never moved.
+export function confirmControl(result, area, near, scale = 1) {
+  if (!result?.items?.length || !area?.width || !area?.height || !near) return null
+  const x = area.x + (near.x / 1000) * (area.width - 1)
+  const y = area.y + (near.y / 1000) * (area.height - 1)
+  // One point of slack for the rounding to the 0–1000 space.
+  const hit = result.items.find(
+    (item) =>
+      clickable.has(item.role) &&
+      inside(
+        {
+          x: item.x / scale - 1,
+          y: item.y / scale - 1,
+          width: item.width / scale + 2,
+          height: item.height / scale + 2,
+        },
+        x,
+        y,
+      ),
+  )
+  return hit ? { x: near.x, y: near.y, text: hit.name } : null
 }
 
 // Runs the platform reader in a helper process and answers within `timeout`
