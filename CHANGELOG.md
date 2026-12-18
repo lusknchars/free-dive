@@ -2,7 +2,7 @@
 
 FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive) 0.4.0 (commit `cc2df15`). This file lists what FreeDive changes. For earlier history, see the Open Skydive repository.
 
-## Unreleased
+## 0.5.0 · first FreeDive release
 
 ### Faster steps after you speak
 
@@ -51,12 +51,6 @@ These came up while recording FreeDive building a phone screen in the Figma desk
 - The README credits section is shorter: the Open Skydive contributor list is gone, and `NOTICE` keeps the license attribution.
 - `tools/demo/` records it again in Docker: `voice.sh` makes the voice with Piper and the public-domain LJSpeech voice, and `record-writer.sh` records and checks the saved file.
 
-### Known limit
-
-- On Linux X11, typing goes through the clipboard, which also takes the primary selection. A text field with highlighted text, such as the suggested name in a GTK Save dialog, drops the highlight before the paste lands, so the text is added instead of replaced. Say “press backspace” first to clear the highlighted text. “Select all” does not help here, because the field drops that highlight too.
-
-## 0.5.0 · first FreeDive release
-
 ### Runs on more computers
 
 - Installers for six targets: Mac with Apple silicon and Intel, Windows on x64 and Arm, Linux on x64 and Arm64. Open Skydive 0.4.0 shipped three.
@@ -97,3 +91,7 @@ These came up while recording FreeDive building a phone screen in the Figma desk
 - An Open Skydive speech pack in `~/.cache/open-skydive` is reused instead of downloaded again.
 - MCP tools are renamed from `skydive_*` to `freedive_*` (`freedive_observe`, `freedive_locate`, `freedive_decide`, `freedive_act`, `freedive_annotate`, `freedive_stop`).
 - Added `NOTICE` with attribution to Open Skydive. Every package includes it.
+
+### Known limit
+
+- On Linux X11, typing goes through the clipboard, which also takes the primary selection. A text field with highlighted text, such as the suggested name in a GTK Save dialog, drops the highlight before the paste lands, so the text is added instead of replaced. Say “press backspace” first to clear the highlighted text. “Select all” does not help here, because the field drops that highlight too.
