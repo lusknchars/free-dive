@@ -10,10 +10,17 @@ function endpoint(base, suffix) {
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
     throw Error('模型地址必须为 HTTP(S) 基础地址')
   }
-  url.pathname =
-    url.pathname.replace(/\/+$/, '').replace(new RegExp(`/v1(?:/${suffix})?$`), '') + '/v1/' + suffix
+  const path = url.pathname.replace(/\/+$/, '')
+  const operation = path.replace(new RegExp(`/${suffix}$`), '')
+  // Some compatible services, such as Gemini (/v1beta/openai), carry their own
+  // version segment. Append only the operation there.
+  url.pathname = /\/v\d+(?:alpha|beta)\d*\/openai$/i.test(operation)
+    ? operation + '/' + suffix
+    : path.replace(new RegExp(`/v1(?:/${suffix})?$`), '') + '/v1/' + suffix
   return url
 }
+
+export { endpoint }
 
 // FreeDive began as a fork of Open Skydive. Accept its SKYDIVE_* names so an
 // existing .env or launcher keeps working. A FREEDIVE_* value always wins.

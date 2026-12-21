@@ -1,6 +1,7 @@
-import { draftConfig } from './setup.mjs'
+import { catalogRequest, draftConfig } from './setup.mjs'
 import { selectModel } from './config.mjs'
 import { ANTHROPIC_URL } from './anthropic.mjs'
+import { isGeminiUrl } from './chat-vision.mjs'
 
 // Only constant result codes may cross IPC. Never echo a server body, URL or network error.
 function failure(status) {
@@ -33,6 +34,7 @@ async function checkText(config, signal, send) {
     endpoint.pathname = endpoint.pathname.replace(/responses$/, 'chat/completions')
   }
   const prompt = 'Reply with OK.'
+  const gemini = chatApi && isGeminiUrl(endpoint)
   const body = anthropic
     ? { model, max_tokens: 16, messages: [{ role: 'user', content: prompt }] }
     : chat
@@ -40,7 +42,8 @@ async function checkText(config, signal, send) {
           model,
           messages: [{ role: 'user', content: prompt }],
           ...(deepseek || textOnly ? { thinking: { type: 'disabled' } } : {}),
-          max_tokens: 16,
+          ...(gemini && { reasoning_effort: 'low' }),
+          max_tokens: gemini ? 1024 : 16,
         }
       : { model, input: prompt, max_output_tokens: 128, store: false }
   const headers = { 'Content-Type': 'application/json' }
@@ -120,6 +123,69 @@ export async function probeConnection(input, { send = fetch, timeout = 12000 } =
   const timer = setTimeout(() => controller.abort(), timeout)
   try {
     return await checkText(config, signal, send)
+  } catch {
+    if (signal.aborted) return 'timeout'
+    return 'network'
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+const MODEL_ID = /^[a-z0-9][a-z0-9._+/:@-]{0,159}$/i
+// Models that cannot read a screenshot or answer in text.
+const NOT_CHAT = /(?:embed|whisper|tts|dall-e|moderation|transcribe|realtime|-audio|davinci|babbage|rerank|sora|gpt-image|imagen|veo|aqa)/i
+const MAX_MODELS = 400
+
+async function readCapped(body, limit) {
+  let size = 0
+  const chunks = []
+  for await (const chunk of body) {
+    size += chunk.byteLength
+    if (size > limit) return null
+    chunks.push(chunk)
+  }
+  return Buffer.concat(chunks).toString()
+}
+
+// List model IDs for the draft connection. Returns { models } or a constant
+// code. Only IDs that pass the model ID check may cross IPC.
+export async function listModels(input, { send = fetch, timeout = 12000 } = {}) {
+  const request = catalogRequest(input)
+  const controller = new AbortController()
+  const { signal } = controller
+  const timer = setTimeout(() => controller.abort(), timeout)
+  try {
+    const res = await send(request.url, { method: 'GET', headers: request.headers, redirect: 'error', signal })
+    if (!res.ok) {
+      await res.body?.cancel()
+      return failure(res.status)
+    }
+    if (!res.body) return 'invalid'
+    const text = await readCapped(res.body, 8 * 1024 * 1024)
+    if (text == null) {
+      await res.body.cancel?.()
+      return 'invalid'
+    }
+    let result
+    try {
+      result = JSON.parse(text)
+    } catch {
+      return 'invalid'
+    }
+    const list = Array.isArray(result?.data) ? result.data : Array.isArray(result?.models) ? result.models : null
+    if (!list) return 'invalid'
+    const seen = new Set()
+    for (const item of list) {
+      // OpenRouter describes what each model reads. Skip ones that cannot see images.
+      const modalities = item?.architecture?.input_modalities
+      if (Array.isArray(modalities) && !modalities.includes('image')) continue
+      let id = typeof item?.id === 'string' ? item.id : typeof item?.name === 'string' ? item.name : ''
+      if (request.provider === 'gemini') id = id.replace(/^models\//, '')
+      if (!MODEL_ID.test(id) || NOT_CHAT.test(id) || (request.token && id.includes(request.token))) continue
+      seen.add(id)
+      if (seen.size >= MAX_MODELS) break
+    }
+    return { models: [...seen].sort((a, b) => a.localeCompare(b)) }
   } catch {
     if (signal.aborted) return 'timeout'
     return 'network'

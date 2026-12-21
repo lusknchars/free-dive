@@ -50,7 +50,7 @@ Keep the extracted files together. If your distribution blocks sandbox creation,
 - **Mac input** requires Accessibility permission. Screen capture needs Screen Recording access. Only grant microphone access if using speech.
 - **Windows input** has automated tests with simulated events. Live Windows installation and input are unverified. Treat Mac and Windows control as experimental. Start in **Guide only** with a test document.
 - **Optional local OCR** requires Tesseract and the corresponding language data. FreeDive looks on PATH and in the usual install folders (Homebrew and MacPorts on macOS, `Program Files\Tesseract-OCR` on Windows). Set `FREEDIVE_TESSERACT` to the full path if it lives elsewhere. For English and Simplified Chinese, install both language packs and set `FREEDIVE_OCR_LANG=eng+chi_sim` in [your settings file](#settings-file).
-- **Remote models** are optional. The current source opens with a DeepSeek Vision key field and a choice of Single or Dual. For other providers, use **More settings → Model connection**. From the practice canvas, choose **Settings → Model connection**. When available, system encryption can remember the key. For launch-time variables see [the configuration example](../.env.example). Remove any saved connection in the app before uninstalling if you want to clear it. The Windows uninstaller leaves user data and downloaded speech files in place.
+- **Remote models** are optional. The current source opens with three choices: **Cloud AI** (paste one key for DeepSeek, OpenAI, Anthropic, Gemini, OpenRouter or another compatible service), **On this computer** (Ollama or LM Studio) or **No AI** (built-in offline commands). To change it later, use **Settings → Connect an AI model**. When available, system encryption can remember the key. For launch-time variables see [the configuration example](../.env.example). Remove any saved connection in the app before uninstalling if you want to clear it. The Windows uninstaller leaves user data and downloaded speech files in place.
 
 ## Settings file
 
@@ -62,7 +62,7 @@ Installed copies of FreeDive read optional settings from `settings.env` in the a
 | Windows | `%APPDATA%\FreeDive\settings.env` |
 | Linux | `~/.config/FreeDive/settings.env` |
 
-Write one setting per line and restart FreeDive afterwards. Only `FREEDIVE_` settings are read from this file. Put model keys in **Model connection** instead, where system encryption can protect them. A variable set when the app is launched takes priority over the file.
+Write one setting per line and restart FreeDive afterwards. Only `FREEDIVE_` settings are read from this file. Put model keys in **Settings → Connect an AI model** instead, where system encryption can protect them. A variable set when the app is launched takes priority over the file.
 
 ```sh
 # Use Ctrl+Shift+K (Command+Shift+K on a Mac) to show or hide the panel.

@@ -107,7 +107,7 @@ try {
     await $('#mode').selectOption('vision')
     await $('#apply').click()
     await page.waitForFunction(
-      () => !['Local', '本地模式'].includes(document.querySelector('#model').textContent),
+      () => !['Local', 'Built-in', '本地模式'].includes(document.querySelector('#model').textContent),
     )
     assert.equal(await page.evaluate(() => document.body.classList.contains('desktop')), false)
     const start = Date.now()

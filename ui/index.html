@@ -38,15 +38,51 @@
         <h1 id="launchTitle">FreeDive</h1>
         <p>边说边操作，随时接管桌面。</p>
       </div>
-      <div id="launchCredentials">
-        <label for="launchKey">DeepSeek API 密钥</label>
-        <input id="launchKey" type="password" maxlength="4096" autocomplete="off" spellcheck="false" placeholder="粘贴 API 密钥">
-        <label id="rememberRow" class="launchCheck"><input type="checkbox" id="launchPersist" autocomplete="off">使用系统加密存储记住密钥</label>
+      <h2 class="launchStep" id="pathTitle">FreeDive 用什么来思考？</h2>
+      <div class="launchPaths" role="group" aria-labelledby="pathTitle">
+        <button id="pathCloud" data-path="cloud" aria-pressed="true"><i data-icon="cloud"></i><b>云端 AI</b><small>粘贴一个密钥</small></button>
+        <button id="pathComputer" data-path="computer" aria-pressed="false"><i data-icon="chip"></i><b>本机 AI</b><small>免费，不离开本机</small></button>
+        <button id="pathNone" data-path="none" aria-pressed="false"><i data-icon="bolt"></i><b>不用 AI</b><small>内置指令，离线</small></button>
       </div>
       <div id="launchConnected" class="between" hidden>
-        <strong id="launchModel"></strong>
+        <span class="launchUsing"><span id="launchUsingLabel">正在使用</span><strong id="launchModel"></strong></span>
         <span id="launchReady">已配置</span>
         <button id="launchUnlock" hidden>解锁已保存的连接</button>
+        <button id="launchChange" class="link">换一个</button>
+      </div>
+      <div id="launchCredentials">
+        <label for="launchProvider">AI 服务</label>
+        <select id="launchProvider">
+          <option value="deepseek">DeepSeek（推荐，费用低）</option>
+          <option value="openai">OpenAI (GPT)</option>
+          <option value="anthropic">Anthropic Claude</option>
+          <option value="gemini">Google Gemini</option>
+          <option value="openrouter">OpenRouter（数百个模型）</option>
+          <option value="proxy">其他兼容服务</option>
+          <option value="ollama" hidden>Ollama</option>
+          <option value="lmstudio" hidden>LM Studio</option>
+        </select>
+        <label id="launchBaseLabel" for="launchBase" hidden>服务地址</label>
+        <input id="launchBase" type="url" maxlength="2048" autocomplete="off" spellcheck="false" placeholder="https://example.com/v1" hidden>
+        <div id="launchKeyRow">
+          <div class="between"><label for="launchKey" id="launchKeyLabel">API 密钥</label><button id="launchHelp" type="button" class="link">在哪里获取密钥？</button></div>
+          <input id="launchKey" type="password" maxlength="4096" autocomplete="off" spellcheck="false" placeholder="粘贴 API 密钥">
+        </div>
+        <div id="launchModelRow" hidden>
+          <label for="launchModelId">模型</label>
+          <div class="launchPick">
+            <input id="launchModelId" list="launchModels" maxlength="160" autocomplete="off" spellcheck="false">
+            <button id="launchFind" type="button" class="outline">查找模型</button>
+          </div>
+          <datalist id="launchModels"></datalist>
+          <p id="launchFindNote" role="status" hidden></p>
+        </div>
+        <p id="launchLocalHint" hidden></p>
+        <label id="rememberRow" class="launchCheck"><input type="checkbox" id="launchPersist" autocomplete="off">使用系统加密存储记住</label>
+      </div>
+      <div id="launchOffline" hidden>
+        <p>免费、离线，不发送截图。你可以说：</p>
+        <ul class="launchExamples"><li>向下滚动</li><li>新建标签页</li><li>撤销</li><li>输入 你好</li><li>按下 Enter</li><li>点击 保存</li></ul>
       </div>
       <div role="group" aria-label="执行模式" class="launchModes">
         <button id="brainSingle" aria-pressed="true"><i data-icon="single"></i>单脑</button>
@@ -61,8 +97,11 @@
       <label id="launchPrelocateRow" class="launchCheck"><input type="checkbox" id="launchPrelocate" autocomplete="off">开麦时先发一张主屏截图给 DeepSeek，提前定位控件</label>
       <p id="launchDisclosure"></p>
       <p id="launchError" role="alert" hidden></p>
-      <button id="launchStart" class="solid" aria-describedby="launchDisclosure"><i data-icon="display"></i>允许截图并开启桌面控制</button>
-      <button id="launchPractice">进入练习画布</button>
+      <div class="launchAction">
+        <button id="launchStart" class="solid" aria-describedby="launchDisclosure"><i data-icon="display"></i><span id="launchStartLabel">允许截图并开启桌面控制</span></button>
+      </div>
+      <button id="launchPractice" class="outline"><i data-icon="play"></i>先在练习海报上试试（无需设置）</button>
+      <button id="launchAgents" class="link"><i data-icon="plug"></i>在 Claude、Cursor 或其他 AI 应用中使用 FreeDive</button>
     </div>
   </section>
   <section class="studio practice">
@@ -134,6 +173,7 @@
             <option value="deepseek">DeepSeek 视觉</option>
             <option value="openai">OpenAI</option>
             <option value="anthropic">Anthropic Claude</option>
+            <option value="gemini">Google Gemini</option>
             <option value="openrouter">OpenRouter</option>
             <option value="ollama">Ollama（本地免密）</option>
             <option value="lmstudio">LM Studio（本地免密）</option>
@@ -142,7 +182,12 @@
           <label id="baseLabel" for="baseUrl" hidden>服务地址</label>
           <input type="url" id="baseUrl" disabled hidden placeholder="https://example.com/v1" maxlength="2048">
           <label for="modelId">主模型</label>
-          <input id="modelId" required maxlength="160" value="gpt-5-mini">
+          <div class="launchPick">
+            <input id="modelId" required maxlength="160" value="gpt-5-mini" list="modelChoices" autocomplete="off" spellcheck="false">
+            <button id="findModels" class="outline" type="button">查找模型</button>
+          </div>
+          <datalist id="modelChoices"></datalist>
+          <p class="wide" id="findNote" role="status" hidden></p>
           <label id="secondLabel" for="secondModel">备选模型</label>
           <input id="secondModel" maxlength="160" placeholder="可选">
           <label for="apiKey">API 密钥</label>
@@ -186,6 +231,31 @@
         <label class="setting" id="verifyGoalBox" hidden for="verifyGoal">用决策模型核对任务结果<input type="checkbox" id="verifyGoal"></label>
         <label id="preferences" for="instructions">自定义模型指令
           <textarea placeholder="例如：每次只执行一步，用中文回答" id="instructions" maxlength="1200" rows="2"></textarea></label>
+      </details>
+      <details id="agentsBox" hidden>
+        <summary>AI 应用与智能体 (MCP)<span id="agentsState"></span></summary>
+        <p class="agentsText">让 Claude、Cursor、Codex、VS Code 等 AI 应用通过 FreeDive 查看屏幕并操作电脑。每次点击仍需你确认。</p>
+        <label class="setting" for="agentsOn">允许 AI 应用使用 FreeDive<input type="checkbox" id="agentsOn"></label>
+        <p id="agentsStatus" role="status"></p>
+        <p class="agentsHead">一键添加</p>
+        <div class="agentsButtons">
+          <button type="button" class="outline" data-app="claudeDesktop">Claude Desktop</button>
+          <button type="button" class="outline" data-app="cursor">Cursor</button>
+          <button type="button" class="outline" data-app="codex">Codex</button>
+        </div>
+        <p class="agentsHead">或复制设置</p>
+        <div class="agentsButtons">
+          <button type="button" data-copy="claudeCode">Claude Code</button>
+          <button type="button" data-copy="vscode">VS Code</button>
+          <button type="button" data-copy="json">其他应用 (JSON)</button>
+        </div>
+        <p id="agentsResult" role="status" hidden></p>
+        <pre id="agentSnippet" hidden></pre>
+        <ol class="agentsSteps">
+          <li>添加后重启那个 AI 应用。</li>
+          <li>在 FreeDive 中点击“控制电脑”。</li>
+          <li>在 AI 应用里说：“用 FreeDive 打开下载文件夹”。</li>
+        </ol>
       </details>
       <details id="doctorBox" hidden>
         <summary>环境与权限自检</summary>

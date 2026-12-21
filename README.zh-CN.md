@@ -81,6 +81,8 @@ FreeDive 能操作普通桌面软件，不需要专门的画布或插件。视�
   - **列表展开时优先点列表项。** 字体样式列表展开后，“click bold”点的是列表里的选项，而不是输入框里显示的当前值。
   - **程序坞或台前调度变化时不再中断控制。** 现在只有屏幕尺寸、缩放或旋转真正变化，或锁屏时，才会结束桌面控制。
 - **原有配置照常可用。** `.env` 或启动脚本里的 `SKYDIVE_*` 设置仍会读取，已下载的语音包会直接复用，无需重新下载。
+- **任意 AI 模型，或不用 AI。** 首屏只问一个问题：**云端 AI**（粘贴一个密钥，支持 DeepSeek、OpenAI、Anthropic、Gemini、OpenRouter 和其他兼容服务）、**本机 AI**（Ollama 或 LM Studio，免费且不离开本机）或 **不用 AI**（内置离线指令）。**查找模型** 会列出密钥或本机服务可用的模型。
+- **让 AI 应用使用 FreeDive。** 在 **更多设置 → AI 应用与智能体 (MCP)** 中一键添加到 Claude Desktop、Cursor 或 Codex，也可复制 Claude Code、VS Code 等应用的配置。配置里不含密码，一个开关即可断开所有应用。每次点击仍需你确认。
 - **MCP 工具改名**，由 `skydive_*` 改为 `freedive_*`。如果智能体提示词里写了工具名，请同步更新。[MCP 指南](docs/mcp.md)
 - **新名称和图标。** 完整列表见[更新记录](CHANGELOG.md)。
 
@@ -143,7 +145,7 @@ npm start
 
 **使用视觉模型**
 
-1. **选模式**　先选 **单脑**，填写 DeepSeek API 密钥。**双脑** 默认还会把工作区截图和语音转写发给 Valen，核对意图、点击位置和操作结果。
+1. **选模型**　在首屏选 **云端 AI** 并粘贴一个密钥，或选 **本机 AI** 使用 Ollama 或 LM Studio。先选 **单脑**。**双脑** 默认还会把工作区截图和语音转写发给 Valen，核对意图、点击位置和操作结果。
 2. **选范围**　先关闭敏感窗口。点 **允许截图并开启桌面控制** 会共享整个主屏。只想分享某个区域，请改从 **更多设置 → 模型连接** 填写密钥，再框选工作区。
 3. **下指令**　可以直接打字。想用语音，先下载约 134 MB 的中英文语音包，再点麦克风。让目标窗口获得焦点，先试试 `圈出搜索框`。
 
@@ -159,7 +161,7 @@ npm start
 
 ## 开发与集成
 
-- [用 MCP 接入 Claude Code、Codex 或 Cursor](docs/mcp.md) · [测试](docs/testing.md) · [性能实测](docs/performance.md) · [构建安装包](docs/packaging.md#build-from-source) · [更新记录](CHANGELOG.md)
+- [用 MCP 接入 Claude、Cursor、Codex 或 VS Code](docs/mcp.md)，可在 **更多设置 → AI 应用与智能体** 中一键完成 · [测试](docs/testing.md) · [性能实测](docs/performance.md) · [构建安装包](docs/packaging.md#build-from-source) · [更新记录](CHANGELOG.md)
 - 双脑模式默认把核对请求发给在线的 [Valen-Decision](https://github.com/Valen-Team/Valen) 服务。想改用其他服务器，见[环境变量](.env.example)。
 
 ## 致谢

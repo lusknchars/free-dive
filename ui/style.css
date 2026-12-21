@@ -1242,26 +1242,29 @@ body:not(.desktop) #status {
 }
 .launchContent {
   margin: auto;
-  width: min(100%, 414px);
+  width: min(100%, 440px);
   font-size: 14px;
   line-height: 1.5;
 }
 .launchBrand {
   text-align: center;
-  margin-bottom: 26px;
+  margin-bottom: 12px;
 }
 .launchBrand > svg {
   margin: auto;
-  width: 224px;
-  height: 60px;
+  width: 200px;
+  height: 40px;
   color: var(--blue);
 }
 #launchTitle {
-  margin: 8px 0 2px;
-  font-size: 33px;
+  margin: 2px 0 0;
+  font-size: 28px;
   letter-spacing: -1.25px;
   font-weight: 680;
   line-height: 1.25;
+}
+.launchBrand p {
+  margin: 2px 0 0;
 }
 .launchBrand p,
 #brainHint,
@@ -1275,11 +1278,11 @@ body:not(.desktop) #status {
 #launchKey {
   display: block;
   width: 100%;
-  height: 44px;
-  padding: 0 14px;
+  height: 40px;
+  padding: 0 12px;
   border-radius: 10px;
   border: 1px solid #c6d4e6;
-  margin: 8px 0;
+  margin: 6px 0;
 }
 #launchKey::placeholder {
   color: #697c96;
@@ -1326,7 +1329,7 @@ body:not(.desktop) #status {
   background: #eef3fa;
   border-radius: 12px;
   padding: 4px;
-  margin-top: 19px;
+  margin-top: 12px;
 }
 .launchModes button {
   border-radius: 9px;
@@ -1341,13 +1344,13 @@ body:not(.desktop) #status {
 }
 #brainHint {
   font-size: 13px;
-  margin: 8px 1px 16px;
+  margin: 6px 1px 10px;
 }
 #launchSpeech {
   gap: 4px 12px;
   flex-wrap: wrap;
   border-top: 1px solid var(--line);
-  padding: 14px 0 9px;
+  padding: 10px 0 6px;
   font-size: 13px;
 }
 #launchSpeech > span:first-child {
@@ -1383,17 +1386,276 @@ body:not(.desktop) #status {
 }
 #launchStart {
   width: 100%;
-  margin-top: 18px;
+  margin-top: 14px;
   min-height: 46px;
   font-size: 15px;
   white-space: normal;
 }
+/* Keep the main action in view when the form is taller than the window. */
+.launchAction {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--surface);
+  padding-bottom: 10px;
+}
 #launchPractice {
   display: flex;
-  margin: 11px auto 0;
-  min-height: 32px;
-  color: #506580;
+  width: 100%;
+  margin: 10px auto 0;
+  min-height: 40px;
+  font-size: 14px;
+  color: #143058;
+}
+#launchPractice i,
+#launchAgents i,
+.launchPaths i {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+#launchAgents {
+  display: flex;
+  margin: 12px auto 0;
   font-size: 13px;
+  white-space: normal;
+  text-align: center;
+}
+.link {
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 560;
+}
+.link:not(:disabled):hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.launchStep {
+  font-size: 15px;
+  font-weight: 650;
+  margin: 0 0 8px;
+}
+.launchPaths {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.launchPaths button {
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 2px;
+  padding: 9px 6px 8px;
+  border: 1px solid #d7dee8;
+  border-radius: 12px;
+  background: #fff;
+  color: #143058;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.3;
+}
+.launchPaths button i {
+  width: 18px;
+  height: 18px;
+  color: #506580;
+  margin-bottom: 1px;
+}
+.launchPaths small {
+  color: #506580;
+  font-size: 12px;
+}
+.launchPaths button[aria-pressed='true'] {
+  border-color: var(--blue);
+  background: #f2f6ff;
+  box-shadow: 0 0 0 2px #205de826;
+}
+.launchPaths button[aria-pressed='true'] i,
+.launchPaths button[aria-pressed='true'] b {
+  color: var(--blue);
+}
+#launchCredentials > label:not(.launchCheck),
+#launchKeyRow label,
+#launchModelRow > label {
+  display: block;
+  font-weight: 600;
+  margin-top: 4px;
+}
+#launchProvider,
+#launchBase,
+#launchModelId {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid #c6d4e6;
+  background: #fff;
+  margin: 6px 0 10px;
+}
+#launchModelId {
+  margin: 0;
+}
+#launchProvider:focus,
+#launchBase:focus,
+#launchModelId:focus {
+  border-color: var(--blue);
+  outline: 3px solid #205de819;
+}
+#launchKeyRow .between {
+  gap: 10px;
+}
+.launchPick {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 6px 0 4px;
+}
+#providerForm .launchPick {
+  margin: 0;
+}
+.launchPick input {
+  min-width: 0;
+  flex: 1;
+}
+.launchPick button {
+  flex: none;
+  font-size: 13px;
+  padding: 7px 11px;
+}
+#launchFindNote,
+#launchLocalHint,
+#findNote {
+  font-size: 12px;
+  color: #506580;
+  margin: 2px 0 6px;
+}
+#launchFindNote[data-error='yes'],
+#findNote[data-error='yes'] {
+  color: #ad2b20;
+}
+#launchLocalHint code {
+  background: #eef3fa;
+  border-radius: 5px;
+  padding: 1px 5px;
+  font-size: 12px;
+}
+.launchUsing {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+#launchUsingLabel {
+  font-size: 12px;
+  color: #506580;
+}
+#launchConnected {
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #d7dee8;
+  border-radius: 12px;
+}
+#launchChange {
+  flex: none;
+}
+#launchOffline {
+  background: #f3f6fb;
+  border-radius: 12px;
+  padding: 10px 14px;
+  font-size: 13px;
+  color: #33475f;
+}
+.launchExamples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 2px;
+}
+.launchExamples li {
+  background: #fff;
+  border: 1px solid #d7dee8;
+  border-radius: 99px;
+  padding: 2px 10px;
+}
+.launchExamples li::before {
+  content: '“';
+}
+.launchExamples li::after {
+  content: '”';
+}
+#agentsBox {
+  color: #4d5d77;
+  font-size: 12px;
+  line-height: 1.6;
+  border-bottom: 1px solid #e9edf3;
+  padding: 8px 0;
+}
+#agentsBox summary {
+  cursor: pointer;
+  font-size: 13px;
+  padding: 2px 0;
+  color: var(--blue);
+}
+#agentsState {
+  float: right;
+  color: var(--muted);
+  font-size: 12px;
+}
+#agentsState[data-on='yes'] {
+  color: #057559;
+}
+.agentsText {
+  margin: 6px 0 2px;
+}
+#agentsBox .setting {
+  font-weight: 600;
+  cursor: pointer;
+  color: #172234;
+}
+.agentsHead {
+  margin: 10px 0 5px;
+  font-weight: 600;
+  color: #172234;
+}
+.agentsButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.agentsButtons button {
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: 8px;
+}
+.agentsButtons button:not(.outline) {
+  background: #f2f5f9;
+}
+#agentsResult {
+  margin-top: 8px;
+  color: #116340;
+}
+#agentsResult[data-error='yes'] {
+  color: #b4362d;
+}
+#agentSnippet {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  background: #f3f6fb;
+  border-radius: 8px;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 150px;
+  overflow: auto;
+  user-select: text;
+}
+.agentsSteps {
+  margin: 10px 0 2px;
+  padding-left: 18px;
 }
 #pause:hover {
   background: #edf3ff;

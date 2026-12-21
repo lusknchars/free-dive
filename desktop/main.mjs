@@ -10,7 +10,7 @@ import { join, dirname } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { createSetup } from './setup.mjs'
-import { probeConnection } from './probe.mjs'
+import { listModels, probeConnection } from './probe.mjs'
 import { SpeechPool } from './speech-pool.mjs'
 import electron from 'electron'
 import { viewport } from '../src/viewport.mjs'
@@ -35,8 +35,20 @@ import { createGoalVerifier, nativeGoalVerifier, planWithGoalCheck, requiresSave
 import { MAC_SETTINGS_URLS, runDoctor } from './doctor.mjs'
 import { modelFiles } from './speech.mjs'
 import { startBridge } from './bridge.mjs'
+import {
+  AGENT_APPS,
+  addAgentApp,
+  agentSnippets,
+  bridgeFile,
+  installedAgentApps,
+  newToken,
+  readBridgeRecord,
+  removeBridgeRecord,
+  serverCommand,
+  writeBridgeRecord,
+} from './agents.mjs'
 
-const { app, BrowserWindow, Menu, globalShortcut, ipcMain, screen, shell, systemPreferences } = electron
+const { app, BrowserWindow, Menu, clipboard, globalShortcut, ipcMain, screen, shell, systemPreferences } = electron
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 adoptLegacyEnv(process.env)
 const settingsFile = join(app.getPath('userData'), 'settings.env')
@@ -1305,6 +1317,92 @@ function capabilities() {
   }
 }
 
+// AI apps (MCP clients) reach FreeDive through a loopback bridge. The user
+// turns it on in Settings; FREEDIVE_MCP_PORT and FREEDIVE_MCP_TOKEN still work.
+const envBridge = !!(process.env.FREEDIVE_MCP_PORT && process.env.FREEDIVE_MCP_TOKEN?.trim())
+const agentFile = bridgeFile(app.getPath('userData'))
+const controlOff = 'Screen control is off. Ask the user to click "Control my computer" in FreeDive.'
+
+async function openBridge(port, token) {
+  await bridge?.close()
+  bridge = null
+  bridge = await startBridge({
+    port,
+    token,
+    status: () => ({ desktop: !!control, guide: session.config.guide, phase: session.state.phase }),
+    observe: (signal) => {
+      if (!control) throw Error(controlOff)
+      return snapshot(electron, control, win, session.config.region, signal)
+    },
+    annotate: (a) => {
+      if (!control || !overlay || overlay.isDestroyed()) throw Error(controlOff)
+      mark(a)
+    },
+    act: (actions, goal) => {
+      if (!control) throw Error(controlOff)
+      supersedeSpeech()
+      session.submitActions(actions, goal)
+      return session.state
+    },
+    submit: (command) => {
+      if (!control) throw Error(controlOff)
+      supersedeSpeech()
+      session.submitLocalCommand(command)
+      return session.state
+    },
+    stop: ({ clear }) => {
+      stopMic()
+      session.stop()
+      if (clear) mark({ name: 'clear' })
+    },
+  })
+  return bridge
+}
+
+// Keep the port and token across restarts so agent configs stay valid.
+async function enableAgents() {
+  const saved = readBridgeRecord(agentFile)
+  const token = saved?.token || newToken()
+  let opened
+  try {
+    opened = await openBridge(saved?.port || 0, token)
+  } catch {
+    // The saved port is taken. Any free port works: agents read the file on every call.
+    opened = await openBridge(0, token)
+  }
+  writeBridgeRecord(agentFile, { port: opened.port, token })
+}
+
+async function disableAgents() {
+  await bridge?.close()
+  bridge = null
+  removeBridgeRecord(agentFile)
+}
+
+const agentDirs = () => ({ appData: app.getPath('appData'), home: app.getPath('home') })
+
+// Pages that explain where to get a key or a local model app. The renderer
+// sends only a provider name, never a URL.
+const HELP_PAGES = {
+  deepseek: 'https://platform.deepseek.com/api_keys',
+  openai: 'https://platform.openai.com/api-keys',
+  anthropic: 'https://console.anthropic.com/settings/keys',
+  gemini: 'https://aistudio.google.com/apikey',
+  openrouter: 'https://openrouter.ai/keys',
+  ollama: 'https://ollama.com/download',
+  lmstudio: 'https://lmstudio.ai',
+}
+
+function agentStatus() {
+  const server = serverCommand({ execPath: process.execPath, root, file: agentFile })
+  return {
+    enabled: !!bridge,
+    managed: envBridge,
+    apps: installedAgentApps(agentDirs()),
+    snippets: agentSnippets(server),
+  }
+}
+
 function register() {
   let probing = false
   const valid = (e) =>
@@ -1370,6 +1468,35 @@ function register() {
           } finally {
             probing = false
           }
+        case 'listModels':
+          if (control || selecting) throw Error('请先退出桌面控制')
+          if (probing) return 'busy'
+          probing = true
+          try {
+            return await listModels(data)
+          } finally {
+            probing = false
+          }
+        case 'agents':
+          return agentStatus()
+        case 'setAgents':
+          if (envBridge) return agentStatus()
+          if (data === true) await enableAgents()
+          else await disableAgents()
+          return agentStatus()
+        case 'copyAgent': {
+          const text = agentStatus().snippets[data]
+          if (!['claudeCode', 'codex', 'vscode', 'json'].includes(data) || typeof text !== 'string') return false
+          clipboard.writeText(text)
+          return true
+        }
+        case 'addAgent':
+          if (!AGENT_APPS.includes(data)) return 'missing'
+          if (!bridge && !envBridge) await enableAgents()
+          return addAgentApp(data, agentDirs(), serverCommand({ execPath: process.execPath, root, file: agentFile }))
+        case 'openHelp':
+          if (typeof data === 'string' && Object.hasOwn(HELP_PAGES, data)) await shell.openExternal(HELP_PAGES[data])
+          break
         case 'saveConnection':
         case 'unlockConnection':
         case 'clearConnection':
@@ -1560,41 +1687,14 @@ app.whenReady().then(async () => {
     })
   await win.loadFile(index)
   win.show()
-  if (process.env.FREEDIVE_MCP_PORT && process.env.FREEDIVE_MCP_TOKEN?.trim()) {
+  if (envBridge) {
     try {
-      bridge = await startBridge({
-        port: Number(process.env.FREEDIVE_MCP_PORT),
-        token: process.env.FREEDIVE_MCP_TOKEN,
-        status: () => ({ desktop: !!control, guide: session.config.guide, phase: session.state.phase }),
-        observe: (signal) => {
-          if (!control) throw Error('请先开启桌面控制或桌面标注')
-          return snapshot(electron, control, win, session.config.region, signal)
-        },
-        annotate: (a) => {
-          if (!control || !overlay || overlay.isDestroyed()) throw Error('请先开启桌面控制或桌面标注')
-          mark(a)
-        },
-        act: (actions, goal) => {
-          if (!control) throw Error('请先开启桌面控制或桌面标注')
-          supersedeSpeech()
-          session.submitActions(actions, goal)
-          return session.state
-        },
-        submit: (command) => {
-          if (!control) throw Error('请先开启桌面控制或桌面标注')
-          supersedeSpeech()
-          session.submitLocalCommand(command)
-          return session.state
-        },
-        stop: ({ clear }) => {
-          stopMic()
-          session.stop()
-          if (clear) mark({ name: 'clear' })
-        },
-      })
+      await openBridge(Number(process.env.FREEDIVE_MCP_PORT), process.env.FREEDIVE_MCP_TOKEN)
     } catch (e) {
       console.error('[free-dive] MCP bridge failed to start:', e?.message || e)
     }
+  } else if (readBridgeRecord(agentFile)) {
+    await enableAgents().catch(() => {})
   }
 })
 app.on('window-all-closed', () => app.quit())

@@ -108,7 +108,7 @@ test('native vision connection probe needs one API key and sends no user data', 
       },
     },
   ])
-  await assert.rejects(probeConnection({ ...draft, provider: 'gemini' }, { send }), /provider/)
+  await assert.rejects(probeConnection({ ...draft, provider: 'retired-service' }, { send }), /provider/)
   assert.equal(calls.length, 1)
 })
 

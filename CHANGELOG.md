@@ -2,6 +2,26 @@
 
 FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive) 0.4.0 (commit `cc2df15`). This file lists what FreeDive changes. For earlier history, see the Open Skydive repository.
 
+## Unreleased
+
+### Use any AI model, or none
+
+- **A simpler first screen.** It asks one question, “How should FreeDive think?”, with three answers: **Cloud AI** (paste one key), **On this computer** (free and private) or **No AI** (offline commands). The Start button stays in view on small windows.
+- **More services.** Cloud AI covers DeepSeek, OpenAI, Anthropic, Google Gemini, OpenRouter and any other OpenAI-compatible service. Gemini uses Google's OpenAI-compatible endpoint, and OpenRouter and Gemini need no address.
+- **Find models.** One button lists the models your key or local server offers, so you pick a name instead of typing it. Errors say what went wrong in plain words: wrong key, no credit, service down, or no server running.
+- **Where do I get a key?** Each service links to its own key page.
+- **Ollama and LM Studio.** On this computer fills in the local address and the model to download, with a link to get the app.
+- **No AI.** Starts built-in offline commands with **Click buttons by name (offline)** already on, and shows example commands to try.
+- **Plainer labels.** For example **Control my computer**, **Built-in commands (offline)**, **Click buttons by name (offline)** and **Settings → Connect an AI model**.
+
+### Let AI apps use FreeDive (MCP)
+
+- **AI apps & agents panel** in Settings, also linked from the first screen. One click adds FreeDive to Claude Desktop, Cursor or Codex. Copy buttons cover Claude Code, VS Code and a JSON block for any other MCP app. Then you can ask your AI chat to use FreeDive, and you still approve each click.
+- **No password in AI app settings.** The switch **Let AI apps use FreeDive** starts the bridge with a random token kept in `agent-bridge.json` (readable only by you). App configs only point at that file through `FREEDIVE_BRIDGE_FILE`, so turning the switch off cuts every app off. The bridge comes back on its own the next time FreeDive starts.
+- **Safe edits.** FreeDive changes only its own `free-dive` entry, keeps a `.free-dive.bak` copy the first time, and leaves a file alone when it cannot read it safely.
+- **Installed builds include the MCP server** and run it with FreeDive's own program, so no separate Node.js is needed.
+- **New `freedive_status` tool** tells an agent whether FreeDive is open and whether screen control is on, so it can ask you to turn it on instead of failing.
+
 ## 0.5.0 · first FreeDive release
 
 ### Faster steps after you speak

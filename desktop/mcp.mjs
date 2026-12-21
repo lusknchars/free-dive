@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { realpathSync } from 'node:fs'
+import { readFileSync, realpathSync } from 'node:fs'
 import { lstat, readFile, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
@@ -17,7 +17,15 @@ import { adoptLegacyEnv } from './config.mjs'
 
 const exec = promisify(execFile)
 const PROTOCOL = '2024-11-05'
-const VERSION = '0.4.0'
+const VERSION = (() => {
+  try {
+    return JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version || '0.0.0'
+  } catch {
+    return '0.0.0'
+  }
+})()
+const NOT_RUNNING =
+  'FreeDive is not connected. Ask the user to open FreeDive and turn on Settings > AI apps & agents > "Let AI apps use FreeDive".'
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 
 const MIME_BY_EXT = {
@@ -103,6 +111,40 @@ function bridgeUrlFromEnv() {
   return `http://127.0.0.1:${port}`
 }
 
+// FreeDive writes its bridge port and token to a private file when the user
+// turns on AI apps. Read it on every call so a restart or new port just works.
+export function createFileBridgeClient(file, { fetcher = fetch, read = (f) => readFile(f, 'utf8') } = {}) {
+  async function connect() {
+    let record
+    try {
+      record = JSON.parse(await read(file))
+    } catch {
+      throw Error(NOT_RUNNING)
+    }
+    if (record?.version !== 1 || !Number.isInteger(record.port) || typeof record.token !== 'string')
+      throw Error(NOT_RUNNING)
+    return createBridgeClient({ url: `http://127.0.0.1:${record.port}`, token: record.token, fetcher })
+  }
+  const via =
+    (name) =>
+    async (...args) => {
+      const client = await connect()
+      try {
+        return await client[name](...args)
+      } catch (e) {
+        if (e?.bridge || e?.name === 'AbortError') throw e
+        throw Error(NOT_RUNNING)
+      }
+    }
+  return Object.fromEntries(['status', 'observe', 'annotate', 'act', 'submit', 'stop'].map((n) => [n, via(n)]))
+}
+
+function defaultBridge() {
+  if (process.env.FREEDIVE_MCP_PORT?.trim()) return createBridgeClient()
+  const file = process.env.FREEDIVE_BRIDGE_FILE?.trim()
+  return file ? createFileBridgeClient(file) : null
+}
+
 export function createBridgeClient({
   url = bridgeUrlFromEnv(),
   token = process.env.FREEDIVE_MCP_TOKEN || '',
@@ -128,7 +170,12 @@ export function createBridgeClient({
     }
     const res = await fetcher(origin + path, init)
     const data = await res.json().catch(() => ({}))
-    if (!res.ok) throw Error(data.error || `Desktop bridge returned HTTP ${res.status}`)
+    if (!res.ok) {
+      // A reply from FreeDive itself, as opposed to no reply at all.
+      const err = Error(data.error || `Desktop bridge returned HTTP ${res.status}`)
+      err.bridge = true
+      throw err
+    }
     return data
   }
   return {
@@ -143,9 +190,15 @@ export function createBridgeClient({
 
 export const TOOLS = [
   {
+    name: 'freedive_status',
+    description:
+      'Check whether FreeDive is connected and whether the user has turned on screen control. Call this first. If desktop is false, ask the user to click "Control my computer" in FreeDive.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
     name: 'freedive_observe',
     description:
-      'Capture the current desktop screen (or load a local image) and optionally extract text labels with local Tesseract OCR.',
+      'See the screen FreeDive is working on (or load a local image) and optionally read text labels with local OCR. Positions for freedive_act and freedive_annotate use 0 to 1000 across this image: x from left to right, y from top to bottom.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -225,7 +278,7 @@ export const TOOLS = [
   {
     name: 'freedive_act',
     description:
-      'Validate and optionally execute desktop actions (click, doubleClick, rightClick, move, drag, scroll, type, key, wait) or a natural local command. Dry-run by default; pass live: true with an active FreeDive desktop bridge to run through the approval gate and pointer takeover monitor.',
+      'Validate and optionally run desktop actions or a simple command. Actions: {name:"click"|"doubleClick"|"rightClick"|"move", x, y}, {name:"drag", x, y, x2, y2}, {name:"scroll", dy}, {name:"type", text}, {name:"key", keys:"ctrl+s"}, {name:"wait"}. x and y run from 0 to 1000 across the image from freedive_observe. A command is plain words such as "scroll down", "new tab" or "type hello then press enter". Dry-run by default; pass live: true to run it in FreeDive, where the user approves clicks and can take over the mouse at any time.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -263,7 +316,7 @@ function cleanLabel(text) {
 export function createMcpServer({
   capture = captureNative,
   ocr = createOcrReader(),
-  bridge = createBridgeClient(),
+  bridge = defaultBridge(),
   valen = { ask: askValen, locate: locateWithValen },
   env = process.env,
 } = {}) {
@@ -287,6 +340,45 @@ export function createMcpServer({
       signal = signal ? AbortSignal.any([pending.signal, signal]) : pending.signal
       signal.throwIfAborted()
     }
+    if (name === 'freedive_status') {
+      if (!bridge) {
+        return {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify(
+                { connected: false, note: 'Standalone mode: screenshots work, actions are dry-run only. ' + NOT_RUNNING },
+                null,
+                2,
+              ),
+            },
+          ],
+        }
+      }
+      const status = await bridge.status(signal)
+      const ready = !!status.desktop
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(
+              {
+                connected: true,
+                ...status,
+                note: ready
+                  ? status.guide
+                    ? 'Ready. FreeDive is in "only point" mode: annotations work, clicks are blocked until the user turns that off.'
+                    : 'Ready. Observe, then act with live: true. The user approves each click in FreeDive.'
+                  : 'FreeDive is open, but screen control is off. Ask the user to click "Control my computer" in FreeDive.',
+              },
+              null,
+              2,
+            ),
+          },
+        ],
+      }
+    }
+
     if (name === 'freedive_observe') {
       const dataUrl = await getImage(args, signal)
       signal.throwIfAborted()
@@ -374,7 +466,7 @@ export function createMcpServer({
                   mode: 'dry-run',
                   actions: list,
                   descriptions: list.map(describe),
-                  note: 'Start FreeDive with FREEDIVE_MCP_PORT and FREEDIVE_MCP_TOKEN to draw live annotations on screen.',
+                  note: 'Dry-run only. ' + NOT_RUNNING,
                 },
                 null,
                 2,
@@ -402,7 +494,7 @@ export function createMcpServer({
       const cmd = !args.actions && typeof args.command === 'string' ? args.command.trim() : ''
       if (live && cmd) {
         if (!bridge) {
-          throw Error('Desktop bridge not configured. Set FREEDIVE_MCP_PORT and FREEDIVE_MCP_TOKEN on both FreeDive and the MCP server.')
+          throw Error(NOT_RUNNING)
         }
         // Validate syntax locally first, then hand the command to the desktop Session so
         // local OCR and post-hover verifyOcrClick execute against the live screen.
@@ -456,7 +548,7 @@ export function createMcpServer({
         }
       }
       if (!bridge) {
-        throw Error('Desktop bridge not configured. Set FREEDIVE_MCP_PORT and FREEDIVE_MCP_TOKEN on both FreeDive and the MCP server.')
+        throw Error(NOT_RUNNING)
       }
       const res = await bridge.act(resolved, args.goal || 'MCP action', signal)
       return {
