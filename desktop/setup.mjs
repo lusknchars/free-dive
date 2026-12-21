@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { devNull } from 'node:os'
 import { join } from 'node:path'
-import { loadConfig } from './config.mjs'
+import { endpoint, loadConfig } from './config.mjs'
 import { isLoopbackUrl } from './chat-vision.mjs'
 
 const invalidUrl = 'Use an HTTPS base URL or local HTTP.'
@@ -26,8 +26,13 @@ function proxyUrl(value) {
   return url.href
 }
 
-const PROVIDERS = ['openai', 'proxy', 'deepseek', 'anthropic', 'openrouter', 'ollama', 'lmstudio']
+const PROVIDERS = ['openai', 'proxy', 'deepseek', 'anthropic', 'openrouter', 'gemini', 'ollama', 'lmstudio']
 const LOCAL_DEFAULTS = { ollama: 'http://127.0.0.1:11434/v1', lmstudio: 'http://127.0.0.1:1234/v1' }
+// Hosted services with one fixed OpenAI-compatible address.
+const FIXED_BASES = {
+  openrouter: 'https://openrouter.ai/api/v1',
+  gemini: 'https://generativelanguage.googleapis.com/v1beta/openai',
+}
 
 function connection(input) {
   const provider = input?.provider
@@ -51,9 +56,7 @@ function connection(input) {
   }
   const model = modelId(input.model)
   if (provider === 'anthropic') return { provider, token, model, alternate: '', baseUrl: '' }
-  if (provider === 'openrouter') {
-    return { provider, token, model, alternate: '', baseUrl: 'https://openrouter.ai/api/v1' }
-  }
+  if (FIXED_BASES[provider]) return { provider, token, model, alternate: '', baseUrl: FIXED_BASES[provider] }
   if (localProvider) {
     const url = proxyUrl(input.baseUrl || LOCAL_DEFAULTS[provider])
     if (!isLoopbackUrl(url)) throw Error(invalidUrl)
@@ -66,6 +69,26 @@ function connection(input) {
   return { provider, token, model, alternate, baseUrl: provider === 'proxy' ? proxyUrl(input.baseUrl) : '' }
 }
 
+// The model list uses the same address and key rules as a saved connection,
+// but it does not need a model yet.
+export function catalogRequest(input) {
+  const { provider, token, baseUrl } = connection({ ...input, model: 'catalog', alternate: '' })
+  if (provider === 'anthropic')
+    return {
+      provider,
+      token,
+      url: new URL('https://api.anthropic.com/v1/models?limit=1000'),
+      headers: { 'x-api-key': token, 'anthropic-version': '2023-06-01' },
+    }
+  const url =
+    provider === 'deepseek'
+      ? new URL('https://api.deepseek.com/models')
+      : provider === 'openai'
+        ? new URL('https://api.openai.com/v1/models')
+        : endpoint(baseUrl, 'models')
+  return { provider, token, url, headers: token ? { Authorization: 'Bearer ' + token } : {} }
+}
+
 export function draftConfig(input, base = {}) {
   const { provider, token, baseUrl, model, alternate } = connection(input)
   // Neither the project .env nor inherited variables may fill missing keys.
@@ -73,7 +96,7 @@ export function draftConfig(input, base = {}) {
   if (provider === 'deepseek') return loadConfig(devNull, { ...local, DEEPSEEK_API_KEY: token })
   if (provider === 'anthropic')
     return loadConfig(devNull, { ...local, ANTHROPIC_API_KEY: token, ANTHROPIC_MODEL: model })
-  if (provider === 'openrouter' || provider === 'ollama' || provider === 'lmstudio')
+  if (FIXED_BASES[provider] || provider === 'ollama' || provider === 'lmstudio')
     return loadConfig(devNull, { ...local, CHAT_BASE_URL: baseUrl, CHAT_MODEL: model, CHAT_API_KEY: token })
   return loadConfig(devNull, {
     ...local,

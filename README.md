@@ -80,6 +80,8 @@ FreeDive works in ordinary desktop apps. It does not need a special canvas or pl
   - **Tool keys and spoken numbers.** “Press F” and “press T” pick tools. Speech recognition writes numbers as words, so “click five hundred, seven hundred” and “type forty” now become digits.
   - **An open list beats the field above it.** With the font style list open, “click bold” picks the list entry, not the current value shown in the field.
   - **Control keeps running when the Dock or Stage Manager moves.** Only a change to the screen's size, scale or rotation ends it now, or locking the screen.
+- **Use any AI model, or none.** The first screen asks one question: **Cloud AI** (paste one key for DeepSeek, OpenAI, Anthropic, Gemini, OpenRouter or another compatible service), **On this computer** (Ollama or LM Studio, free and private) or **No AI** (built-in offline commands). **Find models** lists the models your key or local server offers, and **Where do I get a key?** opens the right page.
+- **Let your AI apps use FreeDive.** Under **Settings → AI apps & agents (MCP)**, one click adds FreeDive to Claude Desktop, Cursor or Codex, and copy buttons cover Claude Code, VS Code and any other MCP app. The setup holds no password, and one switch cuts every app off. Then ask your AI chat to use FreeDive, and you still approve each click. [MCP guide](docs/mcp.md)
 - **Your Open Skydive setup keeps working.** Old `SKYDIVE_*` settings in `.env` or launchers are still read, and an already downloaded speech pack is reused instead of fetched again.
 - **MCP tool names changed** from `skydive_*` to `freedive_*`. Update any agent prompts that name the tools. [MCP guide](docs/mcp.md)
 - **New name and icon.** Full list in the [changelog](CHANGELOG.md).
@@ -91,7 +93,7 @@ FreeDive works in ordinary desktop apps. It does not need a special canvas or pl
 You need the [desktop app](#download), the free [LibreOffice](https://www.libreoffice.org/download/), [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html) with English data for OCR, and English menus. No API key is needed. This works best on Linux with X11; on macOS and Windows desktop control is still experimental.
 
 1. Open FreeDive and choose **Download · 134 MB** to get the offline speech pack.
-2. Open the practice canvas and choose **Control desktop**. Choose **Local commands**, enable **Find labels with local OCR**, turn off **Guide only** and click **Enable desktop**.
+2. Open the practice canvas and choose **Control my computer**. Choose **Built-in commands (offline)**, enable **Click buttons by name (offline)**, turn off **Guide only** and click **Enable desktop**.
 3. Open a new Writer document and click inside the page. Click the microphone in the FreeDive bar.
 4. Say the four sentences from the [table above](#workflows), one at a time. Check each step and click **Approve**. On a Mac, “control S” presses Command+S.
 5. Look for **Friday rooftop party** in the Title style and `rooftop party.odt` in your Documents folder.
@@ -121,8 +123,8 @@ Desktop control needs X11 on Linux. On Wayland, use the practice canvas or [swit
 
 ### After installation, control your browser without a key
 
-1. Download the [field guide](docs/field-guide.html?raw=true) and open it in a browser. On the desktop canvas choose **Control desktop → Select area** and drag around the page.
-2. Choose **Local commands**, turn off **Guide only** and click **Enable desktop**.
+1. Download the [field guide](docs/field-guide.html?raw=true) and open it in a browser. On the desktop canvas choose **Control my computer → Select area** and drag around the page.
+2. Choose **Built-in commands (offline)**, turn off **Guide only** and click **Enable desktop**.
 3. Click the page to focus it. Enter `find then type "Sunset Ridge"` in the floating bar, press Enter and approve each step. Look for the departure time **17:40**.
 
 <a id="build"></a>
@@ -143,8 +145,8 @@ npm start
 
 **To use a vision model**
 
-1. **Choose a mode.** Start with **Single** and enter your DeepSeek API key. By default, **Dual** also shares workspace screenshots and transcripts with Valen to check intent, click targets and results.
-2. **Choose what to share.** Close private windows first. **Allow screenshots and desktop control** shares the entire primary display. To share less, configure your connection under **More settings** first, then select an area.
+1. **Choose a model.** On the first screen choose **Cloud AI** and paste a key, or **On this computer** for Ollama or LM Studio. Start with **Single**. By default, **Dual** also shares workspace screenshots and transcripts with Valen to check intent, click targets and results.
+2. **Choose what to share.** Close private windows first. **Allow screenshots and desktop control** shares the entire primary display. To share less, configure your connection under **Settings → Connect an AI model** first, then select an area.
 3. **Give a command.** Type directly, or download the 134 MB speech pack and click the microphone. Focus the target window. Try `Circle the search box` first.
 
 **Pause or exit.** Review the target before each click. Keystrokes go to the focused window. Move the pointer to pause. Press **Esc** once to interrupt, or twice within a second to exit desktop control.
@@ -159,7 +161,7 @@ npm start
 
 ## Development and integrations
 
-- [Connect Claude Code, Codex or Cursor over MCP](docs/mcp.md) · [Testing](docs/testing.md) · [Performance](docs/performance.md) · [Build installers](docs/packaging.md#build-from-source) · [Changelog](CHANGELOG.md)
+- [Use FreeDive from Claude, Cursor, Codex or VS Code over MCP](docs/mcp.md), in one click from **Settings → AI apps & agents** · [Testing](docs/testing.md) · [Performance](docs/performance.md) · [Build installers](docs/packaging.md#build-from-source) · [Changelog](CHANGELOG.md)
 - By default, Dual mode sends its checks to the hosted [Valen-Decision](https://github.com/Valen-Team/Valen) service. To use another server, see [Environment variables](.env.example).
 
 ## Credits

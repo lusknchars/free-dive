@@ -13,6 +13,16 @@ export function isLoopbackUrl(value) {
   }
 }
 
+// Gemini cannot turn reasoning off, and its thinking counts toward the output
+// limit. Ask for little reasoning and leave room for the answer.
+export function isGeminiUrl(value) {
+  try {
+    return (value instanceof URL ? value : new URL(String(value))).hostname === 'generativelanguage.googleapis.com'
+  } catch {
+    return false
+  }
+}
+
 // Generic OpenAI-compatible Chat Completions vision planner (Ollama, LM Studio,
 // OpenRouter, Qwen-VL, etc.). Empty API keys are permitted on loopback hosts only.
 export async function planChatVision(provider, task, image, signal, send = fetch) {
@@ -30,10 +40,12 @@ export async function planChatVision(provider, task, image, signal, send = fetch
   const headers = { 'Content-Type': 'application/json' }
   if (key) headers.Authorization = 'Bearer ' + key
   const shortReview = task.reviewing && isDeepSeekTextModel(model)
+  const gemini = isGeminiUrl(url)
   const body = {
     model,
     temperature: 0,
-    max_tokens: shortReview ? 192 : 1400,
+    max_tokens: gemini ? 4096 : shortReview ? 192 : 1400,
+    ...(gemini && { reasoning_effort: 'low' }),
     ...(shortReview && { thinking: { type: 'disabled' } }),
     messages: [
       { role: 'system', content: task.reviewing ? reviewerInstructions : instructions },

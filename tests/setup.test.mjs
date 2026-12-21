@@ -327,7 +327,7 @@ test('each selected adapter receives only its own credential', () => {
 
 test('a retired encrypted provider can be replaced or cleared without migrating its key', (t) => {
   const { start, safeStorage, file } = fixture(t)
-  const payload = JSON.stringify({ provider: 'gemini', token: 'retired-secret' })
+  const payload = JSON.stringify({ provider: 'retired-service', token: 'retired-secret' })
   const checksum = createHash('sha256').update(payload).digest('hex')
   const encrypted = safeStorage.encryptString(JSON.stringify({ payload, checksum })).toString('base64')
   const record = JSON.stringify({ version: 1, encrypted })
@@ -336,7 +336,7 @@ test('a retired encrypted provider can be replaced or cleared without migrating 
   assert.equal(setup.status().unreadable, true)
   assert.equal(setup.config, base)
   assert.equal(readFileSync(file, 'utf8'), record)
-  assert.throws(() => setup.save({ provider: 'gemini', token: 'retired-secret' }), /provider/)
+  assert.throws(() => setup.save({ provider: 'retired-service', token: 'retired-secret' }), /provider/)
   setup.save({ provider: 'deepseek', token: 'new-secret', persist: true })
   assert.equal(start().config.deepseekKey, 'new-secret')
   assert.doesNotMatch(JSON.stringify(start().config), /retired-secret/)

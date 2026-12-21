@@ -6,7 +6,7 @@ import { showReport } from './activity.mjs'
 import { icons } from './icons.mjs'
 import { ink } from './ink.mjs'
 import { anchors, bounds, canvasControls, perform, setupLab, cancelLab } from './lab.mjs'
-import { createLaunch, preferredBrain, dualDisclosure } from './launch.mjs'
+import { createLaunch, preferredBrain, dualDisclosure, DEFAULT_MODELS, LOCAL_URLS, findModels } from './launch.mjs'
 import { openMic, endMic } from './media.mjs'
 
 const $ = (id) => document.getElementById(id)
@@ -117,11 +117,15 @@ function refresh() {
         ? '输入新的指令以调整…'
         : cfg.desktop && cfg.mode === 'local' && cfg.guide
           ? '试试“圈出 500,500 中心”'
-          : native
-            ? '说出或输入你想做的事…'
-            : en
-              ? 'Type a command…'
-              : '输入你想做的事…',
+          : cfg.desktop && cfg.mode === 'local'
+            ? cfg.localOcr
+              ? '试试“点击 保存”或“向下滚动”…'
+              : '试试“向下滚动”或“新建标签页”…'
+            : native
+              ? '说出或输入你想做的事…'
+              : en
+                ? 'Type a command…'
+                : '输入你想做的事…',
   )
 }
 
@@ -376,14 +380,14 @@ function notice() {
   } else if (desktop) {
     parts.push(
       en
-        ? 'Local mode works offline. Coordinates run from 0 to 1000. Try “mark 500,500 Center”.'
-        : '本地模式不连接模型。坐标范围为 0 到 1000，例如“圈出 500,500 中心”。',
+        ? 'Built-in commands work offline, with no AI. Try “scroll down”, “new tab”, “undo” or “type hello”. Turn on “Click buttons by name” to say “click Save”.'
+        : '内置指令离线可用，不连接 AI。试试“向下滚动”“新建标签页”“撤销”或“输入 你好”。开启“本地文字定位”后可以说“点击 保存”。',
     )
   } else {
     parts.push(
       en
-        ? 'Try “Use forest then change title to The Summit”. Local mode works offline.'
-        : '可试试“换成松林，然后把标题改成 远山”。本地模式不连接模型。',
+        ? 'Try “Use forest then change title to The Summit”. Built-in commands work offline.'
+        : '可试试“换成松林，然后把标题改成 远山”。内置指令不连接模型。',
     )
   }
   if (mode === 'valen')
@@ -844,6 +848,13 @@ if (native) {
       }
     },
     practice: () => field.focus({ preventScroll: true }),
+    agents() {
+      if (!settingsOpen) showSettings()
+      $('modelHelp').open = false
+      $('agentsBox').open = true
+      $('agentsBox').scrollIntoView({ block: 'nearest' })
+      $('agentsOn').focus()
+    },
   })
   $('home').onclick = async () => {
     if (settingsOpen) closeSettings()
@@ -862,23 +873,14 @@ if (native) {
     const localChat = provider === 'ollama' || provider === 'lmstudio'
     const needsBase = provider === 'proxy' || localChat
     const fixedModel = provider === 'deepseek' ? 'deepseek-flash' : null
-    const defaultModels = {
-      openai: 'gpt-5-mini',
-      anthropic: 'claude-sonnet-4-5',
-      openrouter: 'anthropic/claude-sonnet-4.5',
-      ollama: 'qwen2.5vl',
-      lmstudio: 'qwen2.5-vl-7b-instruct',
-      proxy: 'deepseek-v4.1-flash',
-    }
-    const defaultUrls = {
-      ollama: 'http://127.0.0.1:11434/v1',
-      lmstudio: 'http://127.0.0.1:1234/v1',
-    }
     $('baseLabel').hidden = $('baseUrl').hidden = $('baseUrl').disabled = !needsBase
     $('baseUrl').required = needsBase
-    $('baseUrl').value = defaultUrls[provider] || ''
-    $('modelId').value = fixedModel || defaultModels[provider] || 'gpt-5-mini'
+    $('baseUrl').value = LOCAL_URLS[provider] || ''
+    $('modelId').value = fixedModel || DEFAULT_MODELS[provider] || 'gpt-5-mini'
     $('modelId').readOnly = !!fixedModel
+    $('findModels').hidden = !!fixedModel
+    $('modelChoices').replaceChildren()
+    $('findNote').hidden = true
     $('secondLabel').hidden =
       $('secondModel').hidden =
       $('secondModel').disabled =
@@ -989,6 +991,109 @@ if (native) {
     if ($('providerForm').reportValidity()) updateConnection('testConnection')
   }
   $('clearConnection').onclick = () => updateConnection('clearConnection')
+  $('findModels').onclick = async () => {
+    const { provider, baseUrl, token } = draft()
+    $('findModels').disabled = true
+    try {
+      await findModels(
+        call,
+        { provider, baseUrl, token },
+        { list: $('modelChoices'), note: $('findNote'), input: $('modelId') },
+      )
+    } finally {
+      $('findModels').disabled = false
+    }
+  }
+  // AI apps (MCP clients) such as Claude, Cursor, Codex and VS Code.
+  const agentApps = { claudeDesktop: 'Claude Desktop', cursor: 'Cursor', codex: 'Codex' }
+  function showAgents(status) {
+    const on = !!status.enabled
+    $('agentsOn').checked = on
+    $('agentsOn').disabled = !!status.managed
+    $('agentsState').textContent = t(on ? '已开启' : '已关闭')
+    $('agentsState').dataset.on = on ? 'yes' : 'no'
+    $('agentsStatus').textContent = status.managed
+      ? t('由 FREEDIVE_MCP_PORT 环境变量管理。')
+      : on
+        ? t('FreeDive 打开时，已添加的 AI 应用可以连接。')
+        : t('AI 应用现在无法使用 FreeDive。')
+    for (const button of document.querySelectorAll('#agentsBox [data-app]')) {
+      const found = !!status.apps?.[button.dataset.app]
+      button.textContent = (en ? 'Add to ' : '添加到 ') + agentApps[button.dataset.app]
+      button.disabled = !found
+      button.title = found ? '' : t('这台电脑上没有找到这个应用')
+    }
+  }
+  async function loadAgents() {
+    try {
+      showAgents(await call('agents'))
+    } catch (e) {
+      report(e)
+    }
+  }
+  function agentResult(text, error) {
+    $('agentsResult').hidden = false
+    $('agentsResult').dataset.error = error ? 'yes' : 'no'
+    $('agentsResult').textContent = text
+  }
+  $('agentsBox').hidden = false
+  $('agentsBox').ontoggle = () => {
+    if ($('agentsBox').open) loadAgents()
+  }
+  $('agentsOn').onchange = async () => {
+    $('agentsOn').disabled = true
+    try {
+      showAgents(await call('setAgents', $('agentsOn').checked))
+    } catch (e) {
+      agentResult(connectionMessage(e.message), true)
+      loadAgents()
+    }
+  }
+  for (const button of document.querySelectorAll('#agentsBox [data-app]'))
+    button.onclick = async () => {
+      const app = button.dataset.app
+      button.disabled = true
+      $('agentSnippet').hidden = true
+      try {
+        const code = await call('addAgent', app)
+        const name = agentApps[app]
+        const messages = {
+          added: en ? `Added to ${name}. Restart ${name} to use FreeDive.` : `已添加到 ${name}。重启 ${name} 后即可使用 FreeDive。`,
+          updated: en ? `${name} already had FreeDive. Updated it.` : `${name} 已有 FreeDive，已更新。`,
+          missing: en ? `${name} was not found on this computer.` : `这台电脑上没有找到 ${name}。`,
+          unreadable: en
+            ? `Could not safely change the ${name} settings file. Copy the JSON below and add it yourself.`
+            : `无法安全修改 ${name} 的设置文件。请复制下方 JSON 手动添加。`,
+        }
+        agentResult(messages[code] ?? messages.unreadable, code !== 'added' && code !== 'updated')
+      } catch (e) {
+        agentResult(connectionMessage(e.message), true)
+      } finally {
+        await loadAgents()
+      }
+    }
+  for (const button of document.querySelectorAll('#agentsBox [data-copy]'))
+    button.onclick = async () => {
+      const key = button.dataset.copy
+      try {
+        const status = await call('agents')
+        if (!status.enabled && !status.managed) showAgents(await call('setAgents', true))
+        const copied = await call('copyAgent', key)
+        $('agentSnippet').textContent = status.snippets[key]
+        $('agentSnippet').hidden = false
+        const where = {
+          claudeCode: t('已复制。粘贴到终端并按回车。'),
+          vscode:
+            caps.platform === 'win32'
+              ? t('已复制。粘贴到项目的 .vscode/mcp.json。')
+              : t('已复制。粘贴到终端并按回车。'),
+          json: t('已复制。粘贴到 AI 应用的 MCP 设置文件，例如 Cursor 的 ~/.cursor/mcp.json。'),
+        }
+        agentResult(copied ? where[key] : t('无法复制，请手动选中下方文字。'), !copied)
+      } catch (e) {
+        agentResult(connectionMessage(e.message), true)
+      }
+    }
   $('unlockConnection').onclick = () => updateConnection('unlockConnection')
   $('doctorBox').hidden = false
   async function loadDoctor() {

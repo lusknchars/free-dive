@@ -17,7 +17,7 @@ Check the yellow background, **08.24** and the sticker. **Export** saves an edit
 ## 2. Find a departure time without an API key
 
 1. Download the [sample field guide](field-guide.html?raw=true). Open it in a browser on your primary display.
-2. In the desktop app, choose **Control desktop → Select area** and drag around the page. Choose **Local commands**, turn off **Guide only** and click **Enable desktop**.
+2. In the desktop app, choose **Control my computer → Select area** and drag around the page. Choose **Built-in commands (offline)**, turn off **Guide only** and click **Enable desktop**.
 3. Click the page to focus it. Enter `find then type "Sunset Ridge"` in the floating bar. Press Enter.
 4. Check the target window. **Approve** the Find shortcut and text separately. Look for “Sunset Ridge” highlighted beside **17:40**.
 
@@ -37,7 +37,7 @@ During a task, say “Revise: keep the title but use the evening slot.” A reco
 
 **Choose what to share**
 
-- **Selected area** — Start with **More settings → Model connection**. Choose a provider, enter your key and click **Test connection → Use connection**. Choose **Select area**, check the selection and click **Allow screenshots & control**.
+- **Selected area** — Start with **Settings → Connect an AI model**. Choose a provider, enter your key and click **Test connection → Use connection**. Choose **Select area**, check the selection and click **Allow screenshots & control**.
 - **Entire primary display** — Enter your **DeepSeek API key** on the launch screen. Verify the provider and click **Allow screenshots and desktop control**.
 
 With the field guide visible, try `Circle the start time`. Review each proposed click before approving.
@@ -61,7 +61,7 @@ Choose **Set up speech → Download speech pack** on the canvas or **Download ·
 
 ## 5. Repeat the voice demos
 
-[View the timestamped commands and action counts](examples/voice-commands.md). For the first two recordings, use the [current source](../README.md#build), English menus and Tesseract with English data. Select the app as in section 2. Under **Speech and action options**, enable **Find labels with local OCR** and turn off **Guide only**. Drag the bar to the bottom right and start the microphone. Check each target before approval and let each command finish.
+[View the timestamped commands and action counts](examples/voice-commands.md). For the first two recordings, use the [current source](../README.md#build), English menus and Tesseract with English data. Select the app as in section 2. Under **Speech and action options**, enable **Click buttons by name (offline)** and turn off **Guide only**. Drag the bar to the bottom right and start the microphone. Check each target before approval and let each command finish.
 
 **[Edit a PPTX](media/impress-voice.mp4?raw=true)**　Open a copy of the [original deck](examples/Studio.pptx?raw=true) in LibreOffice Impress. Focus the first slide.
 
