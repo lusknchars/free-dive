@@ -152,13 +152,16 @@ test('a model list returns only clean IDs that can see images, and constant code
 })
 
 test('agent setup snippets point at the bridge file and never hold a token', () => {
-  const server = serverCommand({
+  const root = '/Applications/FreeDive.app/Contents/Resources/app'
+  const built = serverCommand({
     execPath: '/Applications/FreeDive.app/Contents/MacOS/FreeDive',
-    root: '/Applications/FreeDive.app/Contents/Resources/app',
+    root,
     file: '/Users/me/Library/Application Support/FreeDive/agent-bridge.json',
   })
-  assert.deepEqual(server.args, ['/Applications/FreeDive.app/Contents/Resources/app/desktop/mcp.mjs'])
-  assert.equal(server.env.ELECTRON_RUN_AS_NODE, '1')
+  // The script path uses the separator of the computer running the test.
+  assert.deepEqual(built.args, [join(root, 'desktop', 'mcp.mjs')])
+  assert.equal(built.env.ELECTRON_RUN_AS_NODE, '1')
+  const server = { ...built, args: [root + '/desktop/mcp.mjs'] }
   const s = agentSnippets(server, 'darwin')
   assert.equal(
     s.claudeCode,
