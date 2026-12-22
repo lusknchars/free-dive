@@ -101,7 +101,8 @@ async function point({ x, y }, press = false) {
     hand.move({ x: x - 30, y })
     await pause(150)
     hand.move({ x, y })
-    await pause(500)
+    // People press sooner than they look around.
+    await pause(press ? 250 : 500)
     if (!press) return
     hand.button('left', true, { x, y })
     await pause(70)
@@ -345,7 +346,7 @@ async function write(program) {
       await point(await place('#allow'), true)
     }
     const { error, data } = await result
-    assert.deepEqual([error, data?.outcome], [null, 'done'])
+    if (data?.outcome !== 'done') throw Error(`${goal}: ${error ?? `${data.outcome}, ${data.text}`}`)
   }
   try {
     if (windows) {
