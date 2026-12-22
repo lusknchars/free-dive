@@ -36,6 +36,7 @@ function harness(t, overrides = {}) {
     blur: () => {
       state.panelFocused = false
     },
+    ...overrides.panel,
   }
   const control = new Control(
     { screen: { getPrimaryDisplay: () => display } },
@@ -48,6 +49,7 @@ function harness(t, overrides = {}) {
       ...overrides.callbacks,
     },
     () => driver,
+    overrides.os,
   )
   t.after(() => control.close())
   return { state, control, driver }
@@ -163,4 +165,142 @@ test('Control observes physical mouse button pressed during doubleClick inter-cl
     /松开鼠标/,
   )
   assert.equal(state.events.filter((e) => e[0] === 'button' && e[2] === true).length, 1)
+})
+
+test('Control.restore activates target before blurring panel on win32', async (t) => {
+  const calls = []
+  const { state, control } = harness(t, {
+    os: 'win32',
+    driver: {
+      activate(id) {
+        assert.equal(state.panelFocused, true)
+        calls.push(['activate', id])
+        state.foreground = id
+      },
+    },
+    panel: {
+      blur() {
+        calls.push(['blur'])
+        state.panelFocused = false
+      },
+    },
+  })
+  state.panelFocused = true
+  state.foreground = null
+  await control.restore(new AbortController().signal)
+  assert.deepEqual(calls, [['activate', 10], ['blur']])
+
+  // When SetForegroundWindow synchronously deactivates the panel, skip redundant blur().
+  const syncCalls = []
+  const sync = harness(t, {
+    os: 'win32',
+    driver: {
+      activate(id) {
+        assert.equal(sync.state.panelFocused, true)
+        syncCalls.push(['activate', id])
+        sync.state.panelFocused = false
+        sync.state.foreground = id
+      },
+    },
+    panel: {
+      blur() {
+        syncCalls.push(['blur'])
+        sync.state.panelFocused = false
+      },
+    },
+  })
+  sync.state.panelFocused = true
+  sync.state.foreground = null
+  await sync.control.restore(new AbortController().signal)
+  assert.deepEqual(syncCalls, [['activate', 10]])
+})
+
+test('Control.restore preserves blur-before-activate order on non-win32 platforms', async (t) => {
+  for (const os of ['darwin', 'linux']) {
+    const calls = []
+    const { state, control } = harness(t, {
+      os,
+      driver: {
+        activate(id) {
+          assert.equal(state.panelFocused, false)
+          calls.push(['activate', id])
+          state.foreground = id
+        },
+      },
+      panel: {
+        blur() {
+          calls.push(['blur'])
+          state.panelFocused = false
+        },
+      },
+    })
+    state.panelFocused = true
+    state.foreground = null
+    await control.restore(new AbortController().signal)
+    assert.deepEqual(calls, [['blur'], ['activate', 10]])
+  }
+})
+
+test('Control.restore handles unfocused panel, missing target, and activation failure safely', async (t) => {
+  const calls = []
+  const { state, control } = harness(t, {
+    os: 'win32',
+    driver: {
+      activate(id) {
+        calls.push(['activate', id])
+      },
+    },
+    panel: {
+      blur() {
+        calls.push(['blur'])
+        state.panelFocused = false
+      },
+    },
+  })
+
+  // Unfocused/hidden panel returns immediately without touching target, blur, or activate.
+  state.panelFocused = false
+  control.target = null
+  await control.restore(new AbortController().signal)
+  assert.deepEqual(calls, [])
+
+  // Focused panel with missing target rejects before blur or activate.
+  state.panelFocused = true
+  await assert.rejects(control.restore(new AbortController().signal), /请先切换到需要操作的窗口/)
+  assert.deepEqual(calls, [])
+  assert.equal(state.panelFocused, true)
+
+  // Activation failure on win32 propagates without blurring the panel.
+  const failCalls = []
+  const failing = harness(t, {
+    os: 'win32',
+    driver: {
+      activate(id) {
+        failCalls.push(['activate', id])
+        throw Error('无法确认目标窗口，已取消输入')
+      },
+    },
+    panel: {
+      blur() {
+        failCalls.push(['blur'])
+        failing.state.panelFocused = false
+      },
+    },
+  })
+  failing.state.panelFocused = true
+  await assert.rejects(failing.control.restore(new AbortController().signal), /无法确认目标窗口/)
+  assert.deepEqual(failCalls, [['activate', 10]])
+  assert.equal(failing.state.panelFocused, true)
+
+  // Foreground mismatch after activation rejects cleanly.
+  const mismatch = harness(t, {
+    os: 'win32',
+    driver: {
+      activate() {
+        mismatch.state.foreground = 99
+      },
+    },
+  })
+  mismatch.state.panelFocused = true
+  await assert.rejects(mismatch.control.restore(new AbortController().signal), /无法确认目标窗口/)
 })

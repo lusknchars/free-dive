@@ -2,18 +2,32 @@
 // on Windows. No test reads the real keyboard, moves a cursor or opens a window.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { openWindows } from '../desktop/windows.mjs'
+import {
+  SM_CXVIRTUALSCREEN,
+  SM_CYVIRTUALSCREEN,
+  SM_XVIRTUALSCREEN,
+  SM_YVIRTUALSCREEN,
+  openWindows,
+  readGuiFocus,
+  readVirtualScreen,
+  virtualMousePoint,
+} from '../desktop/windows.mjs'
 import { keys } from '../src/actions.mjs'
 
-function fixture() {
+const MOVE_VIRTUAL = 0x0001 | 0x4000 | 0x8000
+
+function fixture({
+  asyncTick = false,
+  virtualScreen = { left: 0, top: 0, width: 1920, height: 1080 },
+  withMetric = true,
+  dipToScreenPoint = ({ x, y }) => ({ x: Math.round(x * 1.5), y: Math.round(y * 1.5) }),
+} = {}) {
   const monitor = {
     point: { x: 20, y: 42 },
     getCursorScreenPoint() {
       return { ...this.point }
     },
-    dipToScreenPoint({ x, y }) {
-      return { x: Math.round(x * 1.5), y: Math.round(y * 1.5) }
-    },
+    dipToScreenPoint,
   }
   const env = {
     batches: [],
@@ -23,6 +37,7 @@ function fixture() {
     pid: process.pid + 1,
     held: new Set(),
     tick: 7,
+    clock: 1000,
     accepts: [],
   }
   const api = {
@@ -35,9 +50,18 @@ function fixture() {
     },
     cursor(x, y) {
       env.moves.push([x, y])
-      env.tick++
+      if (!asyncTick) env.tick++
       return true
     },
+    ...(withMetric && {
+      metric: (index) =>
+        ({
+          [SM_XVIRTUALSCREEN]: virtualScreen.left,
+          [SM_YVIRTUALSCREEN]: virtualScreen.top,
+          [SM_CXVIRTUALSCREEN]: virtualScreen.width,
+          [SM_CYVIRTUALSCREEN]: virtualScreen.height,
+        })[index],
+    }),
     lastInput: () => env.tick,
     state: (key) => (env.held.has(key) ? -32768 : 0),
     send(n, data, size) {
@@ -49,14 +73,21 @@ function fixture() {
           if (packet.readUInt32LE() === 1)
             return [packet.readUInt16LE(8), packet.readUInt16LE(10), packet.readUInt32LE(12)]
           assert.equal(packet.readUInt32LE(), 0)
-          return [packet.readUInt32LE(20), packet.readInt32LE(16)]
+          const flags = packet.readUInt32LE(20)
+          if (flags & 1) {
+            assert.equal(packet.readInt32LE(16), 0)
+            return [flags, packet.readInt32LE(8), packet.readInt32LE(12)]
+          }
+          assert.equal(packet.readInt32LE(8), 0)
+          assert.equal(packet.readInt32LE(12), 0)
+          return [flags, packet.readInt32LE(16)]
         }),
       )
-      env.tick++
+      if (!asyncTick) env.tick++
       return env.accepts.shift() ?? n
     },
   }
-  const driver = openWindows({ screen: monitor }, null, api)
+  const driver = openWindows({ screen: monitor }, null, api, () => env.clock)
   return { env, monitor, driver, api }
 }
 
@@ -69,9 +100,10 @@ test('Win64 mouse coordinates use the Electron display conversion, including dur
   driver.button('right', false)
   driver.wheel(180)
   driver.wheel(-1)
-  assert.deepEqual(env.moves, [[75, 180]])
+  assert.deepEqual(env.moves, [])
   assert.deepEqual(env.batches.flat(), [
     [2, 0],
+    [MOVE_VIRTUAL, Math.round((75 * 65535) / 1919), Math.round((180 * 65535) / 1079)],
     [4, 0],
     [8, 0],
     [16, 0],
@@ -207,4 +239,270 @@ test('Windows checks external approval callback before each text batch even when
   assert.equal(checks, 2)
   assert.equal(env.batches.length, 1)
   assert.equal(env.batches[0].length, 24)
+})
+
+test('Windows allows zero hwndFocus for key and type while still aborting focus changes', async () => {
+  const { env, driver } = fixture()
+  env.focused = 0n
+  let checks = 0
+  driver.key('enter')
+  assert.deepEqual(env.batches[0], [
+    [13, 0, 0],
+    [13, 0, 2],
+  ])
+  await driver.type('123456789012ok', new AbortController().signal, () => {
+    checks++
+  })
+  assert.equal(checks, 2)
+  assert.equal(env.batches.length, 3)
+
+  for (const next of [101n, null]) {
+    const { env: e, driver: d } = fixture()
+    e.focused = 0n
+    const pending = d.type('x'.repeat(40), new AbortController().signal)
+    e.focused = next
+    await assert.rejects(pending, /无法确认目标窗口，已取消输入/)
+    assert.equal(e.batches.length, 1)
+  }
+
+  const { env: e2, driver: d2 } = fixture()
+  e2.focused = 0n
+  const pendingFg = d2.type('x'.repeat(40), new AbortController().signal)
+  e2.active++
+  await assert.rejects(pendingFg, /无法确认目标窗口，已取消输入/)
+  assert.equal(e2.batches.length, 1)
+
+  const { env: e3, driver: d3 } = fixture()
+  const pendingLost = d3.type('x'.repeat(40), new AbortController().signal)
+  e3.focused = 0n
+  await assert.rejects(pendingLost, /无法确认目标窗口，已取消输入/)
+  assert.equal(e3.batches.length, 1)
+})
+
+test('Windows still rejects key and type when GetGUIThreadInfo fails (focus === null)', async () => {
+  const { env, driver } = fixture()
+  env.focused = null
+  assert.throws(() => driver.key('enter'), /无法确认目标窗口，已取消输入/)
+  await assert.rejects(driver.type('sample', new AbortController().signal), /无法确认目标窗口，已取消输入/)
+  assert.deepEqual(env.batches, [])
+})
+
+test('readGuiFocus resets the reused GUITHREADINFO buffer and cbSize before each call', () => {
+  const gui = Buffer.alloc(72, 0xff)
+  const seen = []
+  const first = readGuiFocus((threadId, buf) => {
+    seen.push({ threadId, cbSize: buf.readUInt32LE(0), zeroed: buf.subarray(4).every((b) => b === 0) })
+    buf.writeBigUInt64LE(42n, 8)
+    buf.writeBigUInt64LE(101n, 16)
+    buf[71] = 0xab
+    return 1
+  }, gui)
+  assert.equal(first, 101n)
+
+  const second = readGuiFocus((threadId, buf) => {
+    seen.push({ threadId, cbSize: buf.readUInt32LE(0), zeroed: buf.subarray(4).every((b) => b === 0) })
+    return 1
+  }, gui)
+  assert.equal(second, 0n)
+
+  gui.writeBigUInt64LE(999n, 16)
+  const failed = readGuiFocus((threadId, buf) => {
+    seen.push({ threadId, cbSize: buf.readUInt32LE(0), zeroed: buf.subarray(4).every((b) => b === 0) })
+    return 0
+  }, gui)
+  assert.equal(failed, null)
+  assert.deepEqual(seen, [
+    { threadId: 0, cbSize: 72, zeroed: true },
+    { threadId: 0, cbSize: 72, zeroed: true },
+    { threadId: 0, cbSize: 72, zeroed: true },
+  ])
+})
+
+test('Windows does not consume unobserved hardware input when sending a shortcut', () => {
+  const { driver, env } = fixture()
+  driver.sample()
+  env.tick++
+  assert.throws(() => driver.key('enter'), /检测到手动按键/)
+  assert.equal(env.batches.length, 0)
+  assert.equal(driver.sample().typing, true)
+  assert.equal(driver.sample().typing, false)
+})
+
+test('Windows cancels text if manual input arrives during the final focus check', async () => {
+  const { driver, env } = fixture()
+  driver.sample()
+  await assert.rejects(driver.type('draft', new AbortController().signal, () => env.tick++), /检测到手动按键/)
+  assert.equal(env.batches.length, 0)
+  assert.equal(driver.sample().typing, true)
+})
+
+test('Windows stops before the next text batch on hardware input between samples', async () => {
+  const { driver, env } = fixture()
+  driver.sample()
+  const typing = driver.type('123456789012second', new AbortController().signal)
+  env.tick++
+  await assert.rejects(typing, /检测到手动按键/)
+  assert.equal(env.batches.length, 1)
+  assert.equal(driver.sample().typing, true)
+})
+
+test('Windows preserves unobserved user input across move and wheel', () => {
+  const { driver, env } = fixture()
+  driver.sample()
+  env.tick++
+  driver.move({ x: 30, y: 40 })
+  assert.equal(driver.sample().typing, true)
+  assert.equal(driver.sample().typing, false)
+
+  env.tick++
+  driver.wheel(180)
+  assert.equal(driver.sample().typing, true)
+  assert.equal(driver.sample().typing, false)
+})
+
+test('Windows absorbs a delayed SendInput tick without masking later user input', async () => {
+  const { driver, env } = fixture({ asyncTick: true })
+  driver.sample()
+
+  // wheel() returns before the kernel RIT updates GetLastInputInfo.
+  driver.wheel(180)
+  env.clock += 4
+  assert.equal(driver.sample().typing, false)
+  env.clock += 12
+  env.tick++
+  assert.equal(driver.sample().typing, false)
+
+  // A subsequent real keystroke is still reported immediately.
+  env.clock += 8
+  env.tick++
+  assert.equal(driver.sample().typing, true)
+  assert.equal(driver.sample().typing, false)
+
+  // If the grace window expires without a delayed tick, later user input is reported.
+  driver.wheel(-180)
+  env.clock += 80
+  env.tick++
+  assert.equal(driver.sample().typing, true)
+
+  // Multi-batch typing tolerates a delayed RIT tick between chunks.
+  const pending = driver.type('123456789012ok', new AbortController().signal)
+  env.clock += 10
+  env.tick++
+  await pending
+  assert.equal(env.batches.length, 4)
+})
+
+test('Windows close is idempotent and suppresses release failures under UIPI', () => {
+  const { driver, env } = fixture()
+  driver.button('left', true)
+  env.accepts.push(0)
+  assert.doesNotThrow(() => driver.close())
+  assert.equal(env.batches.length, 2)
+  assert.deepEqual(env.batches[1], [[4, 0]])
+  assert.doesNotThrow(() => driver.close())
+  assert.equal(env.batches.length, 2)
+})
+
+test('screen positions map to 0 to 65535 across all monitors, clamped, and never divide by zero', () => {
+  const primary = { left: 0, top: 0, width: 1920, height: 1080 }
+  assert.deepEqual(virtualMousePoint(0, 0, primary), { dx: 0, dy: 0 })
+  assert.deepEqual(virtualMousePoint(1919, 1079, primary), { dx: 65535, dy: 65535 })
+  // A second monitor to the left of and above the primary one.
+  const both = { left: -1920, top: -1080, width: 3840, height: 2160 }
+  assert.deepEqual(virtualMousePoint(-1920, -1080, both), { dx: 0, dy: 0 })
+  assert.deepEqual(virtualMousePoint(0, 0, both), {
+    dx: Math.round((1920 * 65535) / 3839),
+    dy: Math.round((1080 * 65535) / 2159),
+  })
+  assert.deepEqual(virtualMousePoint(-5000, 9999, both), { dx: 0, dy: 65535 })
+  assert.deepEqual(virtualMousePoint(10, 50, { left: 10, top: 0, width: 1, height: 101 }), { dx: 0, dy: 32768 })
+  assert.equal(virtualMousePoint(10, 10, null), null)
+  assert.equal(virtualMousePoint(10, 10, { ...primary, width: 0 }), null)
+  assert.equal(virtualMousePoint(NaN, 10, primary), null)
+})
+
+test('the size of all monitors comes from the system and is refused when it makes no sense', () => {
+  const seen = []
+  const sizes = {
+    [SM_XVIRTUALSCREEN]: -1920,
+    [SM_YVIRTUALSCREEN]: -360,
+    [SM_CXVIRTUALSCREEN]: 3840,
+    [SM_CYVIRTUALSCREEN]: 1440,
+  }
+  const bounds = readVirtualScreen((index) => {
+    seen.push(index)
+    return sizes[index]
+  })
+  assert.deepEqual(seen, [76, 77, 78, 79])
+  assert.deepEqual(bounds, { left: -1920, top: -360, width: 3840, height: 1440 })
+  assert.equal(readVirtualScreen(undefined), null)
+  assert.equal(readVirtualScreen(() => 0), null)
+  assert.equal(readVirtualScreen(() => NaN), null)
+})
+
+test('Windows moves and drags across monitors of different scale with real move events', () => {
+  // Left monitor: 2560x1440 at 100%, at (-2560, -360). Primary: 1920x1080 at 150%.
+  const { driver, env } = fixture({
+    virtualScreen: { left: -2560, top: -360, width: 4480, height: 1440 },
+    dipToScreenPoint: ({ x, y }) =>
+      x < 0 ? { x: Math.round(x), y: Math.round(y) } : { x: Math.round(x * 1.5), y: Math.round(y * 1.5) },
+  })
+  driver.move({ x: -1280, y: -180 }, false)
+  driver.button('left', true)
+  driver.move({ x: -100, y: 0 }, true)
+  driver.move({ x: 640, y: 360 }, true)
+  driver.button('left', false)
+  assert.deepEqual(env.moves, [])
+  assert.deepEqual(env.batches.flat(), [
+    [MOVE_VIRTUAL, Math.round((1280 * 65535) / 4479), Math.round((180 * 65535) / 1439)],
+    [2, 0],
+    [MOVE_VIRTUAL, Math.round((2460 * 65535) / 4479), Math.round((360 * 65535) / 1439)],
+    [MOVE_VIRTUAL, Math.round((3520 * 65535) / 4479), Math.round((900 * 65535) / 1439)],
+    [4, 0],
+  ])
+  // A refused move throws, and the held button can still be released.
+  driver.button('left', true)
+  env.accepts.push(0)
+  assert.throws(() => driver.move({ x: 200, y: 200 }, true), /Windows/)
+  driver.button('left', false)
+  assert.deepEqual(env.batches.at(-1), [[4, 0]])
+})
+
+test('Windows does not take its own delayed pointer moves for the user', () => {
+  const { driver, env } = fixture({ asyncTick: true })
+  driver.sample()
+  // The system counts the move a little later, even when the pointer stays where it was.
+  driver.move({ x: 20, y: 42 }, false)
+  env.clock += 5
+  assert.equal(driver.sample().typing, false)
+  env.clock += 10
+  env.tick++
+  assert.equal(driver.sample().typing, false)
+  driver.button('left', true)
+  driver.move({ x: 50, y: 80 }, true)
+  env.clock += 12
+  env.tick++
+  assert.equal(driver.sample().typing, false)
+  driver.button('left', false)
+  env.clock += 10
+  env.tick++
+  assert.equal(driver.sample().typing, false)
+  // A real key press right after it still counts.
+  env.clock += 8
+  env.tick++
+  assert.equal(driver.sample().typing, true)
+  assert.equal(driver.sample().typing, false)
+})
+
+test('Windows falls back to SetCursorPos only when the size of the monitors is unknown', () => {
+  for (const options of [{ withMetric: false }, { virtualScreen: { left: 0, top: 0, width: 0, height: 0 } }]) {
+    const { driver, env } = fixture(options)
+    driver.move({ x: 50, y: 120 }, true)
+    assert.deepEqual(env.moves, [[75, 180]])
+    assert.deepEqual(env.batches, [])
+  }
+  const { driver, env } = fixture({ dipToScreenPoint: () => ({ x: NaN, y: 10 }) })
+  assert.throws(() => driver.move({ x: 10, y: 10 }), /Windows/)
+  assert.deepEqual(env.moves, [])
+  assert.deepEqual(env.batches, [])
 })

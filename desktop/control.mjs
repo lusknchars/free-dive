@@ -11,13 +11,14 @@ function contains(rect, p) {
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 
 export class Control {
-  constructor(platform, panel, callbacks, adapter) {
+  constructor(platform, panel, callbacks, adapter, os = process.platform) {
     this.panel = panel
     this.events = callbacks
+    this.os = os
     this.display = platform.screen.getPrimaryDisplay()
     this.screen = platform.screen
     this.area = viewport(this.display.bounds, callbacks.region)
-    const open = adapter ?? { darwin: openMac, linux: openX11, win32: openWindows }[process.platform]
+    const open = adapter ?? { darwin: openMac, linux: openX11, win32: openWindows }[os]
     if (!open) throw Error('此系统暂不支持控制桌面')
     this.driver = open(platform, this.display)
     try {
@@ -80,8 +81,15 @@ export class Control {
     if (!this.panel.isFocused()) return
     const target = this.target
     if (!target) throw Error('请先切换到需要操作的窗口')
-    this.panel.blur()
-    this.driver.activate(target)
+    if (this.os === 'win32') {
+      // Activate while the panel still holds Win32 foreground rights; calling
+      // blur() first triggers the foreground lock and rejects SetForegroundWindow.
+      this.driver.activate(target)
+      if (this.panel.isFocused()) this.panel.blur()
+    } else {
+      this.panel.blur()
+      this.driver.activate(target)
+    }
     for (let i = 0; i < 20; i++) {
       await delay(25, signal)
       if (!this.panel.isFocused() && this.driver.foreground() === target) return
@@ -121,7 +129,7 @@ export class Control {
       if (!contains(this.area, p)) throw Error('请将鼠标移回工作区')
     }
     const fastSingle =
-      process.platform === 'linux' && cfg.speed === 'fast' && a.name === 'click' && !a[ocrTarget]
+      this.os === 'linux' && cfg.speed === 'fast' && a.name === 'click' && !a[ocrTarget]
     const move = async (dest, dragging) => {
       const end = toPoint(dest, this.area)
       guard(end)
