@@ -27,7 +27,8 @@ import { Control } from './control.mjs'
 import { Pill } from './pill.mjs'
 import { AccessibilityTree, confirmControl, pickControl } from './accessibility.mjs'
 import { adoptLegacyEnv, adoptSettingsFile, defaultVisionSlot, loadConfig, modelMenu, registerShortcut, selectModel } from './config.mjs'
-import { createOcrReader, matchingLabels, readNear, resolveLabel } from './ocr.mjs'
+import { createOcrReader, matchingLabels, readNear, recognize, resolveLabel } from './ocr.mjs'
+import { SystemOcr, textReaders } from './system-ocr.mjs'
 import { screenRows, textPlan } from './text-model.mjs'
 import { executionSettings, nativePlanner as createNativePlanner, visualReviewer } from './native-route.mjs'
 import { landmarks } from './landmarks.mjs'
@@ -108,6 +109,19 @@ const accessibility =
         }),
       )
 
+// Macs can read a picture themselves, about twice as fast as Tesseract and with
+// nothing to install. Whoever names a Tesseract in the settings gets that one.
+const systemOcr =
+  process.platform === 'darwin' && !process.env.FREEDIVE_TESSERACT
+    ? new SystemOcr(() =>
+        electron.utilityProcess.fork(fileURLToPath(new URL('./system-ocr-helper.mjs', import.meta.url)), [], {
+          serviceName: 'FreeDive text reader',
+          stdio: 'ignore',
+        }),
+      )
+    : null
+const readers = textReaders(systemOcr)
+
 // A spoken control name resolved through the accessibility tree, or null.
 // With `near`, the approved point after hovering, it only confirms that point.
 async function accessibleTarget(command, signal, near) {
@@ -170,7 +184,7 @@ let win,
   shortcut = '',
   voiceShortcut = ''
 const speech = new SpeechPool()
-const ocr = createOcrReader()
+const ocr = createOcrReader(readers.screen)
 let mic = false,
   openedMicAt = -Infinity,
   utteranceId = 0,
@@ -607,16 +621,41 @@ const host = {
       }
       if (near) throw Error('目标已移动，已取消点击，请重新下令')
     }
-    const frame = await image(signal)
-    const labels = await ocr.scan(frame, signal, config.ocrLang)
-    timing('locateOcr', started)
-    // Only the post-hover check passes an approved point. A highlighted
-    // label may then be confirmed in place, never searched for elsewhere.
-    if (near && control && matchingLabels(command.label, labels).length === 0) {
-      const found = await readNear(frame, command.label, near, signal, config.ocrLang, electron.nativeImage)
+    if (near && control) {
+      // The check after hovering. The label only has to be there still, under
+      // the approved point, so read that strip and not the whole screen. A
+      // highlighted label is confirmed in place, never searched for elsewhere.
+      const frame = await image(signal)
+      const found = await readNear(
+        frame,
+        command.label,
+        near,
+        signal,
+        config.ocrLang,
+        electron.nativeImage,
+        readers.strip,
+        readers.zoom,
+      )
+      timing('locateNear', started)
       if (found) return { name: command.gesture, ...found, review: 'OCR · ' + command.label, [ocrTarget]: command.label }
+      return resolveLabel(command, await ocr.scan(frame, signal, config.ocrLang))
     }
-    return resolveLabel(command, labels)
+    // The menu or page that has the label can still be opening. Look three
+    // times, a tenth of a second apart. An unchanged picture is not read twice.
+    for (let look = 1; ; look++) {
+      const frame = await image(signal)
+      let labels = await ocr.scan(frame, signal, config.ocrLang)
+      const missing = !matchingLabels(command.label, labels).length
+      // Tesseract, if it is there, may see what the Mac has missed.
+      if (missing && look === 3 && systemOcr)
+        labels = await recognize(frame, signal, config.ocrLang).catch(() => labels)
+      signal.throwIfAborted()
+      if (!missing || look === 3) {
+        timing('locateOcr', started)
+        return resolveLabel(command, labels)
+      }
+      await delay(100, signal)
+    }
   },
   previewAnnotation(a) {
     if (control) mark(a)
@@ -1443,6 +1482,7 @@ async function configure(options, notify = true) {
     if (settings.desktop !== wasDesktop) veil()
     if (settings.desktop) {
       accessibility?.warm()
+      systemOcr?.warm()
       control = new Control(electron, pill, {
         region,
         overlay: mark,
@@ -1601,6 +1641,7 @@ async function openBridge(port, token) {
         throw error
       }
     },
+    read: (image, signal, language) => ocr.scan(image, signal, language || config.ocrLang),
     annotate: (a) => {
       mayAct()
       if (!overlay || overlay.isDestroyed()) throw Error(controlOff)
@@ -2071,6 +2112,7 @@ if (pillFirst && opener) app.whenReady().then(() => askAgent(opener))
 app.on('window-all-closed', () => app.quit())
 app.on('will-quit', () => {
   accessibility?.close()
+  systemOcr?.close()
   bridge?.close()
   globalShortcut.unregisterAll()
 })

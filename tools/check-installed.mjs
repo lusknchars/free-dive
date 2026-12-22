@@ -4,7 +4,7 @@
 // pictures of the screen. All of that changes the computer, so it only runs on a
 // throwaway one, such as a CI runner.
 import assert from 'node:assert/strict'
-import { execFile, spawn } from 'node:child_process'
+import { execFile, fork, spawn } from 'node:child_process'
 import { appendFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync } from 'node:fs'
 import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -16,6 +16,8 @@ import { _electron } from 'playwright-core'
 import { answerFile, bridgeFile, readAnswer } from '../desktop/agents.mjs'
 import { createLauncher, pause, userData } from '../desktop/launcher.mjs'
 import { openMac } from '../desktop/macos.mjs'
+import { matchingLabels, readBoxes } from '../desktop/ocr.mjs'
+import { SystemOcr } from '../desktop/system-ocr.mjs'
 import { openWindows } from '../desktop/windows.mjs'
 import { openX11 } from '../desktop/x11.mjs'
 import { mcpFiles, unpack } from './build-mcp.mjs'
@@ -322,6 +324,37 @@ async function allow(place) {
   assert.equal(await leave(), 0)
 }
 
+// --- A Mac reads the text on the screen by itself, without another program ---
+
+async function readText(program) {
+  const helper = join(program, '..', '..', 'Resources', 'app', 'desktop', 'system-ocr-helper.mjs')
+  const reader = new SystemOcr(
+    () => {
+      const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
+      const child = fork(helper, [], { execPath: program, env })
+      child.postMessage = (message) => child.connected && child.send(message)
+      return child
+    },
+    { timeout: 60_000, firstTimeout: 60_000 },
+  )
+  try {
+    const picture = readFileSync(new URL('../tests/note.jpg', import.meta.url))
+    const times = []
+    let table
+    for (let i = 0; i < 4; i++) {
+      const start = performance.now()
+      table = await reader.read(picture, undefined, 'eng')
+      // These Macs are virtual and can lack the chip that this needs.
+      if (!table) return say('this virtual Mac cannot read text')
+      times.push(Math.round(performance.now() - start))
+    }
+    assert.equal(matchingLabels('Save note', readBoxes(table)).length, 1, table)
+    say(`the installed app reads the text in a picture (${times.join(', ')} ms)`)
+  } finally {
+    reader.close()
+  }
+}
+
 // --- The AI app writes and saves a note, and the user approves each step ---
 
 async function write(program) {
@@ -365,6 +398,8 @@ async function write(program) {
     assert.equal(readFileSync(note, 'utf8').trim(), text)
     await picture('written')
     say('an AI app has written and saved a note without a wrong letter, with a real click for each step')
+    await step('Click into the note', { name: 'click', x: 500, y: 300 })
+    say('a click of FreeDive has reached its place')
     assert.equal(await leave(), 0)
   } finally {
     editor.kill()
@@ -426,7 +461,8 @@ try {
   await allow(await refuse(program))
   await quit()
   // Only a person can turn on Accessibility on a Mac.
-  if (!mac) await write(program)
+  if (mac) await readText(program)
+  else await write(program)
   if (windows) await update(program)
   if (!mac && !windows) await wayland(program)
   say('FreeDive works on this computer')

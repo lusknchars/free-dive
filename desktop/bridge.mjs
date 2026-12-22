@@ -75,6 +75,7 @@ export function startBridge({
   status,
   start,
   observe,
+  read,
   annotate,
   act,
   submit,
@@ -92,7 +93,7 @@ export function startBridge({
       if (!res.writableEnded) ac.abort(Error('Client disconnected'))
     })
     try {
-      const path = new URL(req.url || '/', 'http://127.0.0.1').pathname
+      const { pathname: path, searchParams } = new URL(req.url || '/', 'http://127.0.0.1')
       const from = caller(req)
       if (req.method === 'GET' && path === '/v1/status') {
         return send(res, 200, { ok: true, ...(await status?.()) })
@@ -103,7 +104,11 @@ export function startBridge({
       }
       if (req.method === 'GET' && path === '/v1/observe') {
         const image = await observe(ac.signal, from)
-        return send(res, 200, { ok: true, image })
+        // Also the words in it, if asked for and if this computer can read them.
+        const words = searchParams.has('text')
+          ? await read?.(image, ac.signal, searchParams.get('text')).catch(() => undefined)
+          : undefined
+        return send(res, 200, { ok: true, image, words })
       }
       if (req.method === 'POST' && path === '/v1/annotate') {
         const body = await readJson(req)

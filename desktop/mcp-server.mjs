@@ -183,7 +183,7 @@ export function createFileBridgeClient(file, { fetcher = fetch, read = (f) => re
         throw Error(NOT_RUNNING)
       }
     }
-  const calls = ['status', 'start', 'observe', 'annotate', 'act', 'submit', 'stop', 'withdraw']
+  const calls = ['status', 'start', 'observe', 'read', 'annotate', 'act', 'submit', 'stop', 'withdraw']
   return Object.fromEntries(calls.map((n) => [n, via(n)]))
 }
 
@@ -245,6 +245,8 @@ export function createBridgeClient({
     status: (signal) => call('GET', '/v1/status', undefined, signal),
     start: (signal) => call('POST', '/v1/start', {}, signal),
     observe: async (signal) => (await call('GET', '/v1/observe', undefined, signal)).image,
+    // The picture and the words in it. FreeDive 0.6.0 and older leave out the words.
+    read: (language, signal) => call('GET', '/v1/observe?text=' + encodeURIComponent(language), undefined, signal),
     annotate: (actions, signal) => call('POST', '/v1/annotate', { actions }, signal),
     act: (actions, goal, signal) => call('POST', '/v1/act', { actions, goal }, signal),
     submit: (command, signal) => call('POST', '/v1/act', { command }, signal),
@@ -313,9 +315,11 @@ export const TOOLS = [
       properties: {
         include_ocr: {
           type: 'boolean',
-          description: 'Also list the words on the screen with their positions. Needs Tesseract on this computer.',
+          description:
+            'Also list the words on the screen with their positions. Works at once on a Mac, needs Tesseract on ' +
+            'Windows and Linux.',
         },
-        ocr_lang: { type: 'string', description: 'Tesseract language code, such as eng or eng+chi_sim.' },
+        ocr_lang: { type: 'string', description: 'Language of the words, such as eng or eng+chi_sim.' },
         ...image,
       },
     },
@@ -450,7 +454,7 @@ export const TOOLS = [
         goal: { type: 'string', description: 'What this step is for, in a few words the user understands.' },
         live: { type: 'boolean', description: 'true does it. Without it this is only a preview.' },
         observe: { type: 'boolean', description: 'Also return a new picture of the screen after the step.' },
-        ocr_lang: { type: 'string', description: 'Tesseract language code for clicks on a label.' },
+        ocr_lang: { type: 'string', description: 'Language for clicks on a label, such as eng or eng+chi_sim.' },
         ...image,
       },
     },
@@ -636,14 +640,14 @@ export function createMcpServer({
 
     if (name === 'freedive_observe') {
       if (!ownImage) await needScreen(signal, notify)
-      const dataUrl = await getImage(args, signal)
+      const lang = args.ocr_lang || env.FREEDIVE_OCR_LANG || 'eng'
+      // FreeDive reads the text itself: a Mac needs nothing installed for that.
+      const seen = args.include_ocr && !ownImage && bridge?.read ? await bridge.read(lang, signal) : {}
+      const dataUrl = seen.image ?? (await getImage(args, signal))
       signal.throwIfAborted()
       const { mimeType, data } = splitDataUrl(dataUrl)
       const meta = { source: args.image_url || args.image_path ? 'input' : bridge ? 'bridge' : 'native', mimeType }
-      if (args.include_ocr) {
-        const lang = args.ocr_lang || env.FREEDIVE_OCR_LANG || 'eng'
-        meta.ocr = await ocr.scan(dataUrl, signal, lang)
-      }
+      if (args.include_ocr) meta.ocr = seen.words ?? (await ocr.scan(dataUrl, signal, lang))
       return { content: [{ type: 'image', data, mimeType }, say(meta)] }
     }
 

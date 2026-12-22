@@ -801,7 +801,9 @@ export class Session {
           task.pending[0]?.name === 'locate')
       ) {
         const simple = ['move', 'type', 'mark', 'clear'].includes(a.name)
-        const fastClick = !task.local && a.name === 'click' && task.frame != null
+        // A name that is not on the screen yet is looked for again, so a
+        // local click does not have to wait for the slowest menu.
+        const fastClick = a.name === 'click' && (task.local || task.frame != null)
         const settleMs = simple ? 72 : fastClick ? 80 : 160
         await delay(cfg.speed === 'fast' ? settleMs : 160, signal)
       }

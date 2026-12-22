@@ -149,6 +149,20 @@ export class Control {
     }
   }
 
+  // Nothing is pressed before the system itself shows the pointer on the target.
+  // That takes a few milliseconds, or much longer on a busy computer. So look
+  // again instead of waiting for the slowest one every time.
+  async arrive(end, settle, signal) {
+    const latest = performance.now() + 72
+    for (let pause = settle; ; pause = 8) {
+      await delay(pause, signal)
+      this.observe()
+      signal.throwIfAborted()
+      if (distance(end, this.sample) <= 3) return
+      if (performance.now() >= latest) throw Error('指针偏离目标，已停止')
+    }
+  }
+
   async perform(a, cfg, signal, assertFocus, beforePress) {
     signal.throwIfAborted()
     this.assertDisplay()
@@ -181,8 +195,7 @@ export class Control {
       if (contains(this.panel.getBounds(), p)) throw Error('操作位置被控制条遮挡，请拖动控制条后重试')
       if (!contains(this.area, p)) throw Error('请将鼠标移回工作区')
     }
-    const fastSingle =
-      this.os === 'linux' && cfg.speed === 'fast' && a.name === 'click' && !a[ocrTarget]
+    const direct = cfg.speed === 'fast' && a.name !== 'drag'
     const move = async (dest, dragging) => {
       const end = toPoint(dest, this.area)
       guard(end)
@@ -193,14 +206,10 @@ export class Control {
         this.synthetic = [...(this.synthetic ?? []).slice(-5), { ...p, time: performance.now() }]
         this.driver.move(p, dragging)
       }
-      const direct = cfg.speed === 'fast' && a.name !== 'drag'
       if (direct) emit(end)
       else await tween(this.sample, end, cfg.speed, signal, emit)
-      // Fast X11 single clicks still verify actual pointer position before mouse-down.
-      await delay(fastSingle ? 8 : direct && !a[ocrTarget] ? 18 : 36, signal)
-      this.observe()
-      signal.throwIfAborted()
-      if (distance(end, this.sample) > 3) throw Error('指针偏离目标，已停止')
+      // The app under the pointer can change its look before the last check of a name.
+      await this.arrive(end, !direct ? 36 : a[ocrTarget] ? 18 : 8, signal)
     }
     if (a.x != null) await move(a, false)
     if (a.name === 'move') return
@@ -236,7 +245,7 @@ export class Control {
       try {
         this.driver.button(button, true, this.sample, count)
         if (a.name === 'drag') await move({ x: a.x2, y: a.y2 }, true)
-        else await delay(fastSingle ? 16 : 38, signal)
+        else await delay(direct && a.name === 'click' ? 16 : 38, signal)
       } finally {
         this.release()
       }
