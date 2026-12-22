@@ -1,72 +1,134 @@
-# Use FreeDive from other agents (MCP)
+# Plug FreeDive into AI agents (MCP)
 
-The FreeDive source tree includes a zero-dependency stdio [Model Context Protocol](https://modelcontextprotocol.io/) server (`desktop/mcp.mjs`) so coding agents such as **Claude Code**, **Codex** and **Cursor** can observe the screen, locate any UI element or icon via **Valen-Decision** (free API, no key required), ask structured screen questions, draw live annotations, and trigger desktop actions through FreeDive's approval gate.
+FreeDive is also an MCP server. MCP ([Model Context Protocol](https://modelcontextprotocol.io/)) is the common way to give an AI app new tools. With FreeDive plugged in, your agent can see your main screen, click, type, scroll and draw on it. You approve every click in the pill.
 
-## Easiest: set it up from the app
+There are three ways. All of them give the same tools.
 
-1. Open FreeDive and go to **Settings → AI apps & agents (MCP)**. From the start screen, click **Use FreeDive from Claude, Cursor or another AI app**.
-2. Click **Add to Claude Desktop**, **Add to Cursor** or **Add to Codex**. A button is grayed out when that app is not installed. For **Claude Code**, **VS Code** or any other MCP app, click its copy button and paste the result where the note says.
-3. Restart the AI app. In FreeDive, click **Control my computer**.
-4. In the AI app, ask for something like “Use FreeDive to open my Downloads folder”. You still approve each click in FreeDive.
+| | Good for | Needs |
+| --- | --- | --- |
+| [One line](#one-line) | Any AI app | Node.js 20.3 or newer, internet |
+| [From the pill](#from-the-pill) | Computers without Node.js | The FreeDive app |
+| [From a source checkout](#from-source) | Working on FreeDive | Node.js 22.12 or newer |
 
-How it works:
+An AI chat in a web browser cannot start programs on your computer. Use its desktop app or its command-line version.
 
-- Adding an app turns on **Let AI apps use FreeDive**. The app then opens a bridge on `127.0.0.1` with a random port and a 64-character token, and saves both in `agent-bridge.json` in FreeDive's user data folder (readable only by you).
-- The AI app's config only names that file (`FREEDIVE_BRIDGE_FILE`), never the token. A config you share or commit carries no secret. Turning the switch off deletes the file, which cuts off every AI app at once.
-- The config runs FreeDive's own program as Node (`ELECTRON_RUN_AS_NODE=1`), so installed builds need no separate Node.js.
-- One-click setup edits only the `free-dive` entry and keeps every other server. The first time it changes a config file, it keeps a copy next to it ending in `.free-dive.bak`. For Codex it writes one marked block and never touches a `free-dive` table it did not write. If a file cannot be read safely, nothing is changed and FreeDive shows the setup to paste yourself.
-- `freedive_status` tells the AI app whether FreeDive is open and whether screen control is on.
+## One line
 
-When `FREEDIVE_MCP_PORT` and `FREEDIVE_MCP_TOKEN` are set, they manage the bridge instead and the switch is locked.
+**[One-click buttons and ready lines for each app](https://lusknchars.github.io/free-dive/connect.html)**. Here are the same lines to copy. FreeDive does not have to be installed yet.
 
-## Quick setup (standalone, zero API key)
-
-Use a checkout containing `desktop/mcp.mjs` and Node.js 22.12+. Installers built from this version on include the server too; the copy buttons in the app give the exact command for your install. On Linux, standalone capture uses X11 with ImageMagick's `import` or `scrot`. For OCR, install Tesseract and the language data you need.
-
-**Screen sharing.** Standalone capture can read the entire display. Observation returns the image to the connected MCP client. Locate and visual decision requests send the image and prompts to the configured Valen endpoint, which defaults to a hosted service. For a text-only decision, provide `text` and omit image inputs and screen capture. Set `include_screen: true` to attach the screen to a text prompt. Use a local endpoint for private material.
-
-### Claude Code
+**Claude Code**
 
 ```sh
-claude mcp add free-dive -- node /path/to/free-dive/desktop/mcp.mjs
+claude mcp add --scope user free-dive -- npx -y --allow-remote=all https://github.com/lusknchars/free-dive/releases/latest/download/free-dive-mcp.tgz
 ```
 
-### Codex (`~/.codex/config.toml`)
+**Codex and the ChatGPT desktop app** (they share one settings file)
 
-```toml
-[mcp_servers.free-dive]
-command = "node"
-args = ["/path/to/free-dive/desktop/mcp.mjs"]
+```sh
+codex mcp add free-dive -- npx -y --allow-remote=all https://github.com/lusknchars/free-dive/releases/latest/download/free-dive-mcp.tgz
 ```
 
-### Cursor (`.cursor/mcp.json`)
+**Gemini CLI**
+
+```sh
+gemini mcp add -s user free-dive npx -y --allow-remote=all https://github.com/lusknchars/free-dive/releases/latest/download/free-dive-mcp.tgz
+```
+
+**OpenCode**
+
+```sh
+opencode mcp add free-dive --global -- npx -y --allow-remote=all https://github.com/lusknchars/free-dive/releases/latest/download/free-dive-mcp.tgz
+```
+
+**Any other app** that takes MCP servers
 
 ```json
 {
   "mcpServers": {
     "free-dive": {
-      "command": "node",
-      "args": ["/path/to/free-dive/desktop/mcp.mjs"]
+      "command": "npx",
+      "args": ["-y", "--allow-remote=all", "https://github.com/lusknchars/free-dive/releases/latest/download/free-dive-mcp.tgz"]
     }
   }
 }
 ```
 
+**Claude Desktop** needs no line. Download [free-dive.mcpb](https://github.com/lusknchars/free-dive/releases/latest/download/free-dive.mcpb) and double-click it.
+
+Restart the AI app if it was open. Then ask: “Use FreeDive to open my Downloads folder.”
+
+- `npx` comes with Node.js. It downloads the MCP server, about 46 KB, from the latest FreeDive release each time the AI app starts it. So the server stays up to date by itself, and it needs internet at that moment.
+- `--allow-remote=all` lets npm 12 and newer run a file from a web address. Older versions ignore it.
+- The download holds one readable script. It finds and opens FreeDive, or offers to install it.
+
+<a id="from-the-pill"></a>
+
+## From the pill, without Node.js
+
+1. Open FreeDive and click the parachute in the pill.
+2. Under **Plug into your AI app**, click your app. The card lists the ones it finds on your computer: Claude Code, Claude Desktop, Cursor, ChatGPT & Codex, VS Code, Gemini CLI and LM Studio.
+3. For every other app, click **Other app**. FreeDive copies the setup, and you paste it into the MCP settings of that app.
+4. Restart the AI app if it was open.
+
+These settings start FreeDive's own program, so they need neither Node.js nor internet.
+
+## What you will see
+
+<img src="media/ask-en.png" width="448" alt="The pill asks: Claude Code wants to use FreeDive. It can see your main screen and suggest steps. You approve every click. Not now, or Allow.">
+
+1. **FreeDive opens and asks once.** Nothing is shared before you click **Allow**. After **Not now** the app stays out until it starts again, or until you ask it to use FreeDive after all.
+2. **The pill shows who is looking.** When the agent takes a picture of your main screen, its name appears in the pill. The picture goes to that app and its AI service, so close private windows first.
+3. **You approve each step.** Clicks, keys, typing and dragging wait for **Approve**. Scrolling, moving the pointer and drawing do not.
+4. **You can take over.** Move the mouse to pause, press **Esc** to stop, or press it twice to put FreeDive away. The next time an agent needs FreeDive, it asks you again.
+
+If FreeDive is not on the computer yet, the agent offers to install it, about 150 MB, and waits for your yes.
+
+**To cut every app off**, click the parachute, then **All settings → AI apps & agents (MCP)**, and turn off **Let AI apps use FreeDive**.
+
 ## Tools
 
 | Tool | What it does |
 | --- | --- |
-| `freedive_status` | Reports whether the FreeDive app is reachable, whether screen control is on and whether Guide only is on. Call it first. |
-| `freedive_observe` | Captures the primary display (or reads `image_path` / `image_url`), returns an MCP image block and optional local Tesseract OCR labels (`include_ocr: true`). |
-| `freedive_locate` | Locates any UI element, icon or button by description via **Valen-Decision** `bbox` and returns normalized `0..1000` coordinates `(x, y, width, height)` plus confidence. Set `annotate: true` to circle it on screen when connected to the desktop bridge. |
-| `freedive_decide` | Asks 1–8 typed questions (`predicate`, `choice`, `score`, `bbox`) about the current screen in a single forward pass via **Valen-Decision**. |
-| `freedive_annotate` | Draws click-through visual overlays (`mark`, `arrow`, `draw`, `clear`) without clicking. Dry-run when standalone; live on screen when connected to the desktop bridge. |
-| `freedive_act` | Validates desktop actions (`click`, `doubleClick`, `rightClick`, `move`, `drag`, `scroll`, `type`, `key`, `wait`) or natural English/Chinese local commands (`command`). Runs in **dry-run** by default; set `live: true` with an active desktop bridge to execute through FreeDive's approval gate and pointer takeover monitor. |
-| `freedive_stop` | Cancels pending MCP requests. When connected, stops the active desktop task and clears overlays through the bridge. |
+| `freedive_status` | Says whether FreeDive is ready and how the last step went. `wait: true` answers when the step has ended, or after 45 seconds. |
+| `freedive_start` | Opens FreeDive and asks the user for permission. The other tools do this by themselves the first time. With `install: true` it installs FreeDive, only after the user said yes. |
+| `freedive_observe` | Takes a picture of the main screen. `include_ocr: true` adds the text it finds with [Tesseract](packaging.md#desktop-features). `image_path` or `image_url` reads a picture instead of the screen. |
+| `freedive_act` | Does a step: `click`, `doubleClick`, `rightClick`, `move`, `drag`, `scroll`, `type`, `key` or `wait` in `actions`, or plain words in `command`, such as “scroll down” or “new tab”. Without `live: true` it only shows a preview. `observe: true` also returns a new picture. |
+| `freedive_annotate` | Draws on the screen without clicking: `mark`, `arrow`, `draw` and `clear`. |
+| `freedive_stop` | Stops the current step, takes back open questions and clears the drawings. `clear: false` keeps them. |
+| `freedive_locate` | Finds one button, icon or field from a description. Only for models that cannot see pictures: the picture goes to the Valen-Decision service, free and without a key. |
+| `freedive_decide` | Answers 1 to 8 typed questions (`predicate`, `choice`, `score`, `bbox`) about the screen or a text, with the same service. With `text` alone no screen is sent, unless you add `include_screen: true`. |
 
-## Live desktop bridge (annotations & approved control)
+Positions run from 0 to 1000 across the picture: `x` from left to right, `y` from top to bottom.
 
-The in-app switch above is the simple way. To manage the bridge yourself instead (keeping Guide-only mode, click approval, pointer takeover and double-`Esc` exit intact), start the desktop app with a loopback port and random Bearer token:
+`freedive_act` answers when the step has ended, or after 45 seconds, and says how it went in `outcome`: `done`, `refused`, `stopped`, `taken_over`, `failed` or `replaced`. `waiting` and `running` mean it goes on, so ask `freedive_status` with `wait: true`.
+
+## How it works
+
+- The FreeDive app opens a bridge on `127.0.0.1`, which only programs on your computer can reach. It uses a random port and a 64-character token, and keeps both in `agent-bridge.json` in its user data folder, readable only by you.
+- The settings of an AI app never hold the token. So a setup you share or commit carries no secret, and turning the switch off deletes the file, which cuts off every app at once.
+- The buttons in the pill edit only the `free-dive` entry and keep every other server. The first time FreeDive changes a settings file, it keeps a copy next to it ending in `.free-dive.bak`. For Codex it writes one marked block and never touches a `free-dive` table it did not write. If it cannot read a file safely, it changes nothing and shows the setup to paste yourself.
+- Settings made in the pill run FreeDive's own program as Node (`ELECTRON_RUN_AS_NODE=1`).
+- The server speaks MCP over stdio, versions 2024-11-05 to 2026-07-28.
+
+<a id="from-source"></a>
+
+## From a source checkout
+
+`desktop/mcp.mjs` has no dependencies. You can start it from a checkout with Node.js 22.12 or newer:
+
+```sh
+claude mcp add free-dive -- node /path/to/free-dive/desktop/mcp.mjs
+```
+
+For other apps use `"command": "node"` and `"args": ["/path/to/free-dive/desktop/mcp.mjs"]`.
+
+**Started this way, the server works without the FreeDive app, and nobody asks you first.** It takes pictures of the entire display by itself, and `freedive_act` and `freedive_annotate` only give a preview. On Linux it uses X11 with ImageMagick's `import` or `scrot`. For text on the screen, install Tesseract and the language data you need.
+
+**What goes out.** `freedive_observe` returns the picture to the connected AI app. `freedive_locate` and `freedive_decide` send it with the question to the configured Valen address, which is a hosted service by default. For private material, set `VALEN_API_URL` to a server of your own.
+
+### A bridge with your own port and token
+
+To connect that server to an app you start yourself, give both the same two variables:
 
 ```sh
 export FREEDIVE_MCP_PORT=8766
@@ -74,18 +136,17 @@ export FREEDIVE_MCP_TOKEN="$(openssl rand -hex 32)"
 npm start
 ```
 
-In the app, choose **Annotate desktop** or **Control my computer** and select a working area. Keep **Guide only** enabled for annotations. To run a command that clicks a text label, enable **Click buttons by name (offline)** and turn off **Guide only**. Commands use the local parser even when a cloud model is selected. After taking over, submit a new command to continue.
-
-Pass the same two environment variables (`FREEDIVE_MCP_PORT` and `FREEDIVE_MCP_TOKEN`) to the MCP server process. The bridge binds strictly to `127.0.0.1` and requires `Authorization: Bearer <token>` on every request.
+The bridge then opens as soon as FreeDive starts, and the switch in the settings is locked. It only listens on `127.0.0.1`, and every request needs `Authorization: Bearer <token>`. Approval, pointer takeover and **Esc** work as usual. A `command` is always read by the built-in rules, also when a cloud model is connected.
 
 ## Environment variables
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `VALEN_API_URL` | `https://api.valen-team.workers.dev` | Valen-Decision base URL (free API, keyed API, or local ONNX / GGUF / vLLM / SGLang server). |
-| `VALEN_MODEL` | `valen-2b` | Default Valen-Decision model ID (`valen-0.8b`, `valen-2b`, `valen-4b`, or local model). |
-| `VALEN_API_KEY` | *(none)* | Optional Bearer token when using a keyed Valen endpoint. |
-| `FREEDIVE_OCR_LANG` | `eng` | Default Tesseract language code (e.g. `eng+chi_sim`). |
-| `FREEDIVE_MCP_PORT` | *(disabled)* | Loopback port for the FreeDive desktop bridge (`127.0.0.1`). |
-| `FREEDIVE_MCP_TOKEN` | *(disabled)* | Shared Bearer secret for the desktop bridge. |
-| `FREEDIVE_BRIDGE_FILE` | *(none)* | Path to the `agent-bridge.json` written by the in-app switch. The MCP server reads the port and token from it on every call. |
+| `FREEDIVE_APP` | *(found by itself)* | Full path of the FreeDive program when it is installed somewhere unusual. |
+| `FREEDIVE_BRIDGE_FILE` | *(user data folder)* | Path of the `agent-bridge.json` that FreeDive writes. The server reads the port and token from it on every call. |
+| `FREEDIVE_MCP_PORT` | *(off)* | Port for a bridge you manage yourself. |
+| `FREEDIVE_MCP_TOKEN` | *(off)* | Token for a bridge you manage yourself. |
+| `FREEDIVE_OCR_LANG` | `eng` | Tesseract language, for example `eng+chi_sim`. |
+| `VALEN_API_URL` | `https://api.valen-team.workers.dev` | Address of the Valen-Decision service, or of your own server. |
+| `VALEN_MODEL` | `valen-2b` | Valen-Decision model, for example `valen-0.8b` or `valen-4b`. |
+| `VALEN_API_KEY` | *(none)* | Key for a Valen address that needs one. |

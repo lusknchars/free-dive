@@ -1,6 +1,43 @@
 import { createRequire } from 'node:module'
 import { delay, keys } from '../src/actions.mjs'
 
+const GUI_THREAD_INFO_SIZE = 72 // Win64 GUITHREADINFO
+
+export const SM_XVIRTUALSCREEN = 76
+export const SM_YVIRTUALSCREEN = 77
+export const SM_CXVIRTUALSCREEN = 78
+export const SM_CYVIRTUALSCREEN = 79
+
+export function readGuiFocus(guiThread, gui = Buffer.alloc(GUI_THREAD_INFO_SIZE)) {
+  gui.fill(0)
+  gui.writeUInt32LE(GUI_THREAD_INFO_SIZE, 0)
+  return guiThread(0, gui) ? gui.readBigUInt64LE(16) : null
+}
+
+// All monitors together, in physical pixels. The origin is negative when a
+// monitor stands to the left of or above the primary one.
+export function readVirtualScreen(metric) {
+  if (typeof metric !== 'function') return null
+  const [left, top, width, height] = [
+    SM_XVIRTUALSCREEN,
+    SM_YVIRTUALSCREEN,
+    SM_CXVIRTUALSCREEN,
+    SM_CYVIRTUALSCREEN,
+  ].map((index) => metric(index))
+  if (![left, top, width, height].every(Number.isFinite) || width <= 0 || height <= 0) return null
+  return { left, top, width, height }
+}
+
+// SendInput takes absolute positions as 0 to 65535 across that area.
+export function virtualMousePoint(x, y, bounds) {
+  if (!bounds || !Number.isFinite(x) || !Number.isFinite(y)) return null
+  const { left, top, width, height } = bounds
+  if (![left, top, width, height].every(Number.isFinite) || width <= 0 || height <= 0) return null
+  const normal = (offset, size) =>
+    size <= 1 ? 0 : Math.max(0, Math.min(65535, Math.round((offset * 65535) / (size - 1))))
+  return { dx: normal(x - left, width), dy: normal(y - top, height) }
+}
+
 // Bind only when opening desktop control on Windows. The practice canvas and
 // other operating systems never load user32 or look up any of these symbols.
 function user32() {
@@ -11,8 +48,7 @@ function user32() {
   const owner = lib.func('uint32_t GetWindowThreadProcessId(uintptr_t, _Out_ uint32_t *)')
   const lastInput = lib.func('int GetLastInputInfo(void *)')
   const guiThread = lib.func('int GetGUIThreadInfo(uint32_t, void *)')
-  const gui = Buffer.alloc(72) // Win64 GUITHREADINFO
-  gui.writeUInt32LE(gui.length)
+  const gui = Buffer.alloc(GUI_THREAD_INFO_SIZE)
   const info = Buffer.alloc(8)
   info.writeUInt32LE(info.length)
   return {
@@ -20,13 +56,14 @@ function user32() {
     activate: lib.func('int SetForegroundWindow(uintptr_t)'),
     state: lib.func('int16_t GetAsyncKeyState(int)'),
     cursor: lib.func('int SetCursorPos(int, int)'),
+    metric: lib.func('int GetSystemMetrics(int)'),
     send: lib.func('uint32_t SendInput(uint32_t, const void *, int)'),
     owner(hwnd) {
       const pid = [0]
       return owner(hwnd, pid) ? pid[0] : 0
     },
     focus() {
-      return guiThread(0, gui) ? gui.readBigUInt64LE(16) : null
+      return readGuiFocus(guiThread, gui)
     },
     lastInput() {
       if (!lastInput(info)) throw Error('无法监测本机输入，已停止控制')
@@ -57,12 +94,17 @@ const modifiers = [vk.shift, vk.primary, 0x12, 0x5b, 0x5c]
 const KEY_UP = 2,
   UNICODE = 4,
   EXTENDED_KEY = 1
-const LEFT_DOWN = 2,
+const MOUSE_MOVE = 1,
+  LEFT_DOWN = 2,
   LEFT_UP = 4,
   RIGHT_DOWN = 8,
   RIGHT_UP = 16,
-  WHEEL = 0x800
+  WHEEL = 0x800,
+  VIRTUAL_DESK = 0x4000,
+  ABSOLUTE = 0x8000
+const MOVE_VIRTUAL = MOUSE_MOVE | ABSOLUTE | VIRTUAL_DESK
 const inputError = 'Windows 未接受输入，请检查窗口和权限'
+const SYNTHETIC_GRACE_MS = 50
 
 // Win64 INPUT is 40 bytes. The first DWORD identifies the event type and
 // the union begins at byte 8. Leave time and dwExtraInfo at the system defaults.
@@ -76,21 +118,48 @@ function keyboard(code, flags = 0, scan = 0) {
   return packet
 }
 
-function mouse(flags, delta = 0) {
+function mouse(flags, delta = 0, dx = 0, dy = 0) {
   const packet = Buffer.alloc(INPUT_SIZE)
+  packet.writeInt32LE(dx, 8)
+  packet.writeInt32LE(dy, 12)
   packet.writeInt32LE(delta, 16)
   packet.writeUInt32LE(flags, 20)
   return packet
 }
 
-export function openWindows({ screen }, _display, api = user32()) {
+export function openWindows({ screen }, _display, api = user32(), now = () => performance.now()) {
   let held = null
   let closed = false
   let previous
   let last = api.lastInput()
+  let pendingSynthetic = false
+  let syntheticUntil = 0
   const down = (code) => Boolean(api.state(code) & 0x8000)
   const available = () => {
     if (closed || modifiers.some(down) || down(vk.escape)) throw Error(inputError)
+  }
+  const consumeSynthetic = (tick) => {
+    if (!pendingSynthetic) return false
+    if (now() > syntheticUntil) {
+      pendingSynthetic = false
+      return false
+    }
+    if (tick === last) return false
+    pendingSynthetic = false
+    last = tick
+    return true
+  }
+  const syncAfterSend = (before) => {
+    const after = api.lastInput()
+    if (after !== before) {
+      last = after
+      pendingSynthetic = false
+    } else {
+      // SendInput updates GetLastInputInfo asynchronously on the Raw Input Thread.
+      // Allow the first delayed tick bump within a short window without self-takeover.
+      pendingSynthetic = true
+      syntheticUntil = now() + SYNTHETIC_GRACE_MS
+    }
   }
   const windowId = (hwnd) => {
     const pid = hwnd && api.owner(hwnd)
@@ -99,11 +168,16 @@ export function openWindows({ screen }, _display, api = user32()) {
   const foreground = () => (closed ? null : windowId(api.current()))
   const guardFocus = (target, child) => {
     available()
-    if (!target || !child || foreground() !== target || api.focus() !== child)
+    // GetGUIThreadInfo returns hwndFocus === 0n on success for UWP/WinUI/Terminal
+    // and top-level windows without a child focus handle; null means the call failed.
+    if (!target || child == null || foreground() !== target || api.focus() !== child)
       throw Error('无法确认目标窗口，已取消输入')
   }
 
   function send(packets, kind, heldAfter = held) {
+    const before = api.lastInput()
+    const unobserved = before !== last && !consumeSynthetic(before)
+    if (unobserved && (kind === 'text' || kind === 'shortcut')) throw Error('检测到手动按键，已取消输入')
     const count = packets.length
     const sent = api.send(count, Buffer.concat(packets), INPUT_SIZE)
     if (sent !== count) {
@@ -114,10 +188,11 @@ export function openWindows({ screen }, _display, api = user32()) {
           kind === 'shortcut' ? packets.slice(-Math.min(sent, count - sent)) : sent % 2 ? [packets[sent]] : []
         if (releases.length) api.send(releases.length, Buffer.concat(releases), INPUT_SIZE)
       }
+      if (sent > 0 && !unobserved) syncAfterSend(before)
       throw Error(inputError)
     }
     held = heldAfter
-    last = api.lastInput()
+    if (!unobserved) syncAfterSend(before)
   }
 
   function button(which, pressed) {
@@ -148,6 +223,7 @@ export function openWindows({ screen }, _display, api = user32()) {
       // Only sample aggregate interaction time, Esc, and pointer buttons.
       // No keyboard hooks, key histories or clipboard access.
       const tick = api.lastInput()
+      consumeSynthetic(tick)
       const typing =
         !!previous &&
         tick !== last &&
@@ -162,10 +238,25 @@ export function openWindows({ screen }, _display, api = user32()) {
     },
     move(pos) {
       available()
-      // The controller holds the mouse button through the full drag motion.
       const { x, y } = screen.dipToScreenPoint(pos)
+      if (!Number.isFinite(x) || !Number.isFinite(y)) throw Error(inputError)
+      const mapped = virtualMousePoint(x, y, readVirtualScreen(api.metric))
+      if (mapped) {
+        // Real move events, unlike SetCursorPos: programs see the drag while the
+        // controller holds the button, also across monitors of different scale.
+        send([mouse(MOVE_VIRTUAL, 0, mapped.dx, mapped.dy)], 'mouse')
+        return
+      }
+      const before = api.lastInput()
+      const unobserved = before !== last && !consumeSynthetic(before)
       if (!api.cursor(x, y)) throw Error(inputError)
-      last = api.lastInput()
+      if (!unobserved) {
+        const after = api.lastInput()
+        if (after !== before) {
+          last = after
+          pendingSynthetic = false
+        }
+      }
     },
     button,
     wheel(dy) {
@@ -202,8 +293,17 @@ export function openWindows({ screen }, _display, api = user32()) {
       }
     },
     close() {
+      if (closed) return
       closed = true
-      if (held) button(held, false)
+      if (held) {
+        const current = held
+        held = null
+        try {
+          send([mouse(current === 'right' ? RIGHT_UP : LEFT_UP)], 'mouse', null)
+        } catch {
+          // Best-effort release during teardown; UIPI can reject SendInput.
+        }
+      }
     },
   }
 }

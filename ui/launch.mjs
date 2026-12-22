@@ -15,7 +15,7 @@ export const DEFAULT_MODELS = {
   proxy: 'deepseek-v4.1-flash',
 }
 export const LOCAL_URLS = { ollama: 'http://127.0.0.1:11434/v1', lmstudio: 'http://127.0.0.1:1234/v1' }
-const NAMES = {
+export const NAMES = {
   deepseek: 'DeepSeek',
   openai: 'OpenAI',
   anthropic: 'Anthropic',
@@ -26,7 +26,7 @@ const NAMES = {
 }
 // The saved model slot each service becomes. Everything else is a chat slot.
 const SLOTS = { deepseek: 'deepseek', openai: 'primary', proxy: 'primary', anthropic: 'anthropic' }
-const LIST_STATUS = {
+export const PROBLEMS = {
   access: '请核对密钥和模型访问权限。',
   quota: '请检查余额、配额和请求频率，稍后重试。',
   service: '服务暂不可用，请稍后重试。',
@@ -84,7 +84,7 @@ export async function findModels(call, draft, { list, note, input }) {
       ? connectionMessage(result.message)
       : local && ['network', 'timeout'].includes(result)
         ? t('无法连接本机模型服务。请先打开 Ollama 或 LM Studio。')
-        : t(LIST_STATUS[result] ?? LIST_STATUS.network)
+        : t(PROBLEMS[result] ?? PROBLEMS.network)
 }
 
 // Keep setup separate from the active desktop. Editing the draft, unlocking
@@ -299,6 +299,7 @@ export function createLaunch({ call, connected, settings, practice, agents }) {
     if (visible) {
       setBrain(preferredBrain())
       update()
+      $('launch').scrollTop = 0
     }
   }
 

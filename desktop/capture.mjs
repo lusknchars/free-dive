@@ -1,4 +1,5 @@
-import { frameLayout } from '../src/viewport.mjs'
+import { delay } from '../src/actions.mjs'
+import { frameLayout, largest } from '../src/viewport.mjs'
 
 // Evidence belongs to one local comparison. Keep its quantized thumbnail out
 // of enumerable task data, provider prompts, logs and saved activity reports.
@@ -239,22 +240,58 @@ async function primaryFromDesktop(desktopCapturer, displays, display, signal) {
   return frame.crop({ x: x - left, y: y - top, width, height })
 }
 
+// A screen set to 150 % or 200 % has more real pixels than its size says. Ask
+// for them as far as the finished picture has room: a selected area gets sharp,
+// and the whole screen takes no longer than before.
+function captureSize(display, region) {
+  const { width, height } = display.size
+  const area = region ?? display.size
+  const real = Math.min(display.scaleFactor || 1, 3840 / width, 3840 / height)
+  const scale = Math.max(1, Math.min(real, largest.width / area.width, largest.height / area.height))
+  return { width: Math.round(width * scale), height: Math.round(height * scale) }
+}
+
+// Windows can leave out the name of a screen. Take a picture without one only
+// if every other screen has its own, never because of its place in the list.
+function unnamedSource(sources, displays, display) {
+  const unnamed = sources.filter((s) => !s.display_id)
+  const others = displays.filter((d) => d.id !== display.id)
+  if (unnamed.length !== 1 || sources.length !== displays.length || others.length !== displays.length - 1) return
+  if (others.every((d) => sources.some((s) => s.display_id === String(d.id)))) return unnamed[0]
+}
+
 // One-shot capture keeps the pointer out of the OCR input on X11. Only the
 // primary display can be selected, even if an OS changes the source order.
 export async function snapshot(platform, control, panel, region, signal, compact = false) {
+  // While the user moves the pill, nobody knows which place the picture shows.
+  // So wait until it is put down, and take a new one if it was picked up meanwhile.
+  for (;;) {
+    while (panel.dragging) await delay(50, signal)
+    const { drags } = panel
+    const picture = await still(platform, control, panel, region, signal, compact)
+    if (panel.drags === drags) return picture
+  }
+}
+
+async function still(platform, control, panel, region, signal, compact) {
   const { desktopCapturer, nativeImage, screen } = platform
   const display = control.display
   const startBounds = panel.getBounds()
   const sources = await desktopCapturer.getSources({
     types: ['screen'],
-    thumbnailSize: display.size,
+    thumbnailSize: captureSize(display, region),
     fetchWindowIcons: false,
   })
   signal.throwIfAborted()
   control.assertDisplay()
-  let frame = sources.find((s) => s.display_id === String(display.id))?.thumbnail
+  // Without the permission macOS hands out a picture with no windows in it.
+  // Asking for the picture above has already opened the question of the system.
+  const access = process.platform === 'darwin' && platform.systemPreferences?.getMediaAccessStatus?.('screen')
+  if (access && access !== 'granted') throw Error('无法获取主屏画面，请检查录屏权限')
+  const displays = screen.getAllDisplays()
+  const named = sources.find((s) => s.display_id === String(display.id))
+  let frame = (named ?? unnamedSource(sources, displays, display))?.thumbnail
   if (!frame && sources.length === 1) {
-    const displays = screen.getAllDisplays()
     if (displays.length === 1) frame = sources[0].thumbnail
     else if (!sources[0].display_id) {
       frame = await primaryFromDesktop(desktopCapturer, displays, display, signal)

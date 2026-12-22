@@ -9,25 +9,69 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-555555?style=flat&amp;labelColor=1E232C" alt="Apache 2.0"></a>
 </p>
 
-<p align="center"><b>边说边操作，随时接管桌面。</b><br>用中文或英文控制桌面，也可以打字。语音在本机识别，点击前由你确认。</p>
+<p align="center"><b>一个悬浮小条，边说边操作整台电脑。</b><br>点击它，用中文或英文说出你想做的事，也可以打字。语音只在本机识别，每次点击都由你确认。</p>
 
-<p align="center"><a href="README.md">English</a> · <b>简体中文</b>　<a href="#first-run">第一次使用</a> · <a href="#download">下载安装</a> · <a href="#build">从源码运行</a> · <a href="docs/getting-started.zh-CN.md">图文指南</a> · <a href="#mcp">MCP</a></p>
+<p align="center"><a href="README.md">English</a> · <b>简体中文</b>　<a href="#download">下载安装</a> · <a href="#agents">接入 AI 智能体</a> · <a href="#first-run">第一次使用</a> · <a href="#build">从源码运行</a> · <a href="docs/getting-started.zh-CN.md">图文指南</a></p>
 
-> **FreeDive 为常见桌面提供安装包：** Intel 与 Apple 芯片 Mac、x64 与 Arm 版 Windows、x64 与 Arm64 版 Linux。[查看新功能](#whats-different)
+<p align="center">
+  <img src="docs/media/pill.gif" width="720" alt="FreeDive 小条展开、听取指令、显示每一步、发送前先询问，然后缩回原样">
+  <br><sub>真实的小条，背景为纯色。其中的指令是为展示每一步而编的示例。</sub>
+</p>
+
+> **0.6.0 新功能：** 不再有设置窗口，打开就是小条。一行命令即可接入[任意 AI 智能体](#agents)，还有深色版本。[更新内容](CHANGELOG.md) · [从 0.5.0 升级](docs/packaging.md#update)
+>
+> **覆盖常见桌面系统的安装包：** Intel 与 Apple 芯片 Mac、x64 与 Arm 版 Windows、x64 与 Arm64 版 Linux。
+
+<a id="agents"></a>
+<a id="mcp"></a>
+
+## 接入任意 AI 智能体
+
+FreeDive 也是一个 MCP 服务器。MCP 是给 AI 应用添加新工具的通用方式，所以只要一行命令，你的智能体就能看到并操作你的桌面。使用 Claude Code 时，把这行粘贴到终端：
+
+```sh
+claude mcp add --scope user free-dive -- npx -y --allow-remote=all https://github.com/lusknchars/free-dive/releases/latest/download/free-dive-mcp.tgz
+```
+
+其他支持 MCP 的应用，在它的设置里加入：
+
+```json
+{
+  "mcpServers": {
+    "free-dive": {
+      "command": "npx",
+      "args": ["-y", "--allow-remote=all", "https://github.com/lusknchars/free-dive/releases/latest/download/free-dive-mcp.tgz"]
+    }
+  }
+}
+```
+
+**[一键按钮和现成命令](https://lusknchars.github.io/free-dive/connect.html)**（英文页面）适用于 Claude Desktop、Cursor、VS Code、LM Studio、ChatGPT 与 Codex、Gemini CLI 和 OpenCode。
+
+然后重启该应用，对它说：“用 FreeDive 打开我的下载文件夹。”
+
+<p align="center"><img src="docs/media/ask-zh.png" width="448" alt="小条询问：Claude Code 想使用 FreeDive。它可以查看你的主屏并提出操作。每次点击都会先问你。以后再说，或允许。"></p>
+
+- **先问你。** 小条会显示是哪个应用想使用 FreeDive。点 **允许** 之前，不会分享任何内容。允许后，主屏截图会发给该应用和它背后的 AI 服务。
+- **每次点击和输入都由你确认。** 移动鼠标即可暂停，按 **Esc** 停止。
+- **电脑上还没有 FreeDive？** 智能体会提出帮你安装，等你同意后才开始。
+- **没有 Node.js？** 这行命令需要 Node.js 20.3 或更高版本。没有的话，点小条上的降落伞，在那里选择你的应用。
+
+[AI 应用与 MCP 完整说明](docs/mcp.md)
 
 <a id="workflows"></a>
 <p align="center">
   <a href="docs/media/freedive-writer.mp4?raw=true"><img src="docs/media/freedive-writer.gif" width="720" alt="FreeDive 用语音在 LibreOffice Writer 中写一份聚会邀请，设置标题样式并保存文件"></a>
   <br><strong>用语音在 LibreOffice Writer 里写文档、设样式、存文件</strong>
   <br><a href="docs/media/freedive-writer.mp4?raw=true"><b>▶ 有声视频 · 55 秒</b></a>
-  <br><sub>Linux X11 原速实录，一次连续完成 · 开源合成语音 · 由脚本点击确认</sub>
+  <br><sub>用 0.5.0 录制，当时还没有小条 · Linux X11 原速实录，一次连续完成 · 开源合成语音 · 由脚本点击确认</sub>
 </p>
 
 <p align="center">
   <a href="docs/media/freedive-figma.mp4?raw=true"><img src="docs/media/freedive-figma.gif" width="720" alt="FreeDive 用语音在 Figma 桌面版里做一个手机页面：带自动布局的安卓画框、粗体标题和副标题"></a>
   <br><strong>在 Mac 上用语音在 Figma 桌面版里做一个手机页面</strong>
   <br><a href="docs/media/freedive-figma.mp4?raw=true"><b>▶ 有声视频 · 90 秒</b></a>
-  <br><sub>macOS 原速实录，一次连续完成 · 开源合成语音 · 由脚本点击确认</sub>
+  <br><sub>用 0.5.0 录制，当时还没有小条 · macOS 原速实录，一次连续完成 · 开源合成语音 · 由脚本点击确认</sub>
 </p>
 
 ## 直接操作你常用的软件
@@ -59,8 +103,11 @@ FreeDive 能操作普通桌面软件，不需要专门的画布或插件。视�
 
 ## 与 Open Skydive 的区别
 
-| | Open Skydive 0.4.0 | FreeDive 0.5.0 |
+| | Open Skydive 0.4.0 | FreeDive 0.6.0 |
 | --- | --- | --- |
+| 打开就是悬浮小条，没有设置窗口 | — | ✓ |
+| 一行命令接入 AI 智能体，无需下载源码 | — | ✓ |
+| 浅色与深色版本 | — | ✓ |
 | Mac · Apple 芯片安装包 | ✓ | ✓ |
 | Mac · Intel 安装包 | — | ✓ |
 | Windows · x64 安装包 | ✓ | ✓ |
@@ -69,7 +116,13 @@ FreeDive 能操作普通桌面软件，不需要专门的画布或插件。视�
 | Linux · Arm64（Debian 包和便携版） | — | ✓ |
 | 一条命令构建任意安装包 | — | ✓ |
 | 自动构建全部六个平台的发布版 | — | ✓ |
-| 在 Linux x64、Linux Arm64 和 macOS 上运行测试 | — | ✓ |
+| 在 Linux x64、Linux Arm64、macOS 和 Windows 上运行测试 | — | ✓ |
+| 发布前在真实的 Windows、Mac 和 Linux 机器上试装安装包 | — | ✓ |
+
+- **用小条代替窗口。** FreeDive 停在屏幕底部，只在使用时展开，显示你的语音、每一步操作和点击前的确认。第一次打开不需要做任何选择。
+- **深色版本。** 大窗口跟随系统，也可以用太阳和月亮按钮切换。小条始终是深色，在任何壁纸上都清楚。
+
+  <img src="docs/media/light-dark.jpg" width="720" alt="练习窗口，一半浅色版本，一半深色版本">
 
 - **操作日常软件更顺畅。** 录制 Writer 演示时发现并修复：
   - **鼠标下的菜单项。** 鼠标悬停会改变菜单项的颜色，点击前的 OCR 复核因此读不出文字。现在 FreeDive 会把那一小块放大、转成灰度后重新读取。
@@ -80,9 +133,9 @@ FreeDive 能操作普通桌面软件，不需要专门的画布或插件。视�
   - **工具快捷键和读出来的数字。** “Press F”“press T”可以切换工具。语音识别会把数字写成英文单词，现在“click five hundred, seven hundred”和“type forty”都会变成数字。
   - **列表展开时优先点列表项。** 字体样式列表展开后，“click bold”点的是列表里的选项，而不是输入框里显示的当前值。
   - **程序坞或台前调度变化时不再中断控制。** 现在只有屏幕尺寸、缩放或旋转真正变化，或锁屏时，才会结束桌面控制。
-- **原有配置照常可用。** `.env` 或启动脚本里的 `SKYDIVE_*` 设置仍会读取，已下载的语音包会直接复用，无需重新下载。
-- **任意 AI 模型，或不用 AI。** 首屏只问一个问题：**云端 AI**（粘贴一个密钥，支持 DeepSeek、OpenAI、Anthropic、Gemini、OpenRouter 和其他兼容服务）、**本机 AI**（Ollama 或 LM Studio，免费且不离开本机）或 **不用 AI**（内置离线指令）。**查找模型** 会列出密钥或本机服务可用的模型。
-- **让 AI 应用使用 FreeDive。** 在 **更多设置 → AI 应用与智能体 (MCP)** 中一键添加到 Claude Desktop、Cursor 或 Codex，也可复制 Claude Code、VS Code 等应用的配置。配置里不含密码，一个开关即可断开所有应用。每次点击仍需你确认。
+- **任意 AI 模型，或不用 AI。** 不接 AI 也能用，内置指令包括“点击 保存”“向下滚动”“新建标签页”等。更复杂的任务，点小条上的降落伞，再点 **添加**，粘贴一个密钥即可，支持 OpenAI、Anthropic、Gemini、DeepSeek、OpenRouter 和其他兼容服务。Ollama 和 LM Studio 在你自己的电脑上运行模型，免费且不离开本机。
+- **接入你的 AI 应用。** 可以用[一行命令](#agents)，也可以在小条里一键添加 Claude Code、Claude Desktop、Cursor、ChatGPT 与 Codex、VS Code 和 Gemini CLI。配置里不含密码，一个开关即可断开所有应用。
+- **Open Skydive 的配置照常可用。** `.env` 或启动脚本里的 `SKYDIVE_*` 设置仍会读取，已下载的语音包会直接复用，无需重新下载。
 - **MCP 工具改名**，由 `skydive_*` 改为 `freedive_*`。如果智能体提示词里写了工具名，请同步更新。[MCP 指南](docs/mcp.md)
 - **新名称和图标。** 完整列表见[更新记录](CHANGELOG.md)。
 
@@ -92,11 +145,12 @@ FreeDive 能操作普通桌面软件，不需要专门的画布或插件。视�
 
 需要[桌面版](#download)、免费的 [LibreOffice](https://zh-cn.libreoffice.org/download/)、带英文数据的 [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html)（用于 OCR）和英文菜单。无需 API 密钥。在 Linux X11 上效果最好，macOS 和 Windows 的桌面控制仍在实验阶段。
 
-1. 打开 FreeDive，下载约 134 MB 的离线语音包。
-2. 进入练习画布，点 **控制电脑**。选 **本地指令**，打开 **本地文字定位**，关闭 **只标注，不操作**，再点 **开启主屏控制**。
-3. 在 Writer 新建文档，点一下页面，然后点 FreeDive 浮动条上的麦克风。
-4. 依次说出[上面表格](#workflows)里的四句英文。每一步核对后点 **确认执行**。在 Mac 上，“control S”会按 Command+S。
-5. 核对 **Friday rooftop party** 是否为标题样式，以及“文档”文件夹里的 `rooftop party.odt`。
+1. 打开 FreeDive。屏幕底部会出现小条，上方有一张小卡片。在 **语音输入** 处点 **下载 · 134 MB**，获取离线语音包。
+2. 在 Writer 新建文档，点一下页面。
+3. 按 **Alt+空格**（Mac 上是 Option+空格）或点击小条，依次说出[上面表格](#workflows)里的四句英文，每次一句。每一步核对后点 **确认执行**。在 Mac 上，“control S”会按 Command+S。
+4. 核对 **Friday rooftop party** 是否为标题样式，以及“文档”文件夹里的 `rooftop party.odt`。
+
+在 Mac 上，FreeDive 需要“辅助功能”和“录屏”权限。缺少时小条会提示，并提供按钮打开对应的设置页面。
 
 键盘输入会发到当前焦点窗口，请让 Writer 保持在前台。移动鼠标可暂停，按 **Esc** 停止。
 
@@ -110,22 +164,24 @@ FreeDive 能操作普通桌面软件，不需要专门的画布或插件。视�
 
 | 你的电脑 | 文件 | 说明 |
 | --- | --- | --- |
-| Mac · Apple 芯片（M1 及更新） | `FreeDive-<版本>-mac-arm64.dmg` 或 `.pkg` | 仅临时签名，未经 Apple 公证。首次打开请 **右键 → 打开**。 |
+| Mac · Apple 芯片（M1 及更新） | `FreeDive-<版本>-mac-arm64.dmg` 或 `.pkg` | 未经 Apple 公证。第一次尝试打开后，在 **系统设置 → 隐私与安全性** 中点 **仍要打开**。[步骤](docs/packaging.md#mac-first-launch) |
 | Mac · Intel | `FreeDive-<版本>-mac-x64.dmg` 或 `.pkg` | 同上。 |
 | Windows · x64 | `FreeDive-<版本>-windows-x64.exe` | 安装到当前用户目录。未签名，SmartScreen 可能要求确认。 |
 | Windows · Arm | `FreeDive-<版本>-windows-arm64.exe` | 骁龙等 Arm 电脑的原生版本。 |
 | Linux · x64 | `free-dive_<版本>_amd64.deb` 或 `free-dive-linux-x64.tar.gz` | Debian、Ubuntu 安装包，或适用于其他发行版的便携版。 |
 | Linux · Arm64 | `free-dive_<版本>_arm64.deb` 或 `free-dive-linux-arm64.tar.gz` | 同上，适用于树莓派 5 和 Arm 笔记本。 |
 
-Linux 上控制桌面需要 X11，Wayland 下可以使用练习画布，或[切换到 X11 会话](docs/packaging.md#linux-on-wayland)。快捷键、OCR 语言等选项可写在可选的[设置文件](docs/packaging.md#settings-file)中。macOS 和 Windows 的桌面控制仍属实验功能，请先从 **只标注，不操作** 开始。[安装、校验与测试范围](docs/packaging.md)
+Linux 上控制桌面需要 X11，Wayland 下可以使用练习画布，或[切换到 X11 会话](docs/packaging.md#linux-on-wayland)。快捷键、OCR 语言等选项可写在可选的[设置文件](docs/packaging.md#settings-file)中。macOS 和 Windows 的桌面控制仍属实验功能，每一步确认前请先核对。设置里的 **只标注，不操作** 只在屏幕上画标注，从不点击。[安装、更新、校验与测试范围](docs/packaging.md)
 
 <a id="local"></a>
 
 ### 安装后，试一次不需要密钥的桌面操作
 
-1. 下载[徒步手册](docs/field-guide-zh.html?raw=true)，用浏览器打开。在应用画布点 **控制电脑 → 框选工作区**，框住网页。
-2. 选 **本地指令**，关闭 **只标注，不操作**，点 **开启主屏控制**。
-3. 点击网页让它获得焦点。在浮动条输入 `查找，然后输入“日落山脊”`，按 Enter 并逐步确认。你会看到出发时间 **17:40**。
+1. 下载[徒步手册](docs/field-guide-zh.html?raw=true)，用浏览器打开，放在主屏。
+2. 点一下网页，再按 **Control+空格**，光标会进入小条。
+3. 输入 `查找，然后输入“日落山脊”`，按 Enter 并逐步确认。你会看到出发时间 **17:40**。
+
+想让 FreeDive 只在屏幕的某个区域内工作，点降落伞，再选 **全部设置 → 框选工作区**。
 
 <a id="build"></a>
 
@@ -145,11 +201,13 @@ npm start
 
 **使用视觉模型**
 
-1. **选模型**　在首屏选 **云端 AI** 并粘贴一个密钥，或选 **本机 AI** 使用 Ollama 或 LM Studio。先选 **单脑**。**双脑** 默认还会把工作区截图和语音转写发给 Valen，核对意图、点击位置和操作结果。
-2. **选范围**　先关闭敏感窗口。点 **允许截图并开启桌面控制** 会共享整个主屏。只想分享某个区域，请改从 **更多设置 → 模型连接** 填写密钥，再框选工作区。
-3. **下指令**　可以直接打字。想用语音，先下载约 134 MB 的中英文语音包，再点麦克风。让目标窗口获得焦点，先试试 `圈出搜索框`。
+1. **添加模型**　点小条上的降落伞，再点 **添加**，粘贴密钥。想在自己的电脑上运行模型，选 **Ollama、LM Studio 或其他服务**。
+2. **选择共享范围**　先关闭敏感窗口。接入模型后，FreeDive 工作时会把整个主屏的截图发给它。想少分享一些，选 **全部设置 → 框选工作区**。
+3. **下指令**　点击小条说话，或直接打字。先试试 `圈出搜索框`。
 
-**接管与退出**　点击前核对位置，键盘输入会发到当前焦点窗口。移动鼠标暂停。按一次 **Esc** 中断当前任务，一秒内按两次 **Esc** 退出桌面控制。
+FreeDive 默认使用 **单脑**，由一个模型规划每一步。**双脑** 默认还会把工作区截图和语音转写发给 Valen，核对意图、点击位置和操作结果。
+
+**接管与退出**　点击前核对位置，键盘输入会发到当前焦点窗口。移动鼠标暂停。按一次 **Esc** 中断当前任务，一秒内按两次 **Esc** 收起 FreeDive。
 
 <a id="privacy"></a>
 
@@ -157,11 +215,9 @@ npm start
 
 **自己构建安装包**　`npm run package:installer -- <目标>` 一次构建一个安装包，例如 `darwin-x64` 或 `win32-arm64`。脚本会自动下载并校验目标平台所需的文件。[构建指南](docs/packaging.md#build-from-source)
 
-<a id="mcp"></a>
+## 开发
 
-## 开发与集成
-
-- [用 MCP 接入 Claude、Cursor、Codex 或 VS Code](docs/mcp.md)，可在 **更多设置 → AI 应用与智能体** 中一键完成 · [测试](docs/testing.md) · [性能实测](docs/performance.md) · [构建安装包](docs/packaging.md#build-from-source) · [更新记录](CHANGELOG.md)
+- [AI 应用与 MCP](docs/mcp.md) · [测试](docs/testing.md) · [性能实测](docs/performance.md) · [构建安装包](docs/packaging.md#build-from-source) · [更新记录](CHANGELOG.md)
 - 双脑模式默认把核对请求发给在线的 [Valen-Decision](https://github.com/Valen-Team/Valen) 服务。想改用其他服务器，见[环境变量](.env.example)。
 
 ## 致谢

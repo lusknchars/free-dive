@@ -257,6 +257,7 @@ try {
   await idle(600)
   x('windowactivate', '--sync', writer)
   x('mousemove', 1300, 620)
+  await $('prompt').focus()
   await $('mic').click()
   await panel.waitForSelector('#mic[aria-pressed=true]', { timeout: 15000 })
   await idle(2500)

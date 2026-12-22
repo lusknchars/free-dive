@@ -2,25 +2,58 @@
 
 FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive) 0.4.0 (commit `cc2df15`). This file lists what FreeDive changes. For earlier history, see the Open Skydive repository.
 
-## Unreleased
+## 0.6.0 · the floating pill
 
-### Use any AI model, or none
+**Updating from 0.5.0?** Install the new version over the old one. Your model connection, language, settings file and speech pack stay, and AI apps you have set up keep working after a restart. On a Mac, quit FreeDive first. macOS may ask for its permissions again. [Steps for each system](https://github.com/lusknchars/free-dive/blob/main/docs/packaging.md#update)
 
-- **A simpler first screen.** It asks one question, “How should FreeDive think?”, with three answers: **Cloud AI** (paste one key), **On this computer** (free and private) or **No AI** (offline commands). The Start button stays in view on small windows.
-- **More services.** Cloud AI covers DeepSeek, OpenAI, Anthropic, Google Gemini, OpenRouter and any other OpenAI-compatible service. Gemini uses Google's OpenAI-compatible endpoint, and OpenRouter and Gemini need no address.
-- **Find models.** One button lists the models your key or local server offers, so you pick a name instead of typing it. Errors say what went wrong in plain words: wrong key, no credit, service down, or no server running.
-- **Where do I get a key?** Each service links to its own key page.
-- **Ollama and LM Studio.** On this computer fills in the local address and the model to download, with a link to get the app.
-- **No AI.** Starts built-in offline commands with **Click buttons by name (offline)** already on, and shows example commands to try.
-- **Plainer labels.** For example **Control my computer**, **Built-in commands (offline)**, **Click buttons by name (offline)** and **Settings → Connect an AI model**.
+### A small pill instead of a setup window
 
-### Let AI apps use FreeDive (MCP)
+- **FreeDive is now a small pill** at the bottom of your screen. Point at it and it opens. Click it and it listens, with bars that follow your voice. It shows each step, asks before a click, and shrinks again. Drag it to any place and it stays there.
+- **No setup.** The pill works right away with built-in offline commands such as “click Save”, “scroll down” or “new tab”. One small card offers the three things worth doing once: voice, your AI app and your own AI model. You can skip all of them.
+- **It is there when you need it.** **Control+Space** puts the cursor into the pill, **Alt+Space** (Option+Space on a Mac) starts listening, **Esc** stops, and **Esc** twice puts the pill away. An icon in the menu bar or system tray brings it back. After sleep or a locked screen it returns by itself.
+- **The big window is now the practice canvas.** Click the parachute, then **Practice canvas**. To open it at every start, put `FREEDIVE_START=window` into your settings file.
+- **Permissions come when they are needed.** On a Mac, the pill has a button that opens the right settings page.
+- **New look.** Smooth animations, new icons and the open font Bricolage Grotesque. If your computer is set to reduce motion, the pill keeps still.
 
-- **AI apps & agents panel** in Settings, also linked from the first screen. One click adds FreeDive to Claude Desktop, Cursor or Codex. Copy buttons cover Claude Code, VS Code and a JSON block for any other MCP app. Then you can ask your AI chat to use FreeDive, and you still approve each click.
-- **No password in AI app settings.** The switch **Let AI apps use FreeDive** starts the bridge with a random token kept in `agent-bridge.json` (readable only by you). App configs only point at that file through `FREEDIVE_BRIDGE_FILE`, so turning the switch off cuts every app off. The bridge comes back on its own the next time FreeDive starts.
-- **Safe edits.** FreeDive changes only its own `free-dive` entry, keeps a `.free-dive.bak` copy the first time, and leaves a file alone when it cannot read it safely.
-- **Installed builds include the MCP server** and run it with FreeDive's own program, so no separate Node.js is needed.
-- **New `freedive_status` tool** tells an agent whether FreeDive is open and whether screen control is on, so it can ask you to turn it on instead of failing.
+### Plug into any AI agent with one line
+
+- **One line** adds FreeDive to Claude Code, Codex, Gemini CLI, OpenCode or any other app that takes MCP servers: `npx -y --allow-remote=all https://github.com/lusknchars/free-dive/releases/latest/download/free-dive-mcp.tgz`
+- **[One-click buttons](https://lusknchars.github.io/free-dive/connect.html)** for Claude Desktop, Cursor, VS Code and LM Studio, and the ready line for the others.
+- **Or from the pill, without Node.js.** The card has a button for each AI app on your computer: Claude Code, Claude Desktop, Cursor, ChatGPT & Codex, VS Code, Gemini CLI and LM Studio.
+- **It asks first.** The AI app opens FreeDive by itself, and the pill asks once: **Not now** or **Allow**. Nothing is shared before that. The pill names the app that looks at your screen, and you approve every click and everything it types. If FreeDive is not on the computer yet, the agent offers to install it.
+- **The agent knows what happened.** Each step comes back with its result: done, refused, stopped or taken over by you. `freedive_status` and `freedive_start` are new. All other tools keep their names.
+- **No password in the settings of AI apps.** They only name a private file of FreeDive. One switch, **Let AI apps use FreeDive**, cuts every app off.
+- **Your files are safe.** FreeDive changes only its own entry in the settings of an AI app, keeps a copy the first time and leaves a file alone when it cannot read it safely.
+
+### Dark version
+
+- The big window follows the light or dark setting of your computer, and its sun and moon button switches it. The pill is always dark, so it stands out on any wallpaper.
+- On/off boxes are now switches, and light grey texts are easier to read.
+
+### Any AI model, or none
+
+- **One key is enough.** Paste a key for OpenAI, Anthropic, Google Gemini, DeepSeek or OpenRouter and FreeDive recognizes the service. Any other OpenAI-compatible service works with its address.
+- **Ollama and LM Studio** run a model on your own computer, free and private.
+- **Find models** lists the models your key or local server offers, so you pick a name instead of typing it.
+- **Errors in plain words:** wrong key, no credit, service down or no server running. Each service links to its own key page.
+
+### Fixes
+
+- **Ubuntu 24.04 and newer:** the Debian package now sets up the sandbox helper that these versions ask for. Without it FreeDive can end at once.
+- **Windows:** the installer closes an open FreeDive first. 0.5.0 could not replace a running copy.
+- **Windows:** typing, clicking and dragging are more reliable, and pressing **Allow** gives the keyboard back to the app you were in.
+- **Voice in one click.** The download needs no other programs any more. Windows 10 and small Linux systems could not open the speech pack before. If a download was interrupted, press the button again and it repairs itself.
+- **Sharper pictures on scaled screens**, for example a laptop set to 150 %, so small buttons and texts are read more reliably. A second screen that does not report its name no longer stops FreeDive.
+- **More exact clicks and fewer lost answers** with OpenAI-compatible models.
+- **Slow computers:** a task no longer ends because taking a picture of the screen took a moment.
+- **Mac:** “next tab” steps from a model press Control+Tab. Command+Tab opened the app switcher.
+- **Opening FreeDive twice** wakes the running one instead of starting a second.
+
+Several of these fixes follow later versions of [Open Skydive](https://github.com/Valen-Team/open-skydive), the project FreeDive is based on. Thank you to its authors.
+
+### Checked before it goes out
+
+- Each release is now installed on fresh Windows, Mac and Linux machines and used with real mouse clicks. An AI app is plugged in with the line above, and a release needs all three machines to pass. [What was checked](https://github.com/lusknchars/free-dive/blob/main/docs/packaging.md#what-we-checked-for-060)
 
 ## 0.5.0 · first FreeDive release
 

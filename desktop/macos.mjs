@@ -41,9 +41,6 @@ const inputError = 'Mac 未接受输入，请检查窗口和权限'
 // only input presence, pointer position and Esc. No persistent global key hook.
 function macApi({ systemPreferences }) {
   if (process.platform !== 'darwin') throw Error('此系统暂不支持控制桌面')
-  if (!systemPreferences.isTrustedAccessibilityClient(true)) {
-    throw Error('请在“隐私与安全性 → 辅助功能”中授权当前应用，然后重试')
-  }
   const koffi = createRequire(import.meta.url)('koffi')
   const cg = koffi.load('/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics')
   const cf = koffi.load('/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation')
@@ -90,6 +87,7 @@ function macApi({ systemPreferences }) {
     }
   }
   return {
+    trusted: (prompt) => systemPreferences.isTrustedAccessibilityClient(prompt),
     close() {
       release(source)
       keyFor.close()
@@ -187,8 +185,18 @@ export function openMac(platform, _display, api = macApi(platform)) {
   let closed = false
   let held = null
   let keysCounter = api.counter()
+  // The pill opens without this permission. macOS asks when FreeDive first
+  // wants to click or type, with the reason right in front of the user.
+  let allowed = false
+  const permit = () => {
+    allowed ||= api.trusted?.(false) ?? true
+    if (allowed) return
+    api.trusted(true)
+    throw Error('请在“隐私与安全性 → 辅助功能”中授权当前应用，然后重试')
+  }
   const available = () => {
     if (closed || modifiers.some((c) => api.pressed(c)) || api.pressed(codes.escape)) throw Error(inputError)
+    permit()
   }
   const foreground = () => {
     if (closed) return null
@@ -218,6 +226,7 @@ export function openMac(platform, _display, api = macApi(platform)) {
   }
 
   return {
+    ready: permit,
     foreground,
     activate(id) {
       if (
@@ -267,7 +276,9 @@ export function openMac(platform, _display, api = macApi(platform)) {
       }
       if (code == null) throw Error('不支持的 Mac 按键')
       guardFocus(foreground())
-      const flags = (name.includes('primary+') ? 1 << 20 : 0) | (name.includes('shift+') ? 1 << 17 : 0)
+      // Tabs change with Control. Command+Tab would switch to another app.
+      const primary = last === 'tab' ? 1 << 18 : 1 << 20
+      const flags = (name.includes('primary+') ? primary : 0) | (name.includes('shift+') ? 1 << 17 : 0)
       try {
         api.key(code, true, flags)
       } finally {

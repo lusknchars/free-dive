@@ -291,10 +291,12 @@ try {
     await pause(3000)
   } else {
     await caption('SPEAK', '“Click morning slot” · Synthetic speech, recognized locally')
+    await $('#prompt').focus()
     await $('#mic').click()
     log('microphone', 'start')
     await approve(/OCR|Click/)
     await verify('done')
+    await $('#prompt').focus()
     await $('#mic').click()
     assert.equal(await r.page.locator('#morning').getAttribute('aria-pressed'), 'true')
     await caption('DRAFT', 'Fill the title, then review Save agenda.')

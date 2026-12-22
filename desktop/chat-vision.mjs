@@ -1,5 +1,5 @@
 import { parseResult } from '../src/actions.mjs'
-import { instructions, requestText, reviewerInstructions } from './vision.mjs'
+import { instructions, requestText, reviewerInstructions, withScreenshotCoordinates } from './vision.mjs'
 import { requestPlan } from './action-stream.mjs'
 import { isDeepSeekTextModel } from './text-model.mjs'
 
@@ -41,6 +41,7 @@ export async function planChatVision(provider, task, image, signal, send = fetch
   if (key) headers.Authorization = 'Bearer ' + key
   const shortReview = task.reviewing && isDeepSeekTextModel(model)
   const gemini = isGeminiUrl(url)
+  const prompt = task.reviewing ? reviewerInstructions : instructions
   const body = {
     model,
     temperature: 0,
@@ -48,7 +49,7 @@ export async function planChatVision(provider, task, image, signal, send = fetch
     ...(gemini && { reasoning_effort: 'low' }),
     ...(shortReview && { thinking: { type: 'disabled' } }),
     messages: [
-      { role: 'system', content: task.reviewing ? reviewerInstructions : instructions },
+      { role: 'system', content: withScreenshotCoordinates(prompt, task.screenshotSize) },
       {
         role: 'user',
         content: [
@@ -78,9 +79,10 @@ export async function planChatVision(provider, task, image, signal, send = fetch
   signal?.throwIfAborted()
   if (!res.ok) throw Error('模型请求失败 (HTTP ' + res.status + ')，请检查模型名称、权限和额度')
   const choice = data?.choices?.[0]
+  const reason = choice?.finish_reason
   if (
     choice?.message?.refusal ||
-    (choice?.finish_reason && !['stop', 'end_turn'].includes(choice.finish_reason))
+    (reason && !['stop', 'end_turn', ''].includes(String(reason).trim().toLowerCase()))
   ) {
     throw Error('模型没有完成响应')
   }

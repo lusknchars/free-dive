@@ -7,6 +7,8 @@ licensed under the Apache License, Version 2.0.
 
 Files have been changed from the Open Skydive originals. The changes are
 recorded in this repository's git history and summarised in CHANGELOG.md.
+FreeDive started from Open Skydive 0.4.0. Some later fixes of Open Skydive are
+included as well, adapted to FreeDive.
 
 FreeDive is not affiliated with the Open Skydive authors or with OpenAI.
 
@@ -19,3 +21,9 @@ The lettering in the FreeDive banner and wordmarks (docs/media/banner.svg,
 docs/media/wordmark*.svg) is the Inter typeface (https://rsms.me/inter/),
 Copyright (c) 2016 The Inter Project Authors, licensed under the SIL Open
 Font License 1.1, converted to outlines.
+
+The app is set in the Bricolage Grotesque typeface
+(ui/fonts/bricolage-grotesque.woff2 and docs/media/bricolage-grotesque.woff2,
+https://github.com/ateliertriay/bricolage),
+Copyright 2022 The Bricolage Grotesque Project Authors, licensed under the SIL
+Open Font License 1.1. The license is in docs/licenses/bricolage-grotesque.txt.

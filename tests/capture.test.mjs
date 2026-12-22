@@ -149,3 +149,138 @@ test('with several monitors and one unlabeled whole-desktop source, only the pri
   await assert.rejects(snapshot(platform, control, panel, null, controller.signal), /主屏/)
   assert.equal(crops.length, 1)
 })
+
+test('no picture is taken while the user moves the pill, and one that was overtaken is taken again', async () => {
+  const display = { id: 1, bounds: { x: 0, y: 0, width: 640, height: 480 }, size: { width: 640, height: 480 } }
+  const controller = new AbortController()
+  const panel = { dragging: true, drags: 1, getBounds: () => ({ x: 0, y: 0, width: 10, height: 10 }) }
+  const taken = []
+  const frame = {
+    isEmpty: () => false,
+    getSize: () => display.size,
+    toBitmap: () => Buffer.alloc(640 * 480 * 4, 66),
+    crop: () => frame,
+  }
+  const platform = {
+    desktopCapturer: {
+      async getSources() {
+        taken.push(panel.dragging)
+        // Picked up and put down again while the first picture is on its way.
+        if (taken.length === 1) panel.drags++
+        return [{ display_id: '1', thumbnail: frame }]
+      },
+    },
+    nativeImage: { createFromBitmap: () => ({ toJPEG: () => Buffer.from('still') }) },
+    screen: { getAllDisplays: () => [display] },
+  }
+  const control = { display, assertDisplay() {} }
+  setTimeout(() => (panel.dragging = false), 30)
+  await snapshot(platform, control, panel, null, controller.signal)
+  assert.deepEqual(taken, [false, false])
+
+  panel.dragging = true
+  setTimeout(() => controller.abort(), 20)
+  await assert.rejects(snapshot(platform, control, panel, null, controller.signal), { name: 'AbortError' })
+  assert.equal(taken.length, 2)
+})
+
+// Pictures of any size without real pixels. `took` hears what is done with them.
+function picture({ width, height }, took = () => {}) {
+  return {
+    isEmpty: () => false,
+    getSize: () => ({ width, height }),
+    crop(bounds) {
+      took('crop', bounds)
+      return picture(bounds, took)
+    },
+    resize({ width, height }) {
+      took('resize', { width, height })
+      return picture({ width, height }, took)
+    },
+    toBitmap: () => Buffer.alloc(width * height * 4, 66),
+  }
+}
+
+function screens(display, others, source) {
+  const seen = {}
+  const platform = {
+    desktopCapturer: {
+      async getSources({ thumbnailSize }) {
+        seen.asked = thumbnailSize
+        return source(thumbnailSize, (what, size) => (seen[what] = size))
+      },
+    },
+    nativeImage: {
+      createFromBitmap(_pixels, size) {
+        seen.result = size
+        return { toJPEG: () => Buffer.from('picture') }
+      },
+    },
+    screen: { getAllDisplays: () => [display, ...others] },
+  }
+  const panel = { getBounds: () => ({ x: 0, y: 0, width: 80, height: 40 }) }
+  const take = (region = null) =>
+    snapshot(platform, { display, assertDisplay() {} }, panel, region, new AbortController().signal)
+  return { seen, take }
+}
+
+const monitor = (id, scaleFactor, width, height, x = 0) => ({
+  id,
+  scaleFactor,
+  bounds: { x, y: 0, width, height },
+  size: { width, height },
+})
+
+test('scaled screens give the real pixels as far as the finished picture has room', async () => {
+  const cases = [
+    // 150 % on a 1920x1080 laptop: a selected area is taken at full sharpness.
+    [monitor(1, 1.5, 1280, 720), { x: 100, y: 80, width: 400, height: 300 }, [1920, 1080], [150, 120, 600, 450], [600, 450]],
+    [monitor(1, 1.5, 1280, 720), null, [1440, 810], undefined, [1440, 810]],
+    // 200 %: twice the pixels for a small area, no more than before for the whole screen.
+    [monitor(2, 2, 1920, 1080), { x: 200, y: 100, width: 720, height: 480 }, [3840, 2160], [400, 200, 1440, 960], [1440, 960]],
+    [monitor(2, 2, 1728, 1117), null, [1728, 1117], undefined, [1440, 931]],
+    // 175 %: the size of the screen is not a whole number of its pixels.
+    [monitor(3, 1.75, 1097, 617), null, [1440, 810], undefined, [1440, 810]],
+    // A huge screen never asks for more than 3840 pixels.
+    [monitor(4, 2, 3840, 2160), { x: 0, y: 0, width: 600, height: 400 }, [3840, 2160], [0, 0, 600, 400], [600, 400]],
+  ]
+  for (const [display, region, asked, crop, result] of cases) {
+    const { seen, take } = screens(display, [], (size, took) => [
+      { display_id: String(display.id), thumbnail: picture(size, took) },
+    ])
+    await take(region)
+    const label = display.scaleFactor * 100 + ' % ' + JSON.stringify(region)
+    assert.deepEqual(Object.values(seen.asked), asked, label)
+    assert.deepEqual(seen.crop && region ? Object.values(seen.crop) : undefined, crop, label)
+    assert.deepEqual(Object.values(seen.result), result, label)
+    if (region) assert.equal(seen.resize, undefined, label)
+  }
+})
+
+test('a screen without a name is used only when every other screen has its own', async () => {
+  const main = monitor(42, 1, 1280, 720)
+  const second = monitor(7, 1, 1920, 1080, 1280)
+  const try_ = async (...names) => {
+    let used
+    const { take } = screens(main, [second], (size) =>
+      names.map((name) => ({
+        display_id: name,
+        thumbnail: name === null ? null : picture(size, (what) => what === 'crop' && (used = name)),
+      })),
+    )
+    await take({ x: 100, y: 80, width: 400, height: 300 })
+    return used
+  }
+  assert.equal(await try_('7', '42'), '42')
+  assert.equal(await try_('7', ''), '')
+  assert.equal(await try_('', '7'), '')
+  for (const unclear of [['', ''], ['999', ''], ['7', '8'], ['7'], ['7', '', '']])
+    await assert.rejects(try_(...unclear), /主屏/, JSON.stringify(unclear))
+
+  // The named screen without a picture is never replaced by another one.
+  const { take } = screens(main, [second], (size) => [
+    { display_id: '42', thumbnail: null },
+    { display_id: '', thumbnail: picture(size) },
+  ])
+  await assert.rejects(take(), /主屏/)
+})

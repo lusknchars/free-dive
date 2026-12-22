@@ -28,6 +28,16 @@ ShowUninstDetails show
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
+; Windows cannot replace the files of a running program. AI apps also keep
+; FreeDive.exe open as their MCP server.
+!macro CloseFreeDive
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM FreeDive.exe'
+  Pop $0
+  ${If} $0 == 0
+    Sleep 1000
+  ${EndIf}
+!macroend
+
 Function .onInit
 !ifdef ARM64
   ${IfNot} ${IsNativeARM64}
@@ -46,6 +56,7 @@ FunctionEnd
 Section "FreeDive"
   SetShellVarContext current
   SetRegView 64
+  !insertmacro CloseFreeDive
   SetOutPath "$INSTDIR"
   File /r "payload\*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
@@ -65,6 +76,7 @@ SectionEnd
 Section "Uninstall"
   SetShellVarContext current
   SetRegView 64
+  !insertmacro CloseFreeDive
   Delete "$SMPROGRAMS\FreeDive\FreeDive.lnk"
   Delete "$SMPROGRAMS\FreeDive\Install offline speech.lnk"
   Delete "$SMPROGRAMS\FreeDive\Uninstall.lnk"

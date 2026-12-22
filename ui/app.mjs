@@ -1,6 +1,7 @@
 import { installStudio } from './studio.mjs'
 import { downloadPoster } from './poster-file.mjs'
 import { en, t, localize, connectionMessage } from './language.mjs'
+import { NEEDS_MODEL } from '../src/local.mjs'
 import { defaults, Session } from '../src/session.mjs'
 import { showReport } from './activity.mjs'
 import { icons } from './icons.mjs'
@@ -8,21 +9,38 @@ import { ink } from './ink.mjs'
 import { anchors, bounds, canvasControls, perform, setupLab, cancelLab } from './lab.mjs'
 import { createLaunch, preferredBrain, dualDisclosure, DEFAULT_MODELS, LOCAL_URLS, findModels } from './launch.mjs'
 import { openMic, endMic } from './media.mjs'
+import { createPill } from './pill.mjs'
+import { agentButtons, agentMessage, createHub } from './hub.mjs'
+import { theme } from './theme.mjs'
 
 const $ = (id) => document.getElementById(id)
 const field = $('prompt')
 const native = window.sky
 const practiceHint = $('hint').textContent
+// These problems end with one switch in the system settings.
+const PERMISSIONS = {
+  '请在“隐私与安全性 → 辅助功能”中授权当前应用，然后重试': 'accessibility',
+  '无法获取主屏画面，请检查录屏权限': 'screen',
+  麦克风权限未开启: 'microphone',
+}
 let caps = {},
   cfg = { ...defaults },
   phase = 'idle',
+  asking = false, // An AI app waits for a yes or no.
   reviewId,
   region = null,
   settingsOpen = false
 let acting,
   micOn = false,
+  opening = false,
   compactVoice = false,
+  spoken = '',
+  spokenTimer,
+  doing = '',
+  countdown = 0,
+  lastSeen = { agent: '', at: -Infinity },
   launch,
+  hub,
   desktopFromLaunch = false,
   probeVersion = 0,
   voiceState = 'idle',
@@ -99,13 +117,11 @@ function refresh() {
   )
   $('home').disabled = active || micOn || $('mic').disabled
   $('pause').hidden = !cfg.desktop || !['running', 'thinking'].includes(phase)
-  $('stop').hidden = !active
+  $('stop').hidden = !active || asking
   $('submit').hidden = active && !field.value.trim()
   $('submit').disabled = !field.value.trim()
   $('mic').setAttribute('aria-pressed', String(micOn))
   $('mic').title = t(micOn ? '断开语音' : '开始说话')
-  $('mic').querySelector('i').hidden = micOn
-  $('mic').querySelector('.wave').hidden = !micOn
   if (compactVoice) {
     $('voiceStage').textContent = t('正在规划…')
     $('voiceStage').hidden = !!field.value
@@ -113,20 +129,43 @@ function refresh() {
   field.placeholder = t(
     micOn
       ? '正在聆听…'
-      : active
-        ? '输入新的指令以调整…'
-        : cfg.desktop && cfg.mode === 'local' && cfg.guide
-          ? '试试“圈出 500,500 中心”'
-          : cfg.desktop && cfg.mode === 'local'
-            ? cfg.localOcr
-              ? '试试“点击 保存”或“向下滚动”…'
-              : '试试“向下滚动”或“新建标签页”…'
-            : native
-              ? '说出或输入你想做的事…'
-              : en
-                ? 'Type a command…'
-                : '输入你想做的事…',
+      : phase === 'paused'
+        ? '回车继续，或输入新指令…'
+        : active
+          ? '输入新的指令以调整…'
+          : cfg.desktop && cfg.mode === 'local' && cfg.guide
+            ? '试试“圈出 500,500 中心”'
+            : cfg.desktop && cfg.mode === 'local'
+              ? cfg.localOcr
+                ? '试试“点击 保存”或“向下滚动”…'
+                : '试试“向下滚动”或“新建标签页”…'
+              : native
+                ? '说出或输入你想做的事…'
+                : en
+                  ? 'Type a command…'
+                  : '输入你想做的事…',
   )
+  pill.sync()
+}
+
+// The live text in the pill. The last sentence stays while it is carried out.
+function hear(text, final) {
+  clearTimeout(spokenTimer)
+  spoken = text
+  if (final)
+    spokenTimer = setTimeout(() => {
+      if (compactVoice) return
+      spoken = ''
+      pill.sync()
+    }, 2500)
+  pill.sync()
+}
+
+function captionText() {
+  if (opening) return { text: t('正在启动…'), soft: true }
+  if (spoken) return { text: spoken }
+  if (compactVoice) return { text: doing }
+  return { text: t(phase === 'thinking' || phase === 'running' ? '正在规划…' : '正在聆听…'), soft: true }
 }
 
 function render(state) {
@@ -134,8 +173,10 @@ function render(state) {
   clearInterval(countdownTimer)
   countdownTimer = null
   phase = state.phase
+  asking = !!state.ask
+  if (!['idle', 'done', 'error'].includes(phase)) hub?.close()
   // The first fresh desktop frame must mask the same panel bounds as the
-  // draft. Reserve any previous report's height before replacing its DOM.
+  // draft, so the pill keeps its last size until this request has a result.
   if (
     state.compactVoice === true &&
     phase === 'thinking' &&
@@ -143,46 +184,61 @@ function render(state) {
     cfg.incremental &&
     !settingsOpen
   ) {
-    if (!compactVoice) $('dock').style.minHeight = $('dock').offsetHeight + 'px'
     compactVoice = true
   } else if (compactVoice) clearVoiceHints()
+  doing = state.text ? t(state.text) : ''
+  if (!compactVoice && phase !== 'idle') spoken = ''
   showReport(state.report)
+  // Some problems have one button that solves them.
+  const needsModel = state.text === NEEDS_MODEL && !!hub
+  const page = phase === 'error' && (needsModel ? 'model' : caps.platform === 'darwin' && PERMISSIONS[state.text])
+  $('grant').hidden = !page
+  if (page) {
+    $('grant').dataset.page = page
+    $('grant').textContent = t(needsModel ? '连接 AI' : '打开系统设置')
+    $('activity').hidden = true
+  }
   const review = phase === 'review'
   if (review || phase === 'error') clearVoiceHints()
   $('feedback').dataset.phase = phase
   $('feedback').hidden = compactVoice || !state.text
   if (state.text) {
-    const prefix =
-      (en
-        ? {
-            done: state.report?.requests.length ? 'Model reply  ·  ' : '',
-            thinking: 'Observing  ·  ',
-            review: 'Review  ·  ',
-            running: 'Acting  ·  ',
-          }
-        : {
-            done: state.report?.requests.length ? '模型回复  ·  ' : '',
-            thinking: '正在观察  ·  ',
-            review: '请确认  ·  ',
-            running: '执行中  ·  ',
-          })[phase] || ''
-    $('status').textContent = prefix + t(state.text)
+    const prefix = en
+      ? {
+          done: state.report?.requests.length ? 'Model reply' : '',
+          thinking: 'Observing',
+          review: state.ask ? '' : 'Review',
+          running: 'Acting',
+        }
+      : {
+          done: state.report?.requests.length ? '模型回复' : '',
+          thinking: '正在观察',
+          review: state.ask ? '' : '请确认',
+          running: '执行中',
+        }
+    // For steps from an AI app its name says more.
+    const first = state.agent || prefix[phase]
+    const lead = document.createElement('span')
+    lead.textContent = first ? first + '  ·  ' : ''
+    $('status').replaceChildren(lead, t(state.text))
     $('status').title = state.text
   }
   reviewId = state.id
   $('review').hidden = !review
   $('resume').hidden = phase !== 'paused'
   $('dismiss').hidden = review || ['paused', 'running', 'thinking'].includes(phase)
+  countdown = review && state.countdownMs > 0 ? state.countdownMs : 0
   if (review) {
-    const ms = state.countdownMs > 0 ? state.countdownMs : 0
-    $('allow').textContent = t(ms ? '立即执行' : '确认执行')
+    const ms = countdown
+    $('allow').textContent = t(state.ask ? '允许' : ms ? '立即执行' : '确认执行')
+    $('deny').textContent = t(state.ask ? '以后再说' : '取消')
     if (ms) {
       const deadline = performance.now() + ms
       const tick = () => {
         const left = Math.max(0.1, (deadline - performance.now()) / 1000).toFixed(1)
         $('why').textContent = en
-          ? `Auto-approving in ${left} s — move pointer or press Esc to cancel.`
-          : `${left} 秒后自动执行 — 移动鼠标或按 Esc 取消。`
+          ? `Runs in ${left} s. Move the pointer or press Esc to cancel.`
+          : `${left} 秒后自动执行。移动鼠标或按 Esc 取消。`
       }
       tick()
       countdownTimer = setInterval(tick, 100)
@@ -190,15 +246,27 @@ function render(state) {
       $('why').textContent = t(state.review || '请检查执行目标和内容。')
     }
   }
-  if (!state.report?.requests.length && ['done', 'idle'].includes(phase) && state.text?.length < 28)
+  if (!state.report?.requests.length && ['done', 'idle'].includes(phase) && (state.brief || state.text?.length < 28))
     hideTimer = setTimeout(() => {
-      if (!$('activity').open) $('feedback').hidden = true
+      if ($('activity').open) return
+      $('feedback').hidden = true
+      pill.sync()
     }, 5000)
   refresh()
 }
 
 function report(e) {
   render({ phase: 'error', text: e.message || String(e) })
+}
+
+// An AI app has looked at the screen. The pill blinks each time, and once in a
+// while it says who it was.
+function looked(agent) {
+  const now = performance.now()
+  const known = agent === lastSeen.agent && now - lastSeen.at < 60000
+  lastSeen = { agent, at: now }
+  if (pill.glance() && !known)
+    render({ phase: 'idle', brief: true, text: en ? `${agent} is looking at your screen` : `${agent} 正在查看你的屏幕` })
 }
 
 function modeChoice(settings) {
@@ -291,9 +359,12 @@ function configure(settings) {
   $('prompt').value = ''
   $('ink').replaceChildren()
   closeSettings()
+  if (!cfg.desktop) hub?.close()
   render({ phase: 'idle' })
   if (cfg.desktop || leaving) launch?.show(leaving && desktopFromLaunch && cfg.mode === 'local')
-  if ($('launch').hidden) field.focus({ preventScroll: true })
+  // The floating pill rests until somebody needs it.
+  if ($('launch').hidden && !cfg.desktop) field.focus({ preventScroll: true })
+  pill.sync()
 }
 
 function notice() {
@@ -444,6 +515,7 @@ function notice() {
 
 function showSettings(desktop = cfg.desktop) {
   if (settingsOpen) return closeSettings()
+  hub?.close()
   call('pause')
   if (micOn || $('mic').disabled) call('mic', false)
   clearVoiceHints()
@@ -469,6 +541,7 @@ function showSettings(desktop = cfg.desktop) {
   $('incremental').checked = cfg.incremental === true && (vision || desktop === cfg.desktop)
   $('continuous').checked = cfg.continuous === true && vision
   notice()
+  pill.sync()
 }
 function closeSettings() {
   settingsOpen = false
@@ -478,20 +551,20 @@ function closeSettings() {
   $('apiKey').value = ''
   $('connectionError').hidden = true
   $('settings').hidden = true
+  pill.sync()
 }
 function submit(value) {
   if (!value.trim()) return
   field.value = ''
+  if (cfg.desktop) field.blur()
   closeSettings()
+  hub?.close()
   refresh()
   call('submit', value).catch(report)
 }
 
 function clearVoiceHints() {
-  if (compactVoice) {
-    compactVoice = false
-    $('dock').style.minHeight = ''
-  }
+  compactVoice = false
   $('voiceStage').hidden = true
   $('voiceStage').textContent = ''
   ink($('ink'), { name: 'clearPreview' })
@@ -504,12 +577,14 @@ function acceptsVoiceHints() {
 function endListening() {
   endMic()
   micOn = false
+  spoken = ''
   clearVoiceHints()
   $('mic').disabled = false
   refresh()
 }
 
 function openSpeechSetup() {
+  if (cfg.desktop && hub) return hub.open('voice')
   if (!settingsOpen) showSettings()
   $('voiceBox').scrollIntoView({ block: 'center' })
   if (!$('downloadVoice').hidden) $('downloadVoice').focus()
@@ -523,13 +598,18 @@ async function listen() {
     if (studio.active) studio.close()
     return openSpeechSetup()
   }
+  hub?.close()
   $('mic').disabled = true
   $('home').disabled = true
+  spoken = ''
+  // The pill has its new size before the main process takes its first picture.
+  opening = !studio.active
+  pill.sync()
   try {
     const inStudio = studio.active
     const rate = await call('mic', inStudio ? 'studio' : true)
     if (settingsOpen || studio.active !== inStudio) return call('mic', false)
-    if (rate && (await openMic(rate))) {
+    if (rate && (await openMic(rate, pill.level))) {
       if (settingsOpen || studio.active !== inStudio) {
         endMic()
         return call('mic', false)
@@ -543,6 +623,7 @@ async function listen() {
     if (studio.active) studio.status(t(message))
     else report(message)
   } finally {
+    opening = false
     $('mic').disabled = false
     refresh()
   }
@@ -570,9 +651,30 @@ function event(op, data) {
       break
     case 'configured':
       configure(data)
+      drawn(() => call('painted'))
+      break
+    case 'pill':
+      pill.message(data)
+      if (data.shown) greet()
+      if (data.seen) looked(data.seen)
+      break
+    case 'connection':
+      connected(data)
+      break
+    case 'hub':
+      if (!cfg.desktop) {
+        if (!settingsOpen) showSettings()
+      } else if (hub) {
+        if (settingsOpen) closeSettings()
+        hub.open()
+      }
+      break
+    case 'practice':
+      openWindow().catch(report)
       break
     case 'error':
       if (studio.active) studio.status(t(data))
+      else if (!$('launch').hidden) launchProblem(data)
       else report(data)
       break
     case 'request':
@@ -594,11 +696,14 @@ function event(op, data) {
       break
     case 'transcript':
       if (data.final) clearVoiceHints()
-      if (micOn) field.placeholder = data.final ? t('正在聆听…') : data.text
+      if (!micOn) break
+      field.placeholder = data.final ? t('正在聆听…') : data.text
+      hear(t(data.text), data.final)
       break
     case 'voiceStage': {
       if (compactVoice && !['following', 'revising', 'checking'].includes(data)) {
         $('voiceStage').textContent = t('正在规划…')
+        pill.sync()
         break
       }
       const stage = {
@@ -611,6 +716,7 @@ function event(op, data) {
       }[data]
       $('voiceStage').hidden = !acceptsVoiceHints() || !!field.value || !stage
       $('voiceStage').textContent = t(stage) || ''
+      pill.sync()
       break
     }
     case 'voicePreview': {
@@ -632,8 +738,71 @@ function event(op, data) {
   }
 }
 
+// The first time the pill is on the screen, its card says hello.
+function greet() {
+  if (!hub || !caps.pillFirst || localStorage.getItem('met')) return
+  setTimeout(() => {
+    if (!cfg.desktop || phase !== 'idle' || settingsOpen || localStorage.getItem('met')) return
+    localStorage.setItem('met', 'yes')
+    hub.welcome()
+  }, 650)
+}
+
+// The main process uses another model now, or none.
+function connected(next) {
+  caps = next
+  refreshModels()
+  configure(caps.settings)
+  drawn(() => call('painted'))
+}
+
+// A model gets pictures only if the user has agreed to that before.
+const toPill = () =>
+  call('openPill', {
+    brain: preferredBrain(),
+    vision: localStorage.getItem('brain') !== null && localStorage.getItem('launchPath') !== 'none',
+  })
+async function openWindow(home = false) {
+  caps = await call('openWindow')
+  configure(caps.settings)
+  launch?.show(home)
+  drawn(() => call('painted'))
+}
+function launchProblem(message) {
+  $('launchError').textContent = connectionMessage(message)
+  $('launchError').hidden = false
+}
+
+// Two frames later the page is on the screen. A hidden window has no frames.
+function drawn(done) {
+  const timer = setTimeout(finish, 100)
+  function finish() {
+    clearTimeout(timer)
+    done?.()
+    done = null
+  }
+  requestAnimationFrame(() => requestAnimationFrame(finish))
+}
+
 localize()
 icons()
+theme($('theme'))
+const pill = createPill({
+  call,
+  t,
+  talk: () => (caps.voice ? listen() : field.focus({ preventScroll: true })),
+  state: () => ({
+    desktop: cfg.desktop,
+    phase,
+    id: reviewId,
+    countdown,
+    compact: compactVoice,
+    mic: micOn || opening,
+    live: micOn,
+    settings: settingsOpen || !!hub?.shown,
+    caption: captionText(),
+  }),
+})
 const studio = installStudio({
   onChange() {
     if (micOn || $('mic').disabled) {
@@ -650,7 +819,8 @@ if (native) {
   document.body.classList.add('native', 'starting')
   document.querySelector('.traffic').hidden = false
   native.listen(event)
-  caps = await call('boot')
+  caps = await call('boot', en ? 'en' : 'zh')
+  if (caps.pillFirst) $('leave').firstChild.textContent = ($('leave').title = t('隐藏')) + ' '
   // Shortcuts can be changed with FREEDIVE_SHORTCUT, so name every modifier.
   const keyNames =
     caps.platform === 'darwin'
@@ -669,9 +839,6 @@ if (native) {
   }
   hints.push(en ? 'Double Esc to exit' : '双按 Esc 退出')
   $('help').textContent = hints.join('   ·   ')
-  new ResizeObserver(() => {
-    if (cfg.desktop) call('layout', $('dock').offsetHeight)
-  }).observe($('dock'))
 } else {
   $('computer').hidden = true
   $('mic').hidden = true
@@ -687,6 +854,19 @@ document.addEventListener('keydown', (e) => {
     studio.active
   )
     return
+  // The floating pill hides its text box. Typing brings it back.
+  if (
+    cfg.desktop &&
+    !settingsOpen &&
+    phase !== 'review' &&
+    document.activeElement === document.body &&
+    e.key.length === 1 &&
+    e.key !== ' ' &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    !e.altKey
+  )
+    field.focus({ preventScroll: true })
   const inPrompt = document.activeElement === field || document.activeElement === document.body
   const primary = caps.platform === 'darwin' ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
   if (native && primary && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'd') {
@@ -698,9 +878,10 @@ document.addEventListener('keydown', (e) => {
     return
   }
   if (e.key === 'Escape') {
-    if (settingsOpen) {
+    if (settingsOpen || hub?.shown) {
       e.preventDefault()
       closeSettings()
+      hub?.close()
       return
     }
     // The desktop driver owns the emergency stop, even while the panel has focus.
@@ -736,6 +917,7 @@ function resetProbe() {
 
 function refreshVoice() {
   launch?.refresh(caps, voiceState)
+  hub?.refresh()
   const busy = voiceState === 'loading'
   $('voiceLabel').textContent = caps.voice
     ? en
@@ -750,12 +932,29 @@ function refreshVoice() {
   note.hidden = $('voiceBox').hidden || (caps.voice && voiceState !== 'ready')
   if (caps.voice) note.textContent = t('关闭设置，点击麦克风开始说话。再次点击波形可停止收音。')
   else if (busy) note.textContent = t('正在下载并校验语音包…')
-  else if (voiceState === 'failed') note.textContent = t('下载失败，请检查网络、curl 和 tar 后重试')
+  else if (voiceState === 'failed') note.textContent = t('下载失败，请检查网络后重试')
   else if (!caps.canInstallVoice) note.textContent = t('请检查语音包路径')
   else
     note.textContent = en
       ? 'Download 134 MB from GitHub to recognize Mandarin and English locally. Typing works without it.'
       : '从 GitHub 下载 134 MB，在本机识别中文和英语。只打字可跳过。'
+}
+
+async function installVoice() {
+  voiceState = 'loading'
+  refreshVoice()
+  $('voiceNote').scrollIntoView({ block: 'nearest' })
+  try {
+    const info = await call('installVoice')
+    caps.voice = info.voice
+    voiceState = info.voice ? 'ready' : 'failed'
+  } catch {
+    voiceState = 'failed'
+  } finally {
+    refreshVoice()
+    refresh()
+    if (settingsOpen && !$('voiceNote').hidden) $('voiceNote').scrollIntoView({ block: 'nearest' })
+  }
 }
 
 function refreshModels() {
@@ -856,6 +1055,15 @@ if (native) {
       $('agentsOn').focus()
     },
   })
+  hub = createHub({
+    call,
+    state: () => ({ caps, cfg, voiceState }),
+    changed: () => pill.sync(),
+    connected,
+    install: installVoice,
+    settings: () => showSettings(),
+    practice: (home) => openWindow(home).catch(report),
+  })
   $('home').onclick = async () => {
     if (settingsOpen) closeSettings()
     if (cfg.mode !== 'local' || cfg.guide) await call('configure', { ...defaults })
@@ -864,7 +1072,7 @@ if (native) {
 }
 refreshModels()
 if (native) {
-  launch.show(!caps.settings.desktop)
+  launch.show(!caps.settings.desktop && caps.start !== 'pill')
   if (caps.settings.mode !== 'local' || caps.settings.desktop) configure(caps.settings)
   $('provider').onchange = () => {
     const provider = $('provider').value
@@ -1005,7 +1213,7 @@ if (native) {
     }
   }
   // AI apps (MCP clients) such as Claude, Cursor, Codex and VS Code.
-  const agentApps = { claudeDesktop: 'Claude Desktop', cursor: 'Cursor', codex: 'Codex' }
+  let plugging = false
   function showAgents(status) {
     const on = !!status.enabled
     $('agentsOn').checked = on
@@ -1015,14 +1223,12 @@ if (native) {
     $('agentsStatus').textContent = status.managed
       ? t('由 FREEDIVE_MCP_PORT 环境变量管理。')
       : on
-        ? t('FreeDive 打开时，已添加的 AI 应用可以连接。')
-        : t('AI 应用现在无法使用 FreeDive。')
-    for (const button of document.querySelectorAll('#agentsBox [data-app]')) {
-      const found = !!status.apps?.[button.dataset.app]
-      button.textContent = (en ? 'Add to ' : '添加到 ') + agentApps[button.dataset.app]
-      button.disabled = !found
-      button.title = found ? '' : t('这台电脑上没有找到这个应用')
-    }
+        ? t('已添加的 AI 应用可以使用 FreeDive，需要时会打开它。')
+        : t('AI 应用下次使用前会先问你。')
+    const buttons = agentButtons(status, plugging, plugIn)
+    $('agentsApps').replaceChildren(...buttons)
+    $('agentsHead').hidden = !buttons.length
+    icons($('agentsApps'))
   }
   async function loadAgents() {
     try {
@@ -1049,29 +1255,21 @@ if (native) {
       loadAgents()
     }
   }
-  for (const button of document.querySelectorAll('#agentsBox [data-app]'))
-    button.onclick = async () => {
-      const app = button.dataset.app
-      button.disabled = true
-      $('agentSnippet').hidden = true
-      try {
-        const code = await call('addAgent', app)
-        const name = agentApps[app]
-        const messages = {
-          added: en ? `Added to ${name}. Restart ${name} to use FreeDive.` : `已添加到 ${name}。重启 ${name} 后即可使用 FreeDive。`,
-          updated: en ? `${name} already had FreeDive. Updated it.` : `${name} 已有 FreeDive，已更新。`,
-          missing: en ? `${name} was not found on this computer.` : `这台电脑上没有找到 ${name}。`,
-          unreadable: en
-            ? `Could not safely change the ${name} settings file. Copy the JSON below and add it yourself.`
-            : `无法安全修改 ${name} 的设置文件。请复制下方 JSON 手动添加。`,
-        }
-        agentResult(messages[code] ?? messages.unreadable, code !== 'added' && code !== 'updated')
-      } catch (e) {
-        agentResult(connectionMessage(e.message), true)
-      } finally {
-        await loadAgents()
-      }
+  async function plugIn(app) {
+    if (plugging) return
+    plugging = true
+    for (const button of $('agentsApps').children) button.disabled = true
+    $('agentSnippet').hidden = true
+    try {
+      const { text, error } = agentMessage(app, await call('addAgent', app))
+      agentResult(text, error)
+    } catch (e) {
+      agentResult(connectionMessage(e.message), true)
+    } finally {
+      plugging = false
+      await loadAgents()
     }
+  }
   for (const button of document.querySelectorAll('#agentsBox [data-copy]'))
     button.onclick = async () => {
       const key = button.dataset.copy
@@ -1129,22 +1327,7 @@ if (native) {
   }
   $('refreshDoctor').onclick = loadDoctor
   $('setupVoice').onclick = openSpeechSetup
-  $('launchVoice').onclick = $('downloadVoice').onclick = async () => {
-    voiceState = 'loading'
-    refreshVoice()
-    $('voiceNote').scrollIntoView({ block: 'nearest' })
-    try {
-      const info = await call('installVoice')
-      caps.voice = info.voice
-      voiceState = info.voice ? 'ready' : 'failed'
-    } catch {
-      voiceState = 'failed'
-    } finally {
-      refreshVoice()
-      refresh()
-      if (settingsOpen && !$('voiceNote').hidden) $('voiceNote').scrollIntoView({ block: 'nearest' })
-    }
-  }
+  $('launchVoice').onclick = $('downloadVoice').onclick = installVoice
 }
 setupLab(
   () => {
@@ -1227,7 +1410,8 @@ $('guide').onchange = () => {
   $('continuous').checked = false
   notice()
 }
-for (const id of ['config', 'more']) $(id).onclick = () => showSettings()
+$('config').onclick = () => (settingsOpen || !cfg.desktop || !hub ? showSettings() : hub.toggle())
+$('more').onclick = () => showSettings()
 $('connection').onclick = () => {
   if (!native || cfg.desktop) return showSettings()
   if (!settingsOpen) showSettings()
@@ -1259,7 +1443,7 @@ $('runDemo').onclick = () => {
   // Use the ordinary local planner and practice cursor. Leave any draft in the input intact.
   call('submit', prompt).catch(report)
 }
-$('computer').onclick = () => showSettings(true)
+$('computer').onclick = () => (caps.pillFirst ? toPill().catch(report) : showSettings(true))
 $('crop').onclick = async () => {
   $('crop').disabled = true
   try {
@@ -1285,6 +1469,14 @@ $('forget').onclick = () => {
 }
 $('dismiss').onclick = () => {
   $('feedback').hidden = true
+  pill.sync()
+}
+$('grant').onclick = () => {
+  const { page } = $('grant').dataset
+  if (page === 'model') {
+    $('dismiss').click()
+    hub.open('model')
+  } else call('openSettings', page).catch(report)
 }
 $('allow').onclick = () => call('review', { id: reviewId, accept: true })
 $('deny').onclick = () => call('review', { id: reviewId, accept: false })
@@ -1306,6 +1498,13 @@ document.addEventListener('pointerdown', (e) => {
     !e.target.closest('#settings,#config,#connection,#computer,#more,#launchSettings,#panelBrain')
   )
     closeSettings()
+  if (hub?.shown && !e.target.closest('#hub,#config')) hub.close()
 })
 refresh()
 document.body.dataset.ready = 'yes'
+// No window comes first. The pill is the app.
+if (caps.start === 'pill')
+  toPill().catch((e) => {
+    launch.show(true)
+    launchProblem(e.message)
+  })

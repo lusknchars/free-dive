@@ -11,13 +11,14 @@ function contains(rect, p) {
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 
 export class Control {
-  constructor(platform, panel, callbacks, adapter) {
+  constructor(platform, panel, callbacks, adapter, os = process.platform) {
     this.panel = panel
     this.events = callbacks
+    this.os = os
     this.display = platform.screen.getPrimaryDisplay()
     this.screen = platform.screen
     this.area = viewport(this.display.bounds, callbacks.region)
-    const open = adapter ?? { darwin: openMac, linux: openX11, win32: openWindows }[process.platform]
+    const open = adapter ?? { darwin: openMac, linux: openX11, win32: openWindows }[os]
     if (!open) throw Error('此系统暂不支持控制桌面')
     this.driver = open(platform, this.display)
     try {
@@ -41,19 +42,22 @@ export class Control {
     const current = this.driver.sample()
     const prior = this.sample
     this.sample = current
+    const moved = distance(current, prior) > 1
+    const synthetic =
+      moved &&
+      !!this.synthetic?.some((p) => performance.now() - p.time < 100 && distance(p, current) <= 2)
+    this.panel.track?.(current, { moved, ai: synthetic })
     if (current.esc && !prior.esc) {
       this.events.escape()
       return
     }
     if (current.esc) return
-    const onPanel = contains(this.panel.getBounds(), current)
+    const onPanel = this.panel.covers?.(current) ?? contains(this.panel.getBounds(), current)
     if (!this.panel.isFocused()) {
       const id = this.driver.foreground()
       if (id) this.target = id
     }
-    const unexpected =
-      distance(current, prior) > 1 &&
-      !this.synthetic?.some((p) => performance.now() - p.time < 100 && distance(p, current) <= 2)
+    const unexpected = moved && !synthetic
     const down = current.buttons && !prior.buttons && !this.held
     const typing = current.typing && !this.panel.isFocused()
     if (unexpected || (down && !onPanel) || typing) {
@@ -77,8 +81,15 @@ export class Control {
     if (!this.panel.isFocused()) return
     const target = this.target
     if (!target) throw Error('请先切换到需要操作的窗口')
-    this.panel.blur()
-    this.driver.activate(target)
+    if (this.os === 'win32') {
+      // Activate while the panel still holds Win32 foreground rights; calling
+      // blur() first triggers the foreground lock and rejects SetForegroundWindow.
+      this.driver.activate(target)
+      if (this.panel.isFocused()) this.panel.blur()
+    } else {
+      this.panel.blur()
+      this.driver.activate(target)
+    }
     for (let i = 0; i < 20; i++) {
       await delay(25, signal)
       if (!this.panel.isFocused() && this.driver.foreground() === target) return
@@ -111,12 +122,14 @@ export class Control {
       else await this.driver.type(a.text, signal, assertFocus)
       return
     }
+    // The pointer can rest on the pill, such as after a click on Approve.
+    this.panel.pass?.()
     const guard = (p) => {
       if (contains(this.panel.getBounds(), p)) throw Error('操作位置被控制条遮挡，请拖动控制条后重试')
       if (!contains(this.area, p)) throw Error('请将鼠标移回工作区')
     }
     const fastSingle =
-      process.platform === 'linux' && cfg.speed === 'fast' && a.name === 'click' && !a[ocrTarget]
+      this.os === 'linux' && cfg.speed === 'fast' && a.name === 'click' && !a[ocrTarget]
     const move = async (dest, dragging) => {
       const end = toPoint(dest, this.area)
       guard(end)

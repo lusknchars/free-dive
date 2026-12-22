@@ -1,3 +1,6 @@
+// The checks begin in the practice window, not in the floating pill.
+process.env.FREEDIVE_START ??= 'window'
+
 // Keep test launches in the practice canvas until the caller explicitly
 // configures a disposable desktop. Language changes can reload the renderer.
 export async function openPractice(page) {

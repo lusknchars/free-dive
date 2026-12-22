@@ -3,6 +3,7 @@ import { start } from './demo.mjs'
 import { checkIncrementalUI } from './check-incremental-ui.mjs'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
+import { availableParallelism } from 'node:os'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
@@ -17,12 +18,7 @@ try {
   for (const path of ['/.env', '/desktop/config.mjs', '/.git/config', '/package.json', '/%2e%2e/.env']) {
     assert.equal((await fetch(origin + path)).status, 404)
   }
-  for (const [url, lang, width, height] of [
-    [origin + '/ui/index.html', 'zh-CN', 1100, 800],
-    [standalone, 'en', 1120, 820],
-    [standalone, 'zh', 390, 844],
-    [standalone, 'en', 390, 844],
-  ]) {
+  const checkPage = async (url, lang, width, height) => {
     if (url.startsWith('file:') && !existsSync('out/free-dive.html'))
       throw Error('Run npm run build:demo first')
     const page = await browser.newPage({ viewport: { width, height }, locale: lang })
@@ -142,7 +138,50 @@ try {
     console.log(lang, width, url === standalone ? 'standalone' : 'dev server', 'OK')
     await page.close()
   }
-  for (const lang of ['en', 'zh']) await checkIncrementalUI(browser, origin, lang)
+  // The computer decides between light and dark until somebody presses the button.
+  const checkTheme = async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: 'dark' })
+    page.on('pageerror', (e) => failures.push(e.message))
+    const ready = () => page.waitForSelector('body[data-ready=yes]', { timeout: 5000 })
+    const look = () =>
+      page.evaluate(() => [
+        getComputedStyle(document.querySelector('main')).backgroundColor,
+        document.querySelector('#theme').title,
+        localStorage.getItem('theme'),
+      ])
+    const dark = ['rgb(11, 17, 30)', 'Light mode']
+    const light = ['rgb(244, 246, 250)', 'Dark mode']
+    await page.goto(standalone + '?lang=en')
+    await ready()
+    assert.deepEqual(await look(), [...dark, null])
+    await page.locator('#theme').click()
+    assert.deepEqual(await look(), [...light, 'light'])
+    await page.reload()
+    await ready()
+    assert.deepEqual(await look(), [...light, 'light'])
+    await page.locator('#theme').click()
+    assert.deepEqual(await look(), [...dark, null])
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.waitForFunction((t) => document.querySelector('#theme').title === t, light[1], { timeout: 2000 })
+    assert.deepEqual(await look(), [...light, null])
+    console.log('light and dark OK')
+    await page.close()
+  }
+  // Each check has a page of its own, so several can run side by side. Half of
+  // the processor stays free, because the pages wait for real animations.
+  const checks = [
+    () => checkPage(origin + '/ui/index.html', 'zh-CN', 1100, 800),
+    () => checkPage(standalone, 'en', 1120, 820),
+    () => checkPage(standalone, 'zh', 390, 844),
+    () => checkPage(standalone, 'en', 390, 844),
+    checkTheme,
+    () => checkIncrementalUI(browser, origin, 'en'),
+    () => checkIncrementalUI(browser, origin, 'zh'),
+  ]
+  const worker = async () => {
+    for (let next = checks.shift(); next; next = checks.shift()) await next()
+  }
+  await Promise.all(Array.from({ length: Math.max(1, availableParallelism() >> 1) }, worker))
   assert.deepEqual(failures, [])
 } finally {
   await browser.close()

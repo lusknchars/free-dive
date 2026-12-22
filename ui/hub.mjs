@@ -1,0 +1,305 @@
+// The small card above the pill: speech, AI apps and one field for a key.
+// Nothing in it has to be filled in, and it always says what would leave the
+// computer before a button makes that happen.
+import { en, t, connectionMessage } from './language.mjs'
+import { icons } from './icons.mjs'
+import { serviceAt, serviceOf } from './keys.mjs'
+import { DEFAULT_MODELS, NAMES, PROBLEMS, dualDisclosure, preferredBrain } from './launch.mjs'
+
+const $ = (id) => document.getElementById(id)
+
+export const AGENT_NAMES = {
+  claudeCode: 'Claude Code',
+  claudeDesktop: 'Claude Desktop',
+  cursor: 'Cursor',
+  codex: 'ChatGPT & Codex',
+  vscode: 'VS Code',
+  gemini: 'Gemini CLI',
+  lmstudio: 'LM Studio',
+}
+
+/** One button for every AI app on this computer. A tick shows where FreeDive is in it. */
+export const agentButtons = ({ apps = {}, added = {} }, busy, plug) =>
+  Object.keys(AGENT_NAMES)
+    .filter((app) => apps[app])
+    .map((app) => {
+      const button = document.createElement('button')
+      const icon = document.createElement('i')
+      icon.dataset.icon = added[app] ? 'check' : 'plus'
+      button.type = 'button'
+      button.dataset.app = app
+      button.disabled = busy
+      button.setAttribute('aria-pressed', String(!!added[app]))
+      button.append(icon, AGENT_NAMES[app])
+      button.onclick = () => plug(app)
+      return button
+    })
+
+/** What a click on one of them has done. */
+export function agentMessage(app, code) {
+  const name = AGENT_NAMES[app]
+  const done = en
+    ? `${name} can use FreeDive now. Restart it if it is open.`
+    : `${name} 现在可以使用 FreeDive。如果它已打开，请重启它。`
+  const messages = {
+    added: done,
+    updated: done,
+    opened: en ? `Confirm in ${name}. Then it can use FreeDive.` : `请在 ${name} 中确认，然后就能使用 FreeDive。`,
+    copied: en ? 'Copied. Paste it into a terminal and press Enter.' : t('已复制。粘贴到终端并按回车。'),
+    missing: en ? `${name} was not found on this computer.` : `这台电脑上没有找到 ${name}。`,
+    unreadable: en
+      ? `The settings of ${name} could not be read, so nothing was changed. Use “Other app” and paste it there.`
+      : `无法读取 ${name} 的设置，没有做任何更改。请点“其他应用”后手动粘贴。`,
+  }
+  return {
+    text: messages[code] ?? messages.unreadable,
+    error: !['added', 'updated', 'opened', 'copied'].includes(code),
+  }
+}
+
+function say(id, text, error = false) {
+  $(id).textContent = text
+  $(id).hidden = !text
+  $(id).dataset.error = error ? 'yes' : 'no'
+}
+
+export function createHub({ call, state, changed, connected, install, settings, practice }) {
+  const card = $('hub')
+  let agents = null // What the main process knows about the AI apps.
+  let editing = false // The field for a key is open.
+  let busy = false
+  // Someone who knows the big window should hear where it went.
+  let moved = false
+
+  // --- Speech ---
+
+  function showVoice({ caps, voiceState }) {
+    const loading = voiceState === 'loading'
+    const failed = voiceState === 'failed'
+    $('hubVoice').hidden = !!caps.voice
+    $('hubVoiceGet').hidden = loading || !caps.canInstallVoice
+    $('hubVoiceGet').textContent = failed ? t('重新下载') : (en ? 'Download' : '下载') + ' · 134 MB'
+    say(
+      'hubVoiceNote',
+      loading
+        ? t('正在下载并校验语音包…')
+        : failed
+          ? t('下载失败')
+          : caps.canInstallVoice
+            ? t('直接说，不用打字。语音只在本机识别。')
+            : t('请检查语音包路径'),
+      failed,
+    )
+  }
+
+  // --- AI apps ---
+
+  function showApps() {
+    $('hubApps').replaceChildren(...agentButtons(agents ?? {}, busy, plug))
+    icons($('hubApps'))
+  }
+  async function loadApps() {
+    try {
+      agents = await call('agents')
+    } catch {
+      agents = null // The button for other apps still works.
+    }
+    showApps()
+  }
+  async function plug(app) {
+    if (busy) return
+    busy = true
+    showApps()
+    try {
+      const { text, error } = agentMessage(app, await call('addAgent', app))
+      say('hubAppNote', text, error)
+    } catch (e) {
+      say('hubAppNote', connectionMessage(e.message), true)
+    } finally {
+      busy = false
+      await loadApps()
+    }
+  }
+  $('hubCopy').onclick = async () => {
+    try {
+      if (!agents?.enabled && !agents?.managed) agents = await call('setAgents', true)
+      const copied = await call('copyAgent', 'json')
+      say('hubAppNote', copied ? t('已复制。粘贴到任何 AI 应用的 MCP 设置中。') : t('无法复制，请在全部设置中手动复制。'), !copied)
+      showApps()
+    } catch (e) {
+      say('hubAppNote', connectionMessage(e.message), true)
+    }
+  }
+
+  // --- The model ---
+
+  // Who gets the words and pictures: the service in use, the saved one, or
+  // the one whose key is in the field.
+  function recipient({ caps, cfg }) {
+    if (editing) {
+      const service = serviceOf($('hubKey').value) ?? $('hubService').value
+      return { to: NAMES[service] }
+    }
+    const slot = cfg.mode === 'vision' ? cfg.modelSlot : caps.defaultVisionSlot
+    const profile = slot === 'primary' ? caps : caps[slot]
+    const endpoint = slot === 'alternate' ? caps.endpoint : profile?.endpoint
+    return {
+      name: slot === 'deepseek' ? t('DeepSeek 视觉') : profile?.model,
+      to: endpoint && serviceAt(endpoint),
+      local: !!profile?.local,
+      plain: !!endpoint?.startsWith('http:') && !profile?.local,
+    }
+  }
+  function consent({ caps, cfg }, who) {
+    if (who.local) return t('所有内容都留在本机。')
+    const parts = [
+      en
+        ? `${who.to} gets your words and pictures of the main screen, and may charge you.`
+        : `${who.to} 会收到你的指令和主屏截图，可能计费。`,
+    ]
+    if (who.plain) parts.push(t('当前连接使用明文 HTTP。'))
+    if (editing) parts.push(t(caps.connection.canPersist ? '密钥加密保存在本机。' : '密钥仅本次运行有效。'))
+    if ((cfg.mode === 'vision' && !editing ? cfg.brain : preferredBrain()) === 'dual')
+      parts.push(dualDisclosure(caps.fastDecider))
+    return parts.join(' ')
+  }
+  function showModel(now) {
+    const { caps, cfg } = now
+    const { source, unreadable } = caps.connection
+    const locked = source === 'locked'
+    if (locked) editing = false
+    const using = cfg.mode === 'vision'
+    const saved = !locked && !unreadable && (using || !!caps.defaultVisionSlot)
+    const known = serviceOf($('hubKey').value)
+    const who = recipient(now)
+    $('hubKeyTitle').textContent = t(saved || locked ? 'AI 模型' : '或使用自己的 AI 模型')
+    $('hubModel').textContent = locked ? t('密钥已锁定') : saved ? who.name || '' : 'OpenAI, Claude, Gemini, Ollama…'
+    $('hubModel').hidden = editing || !$('hubModel').textContent
+    $('hubUse').textContent = t(locked ? '解锁' : editing ? '取消' : using ? '换一个' : saved ? '使用' : '添加')
+    $('hubUse').classList.toggle('calm', editing || using)
+    $('hubUse').disabled = busy
+    $('hubForm').hidden = $('hubOther').hidden = !editing
+    $('hubService').hidden = !!known || $('hubKey').value.trim().length < 12
+    $('hubConnect').disabled = busy || !$('hubKey').value.trim() || !who.to
+    // Nothing leaves the computer before this line has been on the screen.
+    say('hubConsent', (editing || saved) && who.to ? consent(now, who) : '')
+  }
+
+  async function work(task) {
+    if (busy) return
+    busy = true
+    say('hubKeyNote', '')
+    refresh()
+    try {
+      const next = await task()
+      if (!next) return
+      editing = false
+      localStorage.removeItem('launchPath')
+      connected(next)
+    } catch (e) {
+      say('hubKeyNote', connectionMessage(e.message), true)
+    } finally {
+      busy = false
+      refresh()
+    }
+  }
+  function edit(on) {
+    editing = on
+    $('hubKey').value = $('hubService').value = ''
+    say('hubKeyNote', '')
+    refresh()
+    if (on) $('hubKey').focus()
+    if (on) $('hubOther').scrollIntoView({ block: 'nearest' })
+  }
+  $('hubUse').onclick = () => {
+    const { caps, cfg } = state()
+    if (caps.connection.source === 'locked')
+      return work(() => call('unlockConnection', { start: true, brain: preferredBrain() }))
+    if (cfg.mode !== 'vision' && caps.defaultVisionSlot && !editing)
+      return work(() => call('useModel', { brain: preferredBrain() }))
+    edit(!editing)
+  }
+  $('hubKey').oninput = $('hubService').onchange = () => {
+    say('hubKeyNote', '')
+    refresh()
+  }
+  $('hubForm').onsubmit = (e) => {
+    e.preventDefault()
+    const token = $('hubKey').value.trim()
+    const provider = serviceOf(token) ?? $('hubService').value
+    if (!token || !provider) return
+    const draft = { provider, token }
+    if (provider !== 'deepseek') draft.model = DEFAULT_MODELS[provider]
+    work(async () => {
+      $('hubKeyNote').hidden = false
+      $('hubKeyNote').textContent = t('正在测试连接…')
+      const code = await call('testConnection', draft)
+      if (code !== 'text') {
+        say('hubKeyNote', t(PROBLEMS[code] ?? PROBLEMS.network), true)
+        return null
+      }
+      const save = (persist) => call('saveConnection', { ...draft, persist, start: true, brain: preferredBrain() })
+      const { canPersist } = state().caps.connection
+      const next = await save(canPersist).catch((error) => {
+        // Without the key store the key still works until FreeDive quits.
+        if (canPersist) return save(false)
+        throw error
+      })
+      $('hubKey').value = ''
+      say('hubKeyNote', t('已连接。点击小条，说出你想做的事。'))
+      return next
+    })
+  }
+
+  // --- The card ---
+
+  function refresh() {
+    if (card.hidden) return
+    const now = state()
+    $('hubHint').textContent = moved
+      ? t('FreeDive 现在就在这个小条里。点击它，然后说话或打字。原来的窗口在“练习画布”里。')
+      : t('点击小条，说出你想做的事，或直接打字。')
+    showVoice(now)
+    showModel(now)
+    changed()
+  }
+  function open(part) {
+    if (card.hidden) {
+      card.hidden = false
+      card.scrollTop = 0
+      say('hubAppNote', '')
+      say('hubKeyNote', '')
+      loadApps()
+    }
+    refresh()
+    if (part === 'voice') $('hubVoice').scrollIntoView({ block: 'nearest' })
+    if (part === 'model' && !state().caps.defaultVisionSlot && state().caps.connection.source !== 'locked') edit(true)
+  }
+  function close() {
+    if (card.hidden) return
+    card.hidden = true
+    moved = editing = false
+    $('hubKey').value = ''
+    changed()
+  }
+  $('hubClose').onclick = close
+  $('hubVoiceGet').onclick = () => install()
+  $('hubMore').onclick = () => settings()
+  $('hubPractice').onclick = () => practice(false)
+  $('hubOther').onclick = () => practice(true)
+  $('hubQuit').onclick = () => call('quit', true)
+  return {
+    get shown() {
+      return !card.hidden
+    },
+    open,
+    // The first time the pill is on the screen.
+    welcome() {
+      moved = localStorage.getItem('brain') !== null || localStorage.getItem('launchPath') !== null
+      open()
+    },
+    close,
+    toggle: () => (card.hidden ? open() : close()),
+    refresh,
+  }
+}

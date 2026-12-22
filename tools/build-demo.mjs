@@ -13,6 +13,7 @@ const bundle = async (entry) =>
       write: false,
       charset: 'utf8',
       target: 'es2022',
+      loader: { '.woff2': 'dataurl' },
       define: { 'window.sky': 'undefined' },
     })
   ).outputFiles[0].text
@@ -27,7 +28,10 @@ const html = (await readFile('ui/index.html', 'utf8'))
     '<script type="module" src="./app.mjs"></script>',
     () => '<script type="module">' + js + '</script>',
   )
-  .replace("default-src 'self';", "default-src 'none'; connect-src 'none'; script-src 'sha256-" + hash + "';")
+  .replace(
+    "default-src 'self';",
+    "default-src 'none'; connect-src 'none'; font-src data:; script-src 'sha256-" + hash + "';",
+  )
 if (html.includes('AUTH_TOKEN') || html.includes('OPENAI_API_KEY'))
   throw Error('Unexpected configuration in demo')
 await mkdir('out', { recursive: true })

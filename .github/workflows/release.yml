@@ -1,7 +1,8 @@
 name: Release
 
-# Push a tag such as v0.5.0 to build installers for all six targets and open a
-# draft GitHub release. Run manually to build without publishing anything.
+# Push a tag such as v0.6.0 to build installers for all six targets, install
+# three of them on real machines and open a draft GitHub release. Run manually to
+# build and check without publishing anything.
 on:
   push:
     tags: ['v*']
@@ -49,9 +50,11 @@ jobs:
         run: |
           npx install-electron
           npm run package:linux
-      - name: Build offline practice page
+      - name: Build offline practice page and MCP packages
         if: matrix.target == 'linux-x64'
-        run: npm run build:demo
+        run: |
+          npm run build:demo
+          node tools/build-mcp.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: free-dive-${{ matrix.target }}
@@ -62,12 +65,65 @@ jobs:
             out/*.exe
             out/*.deb
             out/*.tar.gz
+            out/*.tgz
+            out/*.mcpb
             out/*.html
             out/*.sha256
 
+  check:
+    name: Try ${{ matrix.target }}
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: darwin-arm64, runner: macos-latest }
+          - { target: win32-x64, runner: windows-latest }
+          - { target: linux-x64, runner: ubuntu-24.04 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install locked dependencies without package scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: free-dive-${{ matrix.target }}
+          path: built
+      - name: Start a small Linux desktop
+        if: matrix.target == 'linux-x64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb openbox picom imagemagick x11-xserver-utils mousepad
+          # The setting of a normal Ubuntu desktop, where the app needs its sandbox helper.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          echo DISPLAY=:0 >> "$GITHUB_ENV"
+          export DISPLAY=:0
+          Xvfb :0 -screen 0 1280x800x24 -ac > xvfb.log 2>&1 &
+          sleep 2
+          openbox > openbox.log 2>&1 &
+          picom --backend xrender > picom.log 2>&1 &
+          sleep 1
+          xsetroot -solid '#3b6ea5'
+      - name: Install FreeDive and use it with real clicks
+        run: node tools/check-installed.mjs built pictures
+      - name: Set up a model in the installed app
+        run: node tools/check-setup.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: pictures-${{ matrix.target }}
+          path: pictures
+
   publish:
     name: Draft GitHub release
-    needs: build
+    needs: [build, check]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -82,6 +138,7 @@ jobs:
           path: source
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          pattern: free-dive-*
           path: dist
           merge-multiple: true
       - name: Write SHA256SUMS.txt

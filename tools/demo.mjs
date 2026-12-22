@@ -9,6 +9,7 @@ const types = {
   mjs: 'text/javascript',
   js: 'text/javascript',
   html: 'text/html',
+  woff2: 'font/woff2',
 }
 
 // Deliberate allowlist. Never serve the checkout, desktop bridge, env or dotfiles.
@@ -20,7 +21,7 @@ export function start(port = 4173) {
     const file = url
     if (
       !['HEAD', 'GET'].includes(req.method) ||
-      !/^\/(?:ui\/(?:index\.html|(?:style|ink|studio)\.css|(?:app|launch|art|icons|language|lab|ink|media|activity|studio|ripple|moon-art|poster-file)\.mjs)|src\/(?:actions|canvas-state|local|planning-turn|session|viewport|activity|fast)\.mjs)$/.test(
+      !/^\/(?:ui\/(?:index\.html|(?:style|ink|studio|pill)\.css|(?:app|launch|hub|keys|art|icons|language|theme|words|lab|ink|media|activity|pill|studio|ripple|moon-art|poster-file)\.mjs|fonts\/bricolage-grotesque\.woff2)|src\/(?:actions|canvas-state|local|planning-turn|session|viewport|activity|fast)\.mjs)$/.test(
         file,
       )
     ) {
@@ -29,8 +30,9 @@ export function start(port = 4173) {
     }
     try {
       const data = await readFile(join(root, file))
+      const type = types[file.split('.').at(-1)]
       res.writeHead(200, {
-        'Content-Type': types[file.split('.').at(-1)] + '; charset=utf-8',
+        'Content-Type': type.startsWith('text/') ? type + '; charset=utf-8' : type,
         'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'no-store',
         'Content-Security-Policy':

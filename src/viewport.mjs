@@ -16,6 +16,9 @@ export function viewport(bounds, selection) {
   return { x: bounds.x + x, y: bounds.y + y, width, height }
 }
 
+// The largest picture a model or the text reader gets.
+export const largest = { width: 1440, height: 960 }
+
 export function frameLayout({ display, region, panel }, videoWidth, videoHeight) {
   const rect = viewport(display, region)
   if (!(
@@ -33,7 +36,7 @@ export function frameLayout({ display, region, panel }, videoWidth, videoHeight)
   const y = Math.ceil((rect.y - display.y) * sy)
   const w = Math.floor((rect.x + rect.width - display.x) * sx) - x
   const h = Math.floor((rect.y + rect.height - display.y) * sy) - y
-  const scale = Math.min(1440 / w, 960 / h, 1)
+  const scale = Math.min(largest.width / w, largest.height / h, 1)
   const width = Math.round(w * scale)
   const height = Math.round(h * scale)
   if (!width || !height) throw Error('无效的屏幕尺寸')

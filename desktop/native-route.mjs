@@ -18,10 +18,14 @@ const planners = new Map([
 
 // Every source of a proposal (early, spoken step, typed or follow-up) uses
 // this same provider binding. An OCR profile can never acquire an image.
-export function nativePlanner(slot, provider) {
+export function nativePlanner(slot, provider, screenshotSize) {
   const run = planners.get(slot)
   if (!run || !provider || provider.textOnly) throw Error('所选模型不支持原生视觉')
-  return (task, frame, signal) => run(provider, task, frame, signal)
+  const usesCoordinates = slot === 'chat' || slot === 'deepseek'
+  return (task, frame, signal) => {
+    const size = usesCoordinates && task.config.desktop && !task.landmarks && screenshotSize?.(frame)
+    return run(provider, size ? { ...task, screenshotSize: size } : task, frame, signal)
+  }
 }
 
 export function executionSettings(options, config, textVerifier = false, fastDecider = false) {

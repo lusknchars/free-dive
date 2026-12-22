@@ -10,7 +10,8 @@ export function endMic() {
   if (audioContext) audioContext.close().catch(() => {})
   audioContext = null
 }
-export async function openMic(rate) {
+/** `onLevel` gets how loud each 10 ms of sound is, from 0 to 1. */
+export async function openMic(rate, onLevel) {
   const run = ++deviceRun
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: {
@@ -34,7 +35,9 @@ export async function openMic(rate) {
   const silent = context.createGain()
   silent.gain.value = 0
   processor.port.onmessage = ({ data }) => {
-    if (run === deviceRun) window.sky.audio(data)
+    if (run !== deviceRun) return
+    window.sky.audio(data)
+    onLevel?.(Math.sqrt(data.reduce((sum, v) => sum + v * v, 0) / data.length))
   }
   stream.getAudioTracks()[0].onended = () => window.sky.call('mic', false)
   source.connect(processor).connect(silent).connect(context.destination)

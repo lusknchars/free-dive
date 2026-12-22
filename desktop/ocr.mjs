@@ -24,11 +24,16 @@ export function findTesseract({ env = process.env, platform = process.platform, 
   return 'tesseract'
 }
 
-// Environment for the Tesseract child. Windows programs need SystemRoot.
+// Environment for the Tesseract child. Windows programs need SystemRoot, and
+// Tesseract keeps the picture in the temporary folder while it reads it there.
 export function tesseractEnv(env = process.env) {
   return {
     PATH: env.PATH ?? env.Path,
+    PATHEXT: env.PATHEXT,
     SystemRoot: env.SystemRoot,
+    windir: env.windir ?? env.WINDIR,
+    TEMP: env.TEMP,
+    TMP: env.TMP,
     LD_LIBRARY_PATH: env.LD_LIBRARY_PATH,
     TESSDATA_PREFIX: env.TESSDATA_PREFIX,
   }

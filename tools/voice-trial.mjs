@@ -48,6 +48,7 @@ export function voiceEnvironment(path, route, decider = 'planner') {
   // Electron may load .env independently. Keep only the explicitly selected
   // credentials, even when the checkout contains several different profiles.
   const env = {
+    FREEDIVE_START: 'window',
     FREEDIVE_TIMINGS: '1',
     FREEDIVE_DUAL_DECIDER: decider,
     VALEN_DISABLED: decider === 'valen' ? '0' : '1',

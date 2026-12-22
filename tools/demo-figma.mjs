@@ -37,6 +37,7 @@ import { _electron } from 'playwright-core'
 import { openPractice } from './launch-practice.mjs'
 import { cleanName } from '../desktop/accessibility.mjs'
 import { openAx } from '../desktop/ax.mjs'
+import { WIDEST } from '../desktop/pill.mjs'
 
 assert.equal(process.platform, 'darwin', 'This demo drives the Figma desktop app on macOS')
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -172,9 +173,12 @@ await mkdir(said, { recursive: true })
 for (let i = 1; i <= lines.length; i++) tighten(join(voice, i + '.wav'), join(said, i + '.wav'))
 
 try {
+  // The pill goes to the top of the screen, above Figma.
+  const profile = await mkdtemp(join(tmpdir(), 'free-dive-profile-'))
+  await writeFile(join(profile, 'pill.json'), JSON.stringify({ side: 'top', align: 'center', gap: 16, x: 0.5 }))
   app = await _electron.launch({
     executablePath: createRequire(import.meta.url)('electron'),
-    args: ['--lang=en-US', '--user-data-dir=' + (await mkdtemp(join(tmpdir(), 'free-dive-profile-'))), root],
+    args: ['--lang=en-US', '--user-data-dir=' + profile, root],
     env: { ...process.env, LANG: 'en_US.UTF-8', FREEDIVE_ACCESSIBILITY: '1' },
   })
   const panel = await app.firstWindow()
@@ -278,22 +282,22 @@ try {
   await panel.waitForSelector('body.desktop')
   await idle(600)
   await frontDraft()
+  await $('prompt').focus()
   await $('mic').click()
   await panel.waitForSelector('#mic[aria-pressed=true]', { timeout: 15000 })
   await idle(1500)
   await frontDraft()
-  // FreeDive's panel: the margins left and right of it get the backdrop picture.
-  // The pointer overlay over the whole work area takes no focus, like the
-  // backdrop, so neither counts.
-  const panels = await app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows()
-      .filter((w) => w !== globalThis.demoWallpaper && w.isVisible() && w.isFocusable())
-      .map((w) => w.getBounds()),
-  )
-  assert.ok(panels.length, 'no FreeDive panel on screen')
+  // FreeDive's pill: the margins left and right of it get the backdrop picture.
+  // Its window is larger but see-through, so take the pill at its widest.
+  const pill = await panel.evaluate(() => {
+    const { x, y, width, height } = document.querySelector('#pill').getBoundingClientRect()
+    return { x: screenX + x, y: screenY + y, width, height }
+  })
+  const panels = [{ ...pill, x: pill.x + (pill.width - WIDEST) / 2, width: WIDEST }]
+  assert.ok(pill.width, 'no FreeDive pill on screen')
   assert.ok(
-    panels.every((p) => p.width < area.width / 2 && p.y + p.height <= top + 2),
-    'the FreeDive panel should sit above Figma: ' + JSON.stringify(panels),
+    WIDEST < area.width / 2 && pill.y + pill.height <= top + 2,
+    'the FreeDive pill should sit above Figma: ' + JSON.stringify(pill),
   )
 
   // Record the work area: no menu bar and no Dock.

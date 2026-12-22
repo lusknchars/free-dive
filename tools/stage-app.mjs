@@ -44,13 +44,17 @@ const sources = {
     'duplex-preview.mjs',
     'goal-check.mjs',
     'incremental.mjs',
+    'jobs.mjs',
     'macos.mjs',
     'main.mjs',
+    'launcher.mjs',
     'mcp.mjs',
+    'mcp-server.mjs',
     'ocr-comparison.mjs',
     'ocr.mjs',
     'overlay.cjs',
     'picker.cjs',
+    'pill.mjs',
     'preload.cjs',
     'planning-watch.mjs',
     'probe.mjs',
@@ -67,6 +71,7 @@ const sources = {
     'voice-intent.mjs',
     'voice-flow.mjs',
     'visual-stream.mjs',
+    'window-policy.mjs',
     'windows.mjs',
     'x11.mjs',
   ],
@@ -75,28 +80,35 @@ const sources = {
     'activity.mjs',
     'app.mjs',
     'launch.mjs',
+    'hub.mjs',
+    'keys.mjs',
     'art.mjs',
     'audio-worklet.js',
+    'fonts/bricolage-grotesque.woff2',
     'icons.mjs',
     'index.html',
     'ink.css',
     'ink.mjs',
     'lab.mjs',
     'language.mjs',
+    'words.mjs',
     'media.mjs',
     'overlay.html',
     'overlay.mjs',
+    'pill.css',
+    'pill.mjs',
     'select.html',
     'select.mjs',
     'style.css',
     'studio.css',
     'studio.mjs',
+    'theme.mjs',
     'ripple.mjs',
     'moon-art.mjs',
     'poster-file.mjs',
   ],
-  tools: ['voice-install.mjs'],
-  assets: ['icon.png'],
+  tools: ['voice-install.mjs', 'unpack.mjs'],
+  assets: ['icon.png', 'trayTemplate.png', 'trayTemplate@2x.png'],
 }
 
 export async function sha256(file) {
@@ -184,6 +196,7 @@ export function stageApp(target, app) {
   add(join(root, 'LICENSE'), 'LICENSE')
   add(join(root, 'NOTICE'), 'NOTICE')
   add(join(root, 'docs/licenses/onnxruntime.txt'), 'LICENSE-onnxruntime.txt')
+  add(join(root, 'docs/licenses/bricolage-grotesque.txt'), 'LICENSE-bricolage-grotesque.txt')
   add(join(root, 'tools/licenses/Apache-2.0.txt'), 'LICENSE-sherpa-onnx.txt')
   if (app)
     writeFileSync(

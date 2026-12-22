@@ -8,20 +8,29 @@ import { catalogRequest, draftConfig } from '../desktop/setup.mjs'
 import { listModels, probeConnection } from '../desktop/probe.mjs'
 import { planChatVision } from '../desktop/chat-vision.mjs'
 import {
+  AGENT_APPS,
   addAgentApp,
+  addedAgentApps,
   addToClaudeDesktop,
+  agentConfigFile,
+  agentName,
   agentSnippets,
-  installedAgentApps,
+  answerFile,
   claudeDesktopFile,
+  connectAgentApp,
+  installedAgentApps,
+  readAnswer,
   readBridgeRecord,
   removeBridgeRecord,
   serverCommand,
+  writeAnswer,
   writeBridgeRecord,
 } from '../desktop/agents.mjs'
 import { startBridge } from '../desktop/bridge.mjs'
 import { createFileBridgeClient, createMcpServer, TOOLS } from '../desktop/mcp.mjs'
 
 const GEMINI = 'https://generativelanguage.googleapis.com/v1beta/openai'
+const NO_APPS = Object.fromEntries(AGENT_APPS.map((name) => [name, false]))
 const IMAGE = 'data:image/png;base64,iVBORw0KGgo='
 
 test('compatible addresses keep their own version segment', () => {
@@ -211,7 +220,8 @@ test('one click adds FreeDive to Cursor and Codex without touching other setting
   t.after(() => rmSync(home, { recursive: true, force: true }))
   const dirs = { home, appData: join(home, 'AppData') }
   const server = { command: '/Apps/Free Dive', args: ['/x/mcp.mjs'], env: { ELECTRON_RUN_AS_NODE: '1' } }
-  assert.deepEqual(installedAgentApps(dirs), { claudeDesktop: false, cursor: false, codex: false })
+  assert.deepEqual(installedAgentApps(dirs), NO_APPS)
+  assert.deepEqual(addedAgentApps(dirs), NO_APPS)
   assert.equal(addAgentApp('cursor', dirs, server), 'missing')
   assert.equal(addAgentApp('codex', dirs, server), 'missing')
   assert.equal(addAgentApp('elsewhere', dirs, server), 'missing')
@@ -222,6 +232,7 @@ test('one click adds FreeDive to Cursor and Codex without touching other setting
   const cursor = JSON.parse(readFileSync(join(home, '.cursor', 'mcp.json'), 'utf8'))
   assert.deepEqual(Object.keys(cursor.mcpServers), ['other', 'free-dive'])
   assert.equal(addAgentApp('cursor', dirs, server), 'updated')
+  assert.deepEqual(addedAgentApps(dirs), { ...NO_APPS, cursor: true })
 
   mkdirSync(join(home, '.codex'))
   const file = join(home, '.codex', 'config.toml')
@@ -242,7 +253,102 @@ test('one click adds FreeDive to Cursor and Codex without touching other setting
   writeFileSync(file, '[mcp_servers."free-dive"]\ncommand = "mine"\n')
   assert.equal(addAgentApp('codex', dirs, server), 'unreadable')
   assert.equal(readFileSync(file, 'utf8'), '[mcp_servers."free-dive"]\ncommand = "mine"\n')
-  assert.deepEqual(installedAgentApps(dirs), { claudeDesktop: false, cursor: true, codex: true })
+  assert.deepEqual(installedAgentApps(dirs), { ...NO_APPS, cursor: true, codex: true })
+  assert.deepEqual(addedAgentApps(dirs), { ...NO_APPS, cursor: true, codex: true })
+})
+
+test('one click hands FreeDive to apps that ask the user themselves', async (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'free-dive-home-'))
+  t.after(() => rmSync(home, { recursive: true, force: true }))
+  const dirs = { home, appData: join(home, 'AppData') }
+  const server = { command: '/Apps/Free Dive', args: ['/x/ü&.mjs'], env: { ELECTRON_RUN_AS_NODE: '1' } }
+  const opened = []
+  const connect = (name) => connectAgentApp(name, dirs, server, { open: async (link) => opened.push(new URL(link)) })
+  assert.equal(await connect('vscode'), 'missing')
+  assert.equal(await connect('elsewhere'), 'missing')
+  assert.deepEqual(opened, [])
+
+  mkdirSync(join(dirs.appData, 'Code', 'User'), { recursive: true })
+  mkdirSync(join(home, '.lmstudio'))
+  assert.equal(await connect('vscode'), 'opened')
+  assert.equal(await connect('lmstudio'), 'opened')
+  const [code, studio] = opened
+  assert.equal(code.protocol + code.pathname, 'vscode:mcp/install')
+  assert.deepEqual(JSON.parse(decodeURIComponent(code.search.slice(1))), { name: 'free-dive', type: 'stdio', ...server })
+  assert.equal(studio.protocol + '//' + studio.host, 'lmstudio://add_mcp')
+  assert.equal(studio.searchParams.get('name'), 'free-dive')
+  assert.deepEqual(JSON.parse(Buffer.from(studio.searchParams.get('config'), 'base64')), server)
+
+  // Those apps write the entry after the user has said yes there.
+  assert.deepEqual(addedAgentApps(dirs), NO_APPS)
+  writeFileSync(agentConfigFile('vscode', dirs), JSON.stringify({ servers: { 'free-dive': server } }))
+  assert.deepEqual(addedAgentApps(dirs), { ...NO_APPS, vscode: true })
+})
+
+test('Claude Code changes its own settings, or the user pastes one line', async (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'free-dive-home-'))
+  t.after(() => rmSync(home, { recursive: true, force: true }))
+  const dirs = { home, appData: join(home, 'AppData') }
+  const server = { command: '/Apps/Free Dive', args: ['/x/mcp.mjs'], env: { ELECTRON_RUN_AS_NODE: '1' } }
+  const program = join(home, '.local', 'bin', process.platform === 'win32' ? 'claude.exe' : 'claude')
+  mkdirSync(join(home, '.claude'))
+  mkdirSync(join(home, '.local', 'bin'), { recursive: true })
+  writeFileSync(program, '')
+  const settings = join(home, '.claude.json')
+  writeFileSync(settings, '{"projects":{}}')
+  let ran = []
+  let copied = ''
+  const run = async (file, args, options) => {
+    ran.push([file, ...args.slice(0, 5)])
+    assert.equal(options.cwd, home)
+    assert.ok(options.env.PATH.startsWith(join(home, '.local', 'bin')))
+    if (args[1] === 'add-json') {
+      assert.deepEqual(JSON.parse(args[5]), { type: 'stdio', ...server })
+      writeFileSync(settings, JSON.stringify({ projects: {}, mcpServers: { 'free-dive': server } }))
+    }
+  }
+  const connect = (how = run) => connectAgentApp('claudeCode', dirs, server, { run: how, copy: (text) => (copied = text) })
+  assert.equal(await connect(), 'added')
+  assert.deepEqual(ran, [[program, 'mcp', 'add-json', '--scope', 'user', 'free-dive']])
+  assert.deepEqual(addedAgentApps(dirs), { ...NO_APPS, claudeCode: true })
+  ran = []
+  assert.equal(await connect(), 'updated')
+  assert.deepEqual(ran.map((call) => call[2]), ['remove', 'add-json'])
+  assert.equal(copied, '')
+  const broken = async () => {
+    throw Error('exit code 1')
+  }
+  assert.equal(await connect(broken), 'copied')
+  assert.match(copied, /^claude mcp add .* free-dive -- /)
+})
+
+test('an app that starts FreeDive is named in plain text and gets a readable answer', (t) => {
+  const start = ['FreeDive', '--type=x']
+  assert.equal(agentName(start), null)
+  assert.equal(agentName([...start, '--agent=Claude Code']), 'Claude Code')
+  assert.equal(agentName(['--agent=Codex (VS Code) 2.0+1']), 'Codex (VS Code) 2.0+1')
+  assert.equal(agentName(['--agent=小助手']), '小助手')
+  // The name is only for display: no markup, no line breaks, no long text.
+  assert.equal(agentName(['--agent=<b>Ready</b>\n\u202eok']), 'b Ready b ok')
+  assert.equal(agentName(['--agent=' + 'a'.repeat(200)]).length, 40)
+  for (const empty of ['--agent=', '--agent=  ', '--agent=<>']) assert.equal(agentName([empty]), 'An AI app')
+
+  const dir = mkdtempSync(join(tmpdir(), 'free-dive-answer-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const file = answerFile(dir)
+  assert.equal(readAnswer(file), null)
+  const before = Date.now()
+  writeAnswer(file, false)
+  const no = readAnswer(file)
+  assert.equal(no.allowed, false)
+  assert.ok(no.at >= before && no.at <= Date.now())
+  if (process.platform !== 'win32') assert.equal(statSync(file).mode & 0o777, 0o600)
+  writeAnswer(file, true)
+  assert.equal(readAnswer(file).allowed, true)
+  for (const broken of ['', '{', '{"version":2,"allowed":true,"at":1}', '{"version":1,"allowed":"yes","at":1}']) {
+    writeFileSync(file, broken)
+    assert.equal(readAnswer(file), null)
+  }
 })
 
 test('the bridge file is private and the MCP server reads it on every call', async (t) => {

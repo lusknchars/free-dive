@@ -52,8 +52,18 @@ test('falls back to the bare name so the error message stays the same', () => {
 })
 
 test('the child keeps SystemRoot on Windows and nothing secret', () => {
-  const env = tesseractEnv({ Path: 'C:\\bin', SystemRoot: 'C:\\Windows', DEEPSEEK_API_KEY: 'secret' })
+  const temp = 'C:\\Users\\me\\AppData\\Local\\Temp'
+  const env = tesseractEnv({
+    Path: 'C:\\bin',
+    SystemRoot: 'C:\\Windows',
+    TEMP: temp,
+    TMP: temp,
+    DEEPSEEK_API_KEY: 'secret',
+  })
   assert.equal(env.PATH, 'C:\\bin')
   assert.equal(env.SystemRoot, 'C:\\Windows')
+  // Without them Tesseract writes the picture into the Windows folder and fails.
+  assert.equal(env.TEMP, temp)
+  assert.equal(env.TMP, temp)
   assert.ok(!Object.values(env).includes('secret'))
 })

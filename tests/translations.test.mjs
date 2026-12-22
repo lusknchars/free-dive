@@ -39,14 +39,14 @@ function messages(expression) {
 
 function desktopErrors() {
   const found = []
-  const dir = join(root, 'desktop')
-  for (const file of readdirSync(dir).filter((f) => f.endsWith('.mjs'))) {
-    const src = readFileSync(join(dir, file), 'utf8')
-    for (const match of src.matchAll(/\bError\(/g)) {
-      for (const text of messages(argument(src, match.index + match[0].length)))
-        if (han.test(text)) found.push({ file, text })
+  for (const dir of ['desktop', 'src'])
+    for (const name of readdirSync(join(root, dir)).filter((f) => f.endsWith('.mjs'))) {
+      const src = readFileSync(join(root, dir, name), 'utf8')
+      for (const match of src.matchAll(/\bError\(/g)) {
+        for (const text of messages(argument(src, match.index + match[0].length)))
+          if (han.test(text)) found.push({ file: dir + '/' + name, text })
+      }
     }
-  }
   return found
 }
 
@@ -58,7 +58,7 @@ test('the English page translates every Chinese error raised by the desktop proc
   assert.deepEqual(
     missing.map(({ file, text }) => file + ': ' + text),
     [],
-    'Add these messages to the translations table in ui/language.mjs',
+    'Add these messages to the translations table in ui/words.mjs',
   )
 })
 
