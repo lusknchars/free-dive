@@ -1,121 +1,173 @@
 {
   "captions": [
     {
-      "from": 1805.6414590000004,
-      "to": 14918.396340000001,
+      "from": 1804.7787989999997,
+      "to": 14679.137992000002,
       "text": "Type Friday rooftop party, then click styles, then click title."
     },
     {
-      "from": 16326.053839999999,
-      "to": 25011.056178,
+      "from": 16093.046761,
+      "to": 24980.288699000004,
       "text": "Press enter, then type June twentieth at seven, on the roof deck."
     },
     {
-      "from": 26417.313304000003,
-      "to": 34472.912349,
+      "from": 26389.264151000003,
+      "to": 34544.677207,
       "text": "Press enter, then type bring a snack and a friend."
     },
     {
-      "from": 35881.088683,
-      "to": 50299.838606000005,
-      "text": "Press control S, then press backspace, then type rooftop party, then press enter."
+      "from": 35953.650966,
+      "to": 46244.075189,
+      "text": "Press control S, then type rooftop party, then press enter."
     }
   ],
   "log": [
     {
-      "ms": 1806,
+      "ms": 1805,
       "value": "say Type Friday rooftop party, then click styles, then click title."
     },
     {
-      "ms": 7159,
+      "ms": 6507,
+      "value": "audio end"
+    },
+    {
+      "ms": 7275,
       "value": "heard Type Friday rooftop party, then click styles, then click tit"
     },
     {
-      "ms": 7788,
+      "ms": 7923,
       "value": "review Review  ·  Type “Friday rooftop party”"
     },
     {
-      "ms": 9754,
-      "value": "review Review  ·  Click (253, 185)"
+      "ms": 9224,
+      "value": "allow"
     },
     {
-      "ms": 12793,
-      "value": "review Review  ·  Click (263, 238)"
+      "ms": 10190,
+      "value": "review Review  ·  Click (253, 183)"
     },
     {
-      "ms": 14918,
+      "ms": 11492,
+      "value": "allow"
+    },
+    {
+      "ms": 12824,
+      "value": "review Review  ·  Click (272, 239)"
+    },
+    {
+      "ms": 14126,
+      "value": "allow"
+    },
+    {
+      "ms": 14679,
       "value": "done Done"
     },
     {
-      "ms": 16326,
+      "ms": 16093,
       "value": "say Press enter, then type June twentieth at seven, on the roof deck."
     },
     {
-      "ms": 21243,
+      "ms": 20274,
+      "value": "audio end"
+    },
+    {
+      "ms": 20974,
       "value": "heard press enter, then type June twentieth at seven on the roof deck"
     },
     {
-      "ms": 21401,
-      "value": "review Review  ·  Press enter"
+      "ms": 21451,
+      "value": "review Review  ·  Press Enter"
     },
     {
-      "ms": 23361,
+      "ms": 22752,
+      "value": "allow"
+    },
+    {
+      "ms": 23453,
       "value": "review Review  ·  Type “June twentieth at seven on the roof deck”"
     },
     {
-      "ms": 25011,
+      "ms": 24754,
+      "value": "allow"
+    },
+    {
+      "ms": 24980,
       "value": "done Done"
     },
     {
-      "ms": 26417,
+      "ms": 26389,
       "value": "say Press enter, then type bring a snack and a friend."
     },
     {
-      "ms": 30534,
+      "ms": 29820,
+      "value": "audio end"
+    },
+    {
+      "ms": 30558,
       "value": "heard press enter, then type bring a snack and a friend"
     },
     {
-      "ms": 30845,
-      "value": "review Review  ·  Press enter"
+      "ms": 30876,
+      "value": "review Review  ·  Press Enter"
     },
     {
-      "ms": 32816,
+      "ms": 32177,
+      "value": "allow"
+    },
+    {
+      "ms": 32880,
       "value": "review Review  ·  Type “bring a snack and a friend”"
     },
     {
-      "ms": 34473,
+      "ms": 34181,
+      "value": "allow"
+    },
+    {
+      "ms": 34545,
       "value": "done Done"
     },
     {
-      "ms": 35881,
-      "value": "say Press control S, then press backspace, then type rooftop party, then press enter."
+      "ms": 35954,
+      "value": "say Press control S, then type rooftop party, then press enter."
     },
     {
-      "ms": 42886,
-      "value": "heard press control S, then press backspace, then type rooftop party, then press enter"
+      "ms": 40390,
+      "value": "audio end"
     },
     {
-      "ms": 43199,
-      "value": "review Review  ·  Press primary+s"
+      "ms": 41092,
+      "value": "heard press control S, then type rooftop party, then press enter"
     },
     {
-      "ms": 45317,
-      "value": "review Review  ·  Press backspace"
+      "ms": 41414,
+      "value": "review Review  ·  Press Ctrl+S"
     },
     {
-      "ms": 47310,
+      "ms": 42715,
+      "value": "allow"
+    },
+    {
+      "ms": 43221,
       "value": "review Review  ·  Type “rooftop party”"
     },
     {
-      "ms": 48955,
-      "value": "review Review  ·  Press enter"
+      "ms": 44538,
+      "value": "allow"
     },
     {
-      "ms": 50300,
+      "ms": 44906,
+      "value": "review Review  ·  Press Enter"
+    },
+    {
+      "ms": 46206,
+      "value": "allow"
+    },
+    {
+      "ms": 46244,
       "value": "done Done"
     },
     {
-      "ms": 52526,
+      "ms": 48488,
       "value": "Verified ~/Documents/rooftop party.odt (Title style and all three lines)"
     }
   ]

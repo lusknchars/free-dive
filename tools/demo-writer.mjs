@@ -44,8 +44,7 @@ const bench = process.env.FREEDIVE_BENCH === '1'
 await mkdir(output, { recursive: true })
 
 // What each WAV says, one line per file. The captions show the same words.
-// Line 4 says "press backspace" to clear the suggested file name first. Up to
-// 0.5.0 typing did not replace highlighted text in GTK apps, but added to it.
+// Line 4 types over the file name that the Save dialog suggests.
 const lines = (await readFile(join(root, 'tools/demo/lines.txt'), 'utf8')).trim().split('\n')
 for (let i = 1; i <= lines.length; i++) assert.ok(existsSync(join(voice, i + '.wav')), `missing ${i}.wav`)
 
@@ -110,7 +109,8 @@ async function finishVideo(captions) {
   await idle(2600)
   await stop()
 
-  // Burn short captions so the silent preview still tells the story.
+  // Burn short captions so the silent preview still tells the story. They sit
+  // above Writer, because the pill is at the bottom of the screen.
   const font = '/usr/share/fonts/opentype/inter/Inter-SemiBold.otf'
   const filters = []
   for (const [i, c] of captions.entries()) {
@@ -119,7 +119,7 @@ async function finishVideo(captions) {
     // multibyte characters such as curly quotes.
     await writeFile(textfile, '"' + c.text.replace(/\.$/, '') + '"')
     filters.push(
-      `drawtext=fontfile=${font}:textfile=${textfile}:fontsize=26:fontcolor=white:box=1:boxcolor=0x0b1d33@0.86:boxborderw=16:x=(w-text_w)/2:y=h-86:enable='between(t,${(c.from / 1000).toFixed(2)},${(c.to / 1000).toFixed(2)})'`,
+      `drawtext=fontfile=${font}:textfile=${textfile}:fontsize=26:fontcolor=white:box=1:boxcolor=0x0b1d33@0.86:boxborderw=16:x=(w-text_w)/2:y=104:enable='between(t,${(c.from / 1000).toFixed(2)},${(c.to / 1000).toFixed(2)})'`,
     )
   }
   execFileSync('ffmpeg', [
@@ -328,7 +328,7 @@ try {
       event('review ' + status)
       // FreeDive refuses to type if another window takes focus after approval.
       // It waits for the dialog a shortcut opens. Check that before approving.
-      if (status.includes('Press backspace'))
+      if (status.includes('Type “rooftop party”'))
         await waitFor(
           () => {
             try {
@@ -380,6 +380,13 @@ try {
     event('Verified ' + file.replace(homedir(), '~') + ' (Title style and all three lines)')
   }
   if (!bench) await finishVideo(captions)
+} catch (error) {
+  // The screen usually shows what went wrong.
+  const grab = ['-f', 'x11grab', '-video_size', `${width}x${height}`, '-i', process.env.DISPLAY]
+  try {
+    execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', ...grab, '-frames:v', '1', '-y', join(output, 'failed.png')])
+  } catch {}
+  throw error
 } finally {
   await stop()
   await app?.close().catch(() => {})

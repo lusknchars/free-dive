@@ -63,8 +63,8 @@ Then restart the app and ask: “Use FreeDive to open my Downloads folder.”
 <p align="center">
   <a href="docs/media/freedive-writer.mp4?raw=true"><img src="docs/media/freedive-writer.gif" width="720" alt="FreeDive writes a party invite in LibreOffice Writer by voice, styles the title and saves the file"></a>
   <br><strong>Write, style and save a document in LibreOffice Writer, by voice</strong>
-  <br><a href="docs/media/freedive-writer.mp4?raw=true"><b>▶ Watch with sound · 55 s</b></a>
-  <br><sub>Recorded with 0.5.0, before the pill and the dark look · One continuous run on Linux X11 at original speed · Synthetic open voice · A script clicks Approve</sub>
+  <br><a href="docs/media/freedive-writer.mp4?raw=true"><b>▶ Watch with sound · 51 s</b></a>
+  <br><sub>Recorded with 0.6.0 · One continuous run on Linux X11 at original speed · Synthetic open voice · A script clicks Approve</sub>
 </p>
 
 <p align="center">
@@ -83,9 +83,9 @@ FreeDive works in ordinary desktop apps. It does not need a special canvas or pl
 | “Type Friday rooftop party, then click styles, then click title.” | Types the heading, opens the **Styles** menu and picks **Title**. |
 | “Press enter, then type June twentieth at seven, on the roof deck.” | Starts a new line and types the date. |
 | “Press enter, then type bring a snack and a friend.” | Adds the last line. |
-| “Press control S, then press backspace, then type rooftop party, then press enter.” | Opens **Save**, clears the suggested name, names the file and saves it. |
+| “Press control S, then type rooftop party, then press enter.” | Opens **Save**, types the name over the suggested one and saves the file. |
 
-**What is real:** the offline speech model hears each sentence through a microphone, the local command parser turns it into steps, local OCR (reading text from the screen) finds **Styles** and **Title**, and real keyboard and mouse input does the work. The recorder then opened the saved `rooftop party.odt` and checked the title style and all three lines. **What is staged:** the voice is synthetic (the open [Piper](https://github.com/rhasspy/piper) voice trained on the public-domain [LJSpeech](https://keithito.com/LJ-Speech-Dataset/) recordings), a script clicks **Approve** on each review, and the recording desktop gives menu labels a little more room so OCR reads each one. We recorded a few runs and kept a clean one. No API key was used: speech and OCR ran on the computer. [Record it yourself](tools/demo/README.md)
+**What is real:** the offline speech model hears each sentence through a microphone, the local command parser turns it into steps, the accessibility tree (the list of controls an app shares with screen readers) finds **Styles** and **Title**, and real keyboard and mouse input does the work. The recorder then opened the saved `rooftop party.odt` and checked the title style and all three lines. **What is staged:** the voice is synthetic (the open [Piper](https://github.com/rhasspy/piper) voice trained on the public-domain [LJSpeech](https://keithito.com/LJ-Speech-Dataset/) recordings), a script clicks **Approve** on each review, and the recording desktop gives menu labels a little more room. We recorded a few runs and kept a clean one. No API key was used: speech and OCR ran on the computer. [Record it yourself](tools/demo/README.md)
 
 **In Figma on a Mac** it builds a phone screen in the Figma desktop app. FreeDive points at the screen in thousandths, so “click five hundred, seven hundred” means halfway across and 70% of the way down.
 
