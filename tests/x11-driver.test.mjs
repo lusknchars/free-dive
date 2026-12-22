@@ -366,6 +366,14 @@ test('X11 gives a busy app time to fetch the text before the old text comes back
   setTimeout(() => env.copy(typed, 'copied meanwhile'), 60)
   await typing
   assert.equal(env.text(), 'copied meanwhile')
+
+  // With nothing copied before, the text stays as long.
+  env.copied.clear()
+  const first = driver.type('first', new AbortController().signal)
+  await new Promise((done) => setTimeout(done, 450))
+  assert.equal(env.text(), 'first')
+  await first
+  assert.equal(env.copied.size, 0)
 })
 
 test('X11 checks the speech approval after clipboard writes even if the window is unchanged', async () => {

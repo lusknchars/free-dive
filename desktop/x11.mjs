@@ -47,7 +47,7 @@ const formattedNames = new Set([
 ])
 
 // How long an app has to fetch the text after the paste key, in ms. A busy one takes
-// longer, and must not get what was copied before instead.
+// longer. Without that time it would paste what was copied before, or nothing.
 const PASTE = 170
 const SLOW_PASTE = 600
 
@@ -191,7 +191,7 @@ export function openX11({ clipboard, ClipboardItem }, display, api = x11Api()) {
   }
 
   async function restore(text, before, pasted) {
-    if (before && pasted) await new Promise((done) => setTimeout(done, pasted + SLOW_PASTE - performance.now()))
+    if (pasted) await new Promise((done) => setTimeout(done, pasted + SLOW_PASTE - performance.now()))
     if ((await clipboard.readText()) !== text) return // Something else was copied in the meantime.
     if (before) await clipboard.write([new ClipboardItem(before)])
     else clipboard.clear()
