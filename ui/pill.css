@@ -1,0 +1,811 @@
+/* The pill: one dark bar with a small parachute that shows what FreeDive is
+   doing. In the practice window it is a bar on the page. In desktop mode it
+   floats, and pill.mjs picks one of seven layouts and moves between them. */
+#pill {
+  --night: #0a1120;
+  --dusk: #1c2a48;
+  --text: #f4f7ff;
+  --soft: #a9b8d1;
+  --sky: #82b8ff;
+  --go: #2f72f6;
+  --high: #cbeaff;
+  --mid: #5aa6ff;
+  --low: #1b4bd1;
+  --level: 0;
+  --skin: linear-gradient(180deg, var(--dusk), var(--night) 88%);
+}
+
+/* --- Parts that both windows share --- */
+
+#pill,
+#inside {
+  display: contents;
+}
+#shell,
+#caption,
+#wave,
+.deskbar {
+  display: none;
+}
+#panel {
+  color: var(--text);
+  background: var(--skin);
+  border-radius: 31px;
+  box-shadow:
+    0 16px 36px #0d1a3638,
+    0 2px 7px #0d1a3638,
+    inset 0 1px 0 #ffffff26,
+    inset 0 0 0 1px #ffffff14;
+  transition: box-shadow 0.2s;
+}
+#panel:focus-within {
+  box-shadow:
+    0 16px 36px #0d1a3638,
+    0 0 0 3px #4b8dff66,
+    inset 0 1px 0 #ffffff26,
+    inset 0 0 0 1px #ffffff14;
+}
+#compose {
+  height: 62px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 11px;
+}
+#prompt {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  font-size: 16px;
+  font-weight: 500;
+  color: inherit;
+  caret-color: var(--sky);
+  outline: none;
+}
+#prompt::placeholder {
+  color: var(--soft);
+}
+#prompt::selection,
+#status::selection {
+  background: #3f7ff5a6;
+}
+#panel button:not(:disabled):hover {
+  color: white;
+}
+#panel .icon:not(:disabled):hover {
+  background: #ffffff24;
+}
+#mic i {
+  width: 20px;
+  height: 20px;
+}
+#mic i:last-child,
+#mic[aria-pressed='true'] i:first-child {
+  display: none;
+}
+#mic[aria-pressed='true'] i:last-child {
+  display: inline-flex;
+  width: 15px;
+  height: 15px;
+}
+#panel #mic[aria-pressed='true'],
+#panel #mic[aria-pressed='true']:hover {
+  background: var(--text);
+  color: #0f1a30;
+}
+/* While a task runs, the square next to it means Stop, so this stays a microphone. */
+[data-task] #mic[aria-pressed='true'] i:first-child {
+  display: inline-flex;
+}
+[data-task] #mic[aria-pressed='true'] i:last-child {
+  display: none;
+}
+#pill[data-task] #mic[aria-pressed='true'],
+#pill[data-task] #mic[aria-pressed='true']:hover {
+  background: #82b8ff33;
+  color: var(--sky);
+}
+#voiceStage {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--sky);
+  white-space: nowrap;
+  max-width: 48%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#submit {
+  color: white;
+}
+#panel #submit:not(:disabled) {
+  background: var(--go);
+}
+#panel #submit:not(:disabled):hover {
+  background: #4d88fb;
+}
+#submit:disabled {
+  opacity: 1;
+  background: #ffffff14;
+  color: #8293b0;
+}
+#submit i {
+  width: 20px;
+  height: 20px;
+}
+#stop {
+  background: #ffffff24;
+  color: white;
+}
+#stop i {
+  width: 16px;
+  height: 16px;
+}
+#panel #stop:hover {
+  background: #e2483d;
+}
+
+/* Five bars. pill.mjs sets their height from the microphone. */
+#wave {
+  align-items: center;
+  gap: 2.5px;
+  height: 24px;
+  flex: none;
+}
+#wave b {
+  width: 3px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--sky);
+}
+[data-mic] #wave {
+  display: flex;
+}
+
+/* --- The parachute button --- */
+
+.orb {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  flex: none;
+}
+.orb svg {
+  overflow: visible;
+}
+.orb > svg {
+  transition: scale 0.12s;
+}
+.orb > i[data-icon] {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 20px;
+  height: 20px;
+  color: white;
+  opacity: 0;
+  scale: 0.6;
+  transition:
+    opacity 0.16s,
+    scale 0.16s;
+}
+.orb .jumper,
+.orb .clouds,
+.orb .tick {
+  transition: opacity 0.2s;
+}
+/* The sky has the colour of the moment. */
+#orbSky stop {
+  stop-color: var(--high);
+  transition: stop-color 0.4s;
+}
+#orbSky stop:nth-child(2) {
+  stop-color: var(--mid);
+}
+#orbSky stop:nth-child(3) {
+  stop-color: var(--low);
+}
+.orb .ring,
+.orb .tick {
+  fill: none;
+  stroke: white;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  opacity: 0;
+}
+.orb .ring {
+  stroke-width: 2.6;
+  transform: rotate(-90deg);
+  transform-origin: 20px 20px;
+}
+.orb .tick {
+  stroke-width: 3.6;
+  stroke-linejoin: round;
+  stroke-dashoffset: 100;
+}
+.orb:is(:hover, :focus-visible) > i[data-icon] {
+  opacity: 1;
+  scale: 1;
+}
+.orb:is(:hover, :focus-visible) :is(.jumper, .tick) {
+  opacity: 0;
+}
+[data-view='rest'] .orb > i[data-icon] {
+  display: none;
+}
+[data-view='rest'] .orb .jumper {
+  opacity: 1;
+}
+
+/* It listens: the sky glows with the voice. */
+[data-mood='listen'] .orb::before {
+  content: '';
+  position: absolute;
+  inset: 1.5px;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 calc(1px + var(--level) * 3.5px) #82b8ff66,
+    0 0 calc(4px + var(--level) * 5px) #82b8ff;
+}
+[data-mood='listen'] .orb > svg {
+  scale: calc(0.96 + var(--level) * 0.07);
+}
+/* It plans: an arc runs around. */
+[data-mood='think'] .ring {
+  opacity: 1;
+  stroke-dasharray: 26 74;
+  animation: orbit 1s linear infinite;
+}
+/* It works: the parachute sways and the clouds pass by. */
+[data-mood='act'] .jumper {
+  transform-origin: 20px 9px;
+  animation: sway 1.1s ease-in-out infinite alternate;
+}
+[data-mood='act'] .clouds {
+  animation: pass 1.9s linear infinite;
+}
+/* It asks: a sunrise, and the ring shows the time that is left. */
+#pill[data-mood='ask'] {
+  --high: #fff0c2;
+  --mid: #ffb84d;
+  --low: #e5720f;
+}
+[data-mood='ask'] .ring {
+  opacity: 1;
+}
+/* It waits: an overcast sky. */
+#pill[data-mood='hold'] {
+  --high: #eef2f8;
+  --mid: #a4b1c5;
+  --low: #566580;
+}
+#pill[data-mood='done'] {
+  --high: #d2fbe3;
+  --mid: #45cf8d;
+  --low: #0d8a58;
+}
+[data-mood='done'] .jumper,
+[data-mood='done'] .clouds {
+  opacity: 0;
+}
+[data-mood='done'] .orb:not(:hover, :focus-visible) .tick {
+  opacity: 1;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 0.38s 0.12s ease-out;
+}
+#pill[data-mood='error'] {
+  --high: #ffe0cc;
+  --mid: #ff8162;
+  --low: #c4303a;
+}
+[data-mood='error'] .orb > svg {
+  animation: shake 0.42s ease-out;
+}
+@keyframes orbit {
+  to {
+    transform: rotate(270deg);
+  }
+}
+@keyframes sway {
+  from {
+    transform: rotate(-11deg);
+  }
+  to {
+    transform: rotate(11deg);
+  }
+}
+@keyframes pass {
+  to {
+    transform: translateX(-40px);
+  }
+}
+@keyframes shake {
+  20% {
+    translate: -2px 0;
+  }
+  45% {
+    translate: 2px 0;
+  }
+  70% {
+    translate: -1px 0;
+  }
+}
+
+/* --- Desktop mode: the window is a tall, clear column --- */
+
+.desktop #dock {
+  --foot: 1;
+  --head: 4;
+  --line: 4;
+  --edge: 4;
+  --from: main;
+  --to: a;
+  --talk: b;
+  --send: c;
+  position: fixed;
+  inset: 0;
+  width: auto;
+  margin: 0;
+  padding: 14px 14px var(--gap, 16px);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+}
+.desktop #dock[data-side='top'] {
+  --foot: 5;
+  padding: var(--gap, 16px) 14px 14px;
+  justify-content: flex-start;
+}
+.desktop #dock[data-align='left'] {
+  align-items: flex-start;
+}
+.desktop #dock[data-align='right'] {
+  align-items: flex-end;
+}
+.desktop #settings {
+  position: static;
+  flex: 0 1 auto;
+  width: 420px;
+  max-width: 100%;
+  min-height: 0;
+  max-height: 560px;
+  transform: none;
+  box-shadow:
+    0 5px 14px #050a144d,
+    0 0 0 0.5px #050a1466;
+  backdrop-filter: none;
+}
+.desktop #dock[data-side='top'] #settings {
+  order: 1;
+}
+.desktop #pill {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 420px;
+  max-width: 100%;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: -0.005em;
+}
+.desktop #pill[data-view='rest'],
+.desktop #pill[data-view='talk'][data-soft]:not([data-task], [data-rows], [data-input]),
+.desktop #pill[data-view='note']:not([data-input], [data-report]) {
+  width: max-content;
+}
+.desktop #pill[data-view='rest'] {
+  cursor: pointer;
+}
+.desktop #pill[data-dragging] {
+  position: absolute;
+  cursor: grabbing;
+}
+.desktop #pill.arriving > * {
+  opacity: 0;
+}
+/* The backdrop is a separate element, so it can grow without moving the text. */
+.desktop #shell {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: 23px;
+  background: var(--skin);
+  box-shadow:
+    0 5px 14px #050a145c,
+    0 0 0 0.5px #050a1480,
+    inset 0 1px 0 #ffffff2e,
+    inset 0 0 0 1px #ffffff17;
+}
+.desktop #inside {
+  position: relative;
+  display: grid;
+  grid-template-columns:
+    [orb] auto [wave] auto [main] minmax(0, 1fr) [a] auto [b] auto
+    [c] auto [d] auto [end];
+  align-items: center;
+  min-height: 46px;
+  padding: 7px;
+}
+.desktop [data-view='rest'] #inside {
+  min-height: 42px;
+  padding: 5px 14px 5px 5px;
+}
+.desktop :is(#feedback, #review):not([hidden]),
+.desktop :is(#panel, #compose, .statusHead) {
+  display: contents;
+}
+
+/* Rows from the top: settings line, message, details, controls. At the top
+   edge of the screen the settings line goes below instead, and the parachute
+   and Stop stay next to the message. */
+.desktop #pill[data-rows] {
+  --head: 2;
+  --from: orb;
+  --to: end;
+}
+.desktop #dock[data-side='top'] #pill[data-rows] {
+  --edge: 2;
+  --from: main;
+  --to: d;
+}
+.desktop #dock #pill#pill[data-view='note'] {
+  --to: c;
+}
+.desktop #dock[data-side='top'] #pill[data-rows]:is([data-view='work'], [data-view='paused']) {
+  --talk: c;
+  --send: d;
+}
+.desktop #dock[data-side='top'] #pill[data-rows][data-view='talk'] {
+  --edge: 4;
+  --head: 5;
+  --from: orb;
+  --to: end;
+}
+.desktop #pill[data-report]:not([data-input]) {
+  --head: 2;
+  --edge: 2 / span 2;
+}
+
+.desktop #pill .orb,
+.desktop #pill .icon,
+.desktop #pill #resume {
+  width: 32px;
+  height: 32px;
+}
+.desktop #pill .icon {
+  margin-left: 5px;
+}
+.desktop #config {
+  grid-row: var(--edge);
+  grid-column: orb;
+}
+.desktop #pill[data-report]:not([data-input]) #config {
+  align-self: end;
+}
+.desktop #dock[data-side='top'] #pill[data-report]:not([data-input]) #config {
+  align-self: start;
+}
+.desktop #wave {
+  grid-row: var(--edge);
+  grid-column: wave;
+  margin-left: 9px;
+}
+.desktop [data-view='rest'] #wave {
+  display: flex;
+}
+.desktop [data-view='rest'] #wave b {
+  background: #ffffff9e;
+}
+.desktop #caption {
+  grid-row: var(--line);
+  grid-column: main / a;
+  display: flex;
+  justify-content: flex-end;
+  height: 32px;
+  margin: 0 7px 0 10px;
+  line-height: 32px;
+  white-space: pre;
+  overflow: hidden;
+}
+#caption > span {
+  flex: none;
+  min-width: 100%;
+}
+#caption > span > span {
+  display: inline-block;
+  animation: word 0.28s ease-out;
+}
+#caption.long {
+  mask-image: linear-gradient(90deg, #0000, #000 40px);
+}
+/* The same width for each of the short hints. */
+.desktop [data-soft] #caption {
+  min-width: 82px;
+  color: var(--soft);
+}
+.desktop #prompt {
+  grid-row: var(--line);
+  grid-column: main / a;
+  height: 32px;
+  margin: 0 6px 0 11px;
+  font-size: 15px;
+}
+/* Still there for the keyboard and screen readers. */
+.desktop #pill:not([data-input]) #prompt {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.desktop #voiceStage {
+  grid-row: var(--line);
+  grid-column: a;
+  max-width: 128px;
+  margin-right: 3px;
+}
+.desktop #mic {
+  grid-row: var(--line);
+  grid-column: var(--talk);
+}
+.desktop :is(#submit, #pause, #resume) {
+  grid-row: var(--line);
+  grid-column: var(--send);
+}
+.desktop #stop {
+  grid-row: var(--edge);
+  grid-column: d;
+}
+.desktop #status {
+  grid-row: var(--head);
+  grid-column: var(--from) / var(--to);
+  max-height: 148px;
+  margin: 5px 9px 5px 10px;
+  line-height: 1.4;
+}
+.desktop #status > span {
+  color: var(--soft);
+}
+.desktop [data-rows] #status {
+  margin: 5px 9px 7px;
+}
+.desktop [data-view='work'] #status {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin-block: 0;
+  overflow: hidden;
+}
+.desktop [data-view='work'][data-rows] #status {
+  margin-block: 5px 7px;
+}
+.desktop [data-view='talk'] #status {
+  max-height: 63px;
+  color: var(--soft);
+}
+.desktop [data-view='note']:not([data-input]) #status {
+  cursor: text;
+}
+.desktop #pill #dismiss {
+  grid-row: var(--head);
+  grid-column: c / end;
+  justify-self: end;
+  align-self: start;
+  margin: 1px 2px 0 0;
+  width: 28px;
+  height: 28px;
+  color: var(--soft);
+}
+.desktop #dismiss i {
+  width: 15px;
+  height: 15px;
+}
+.desktop #activity {
+  grid-row: 3;
+  grid-column: var(--from) / end;
+  margin: 0 9px 6px 10px;
+  font-size: 12.5px;
+  color: var(--soft);
+}
+.desktop [data-rows] #activity {
+  margin-inline: 9px;
+}
+.desktop #activity summary {
+  margin: 0;
+  color: var(--sky);
+}
+.desktop #workflow {
+  max-height: 185px;
+  border-color: #ffffff24;
+}
+.desktop #workflow b {
+  min-width: 52px;
+  text-align: right;
+  color: var(--text);
+}
+.desktop #workflow i {
+  background: linear-gradient(90deg, var(--sky) var(--progress), #ffffff1f var(--progress));
+}
+.desktop #why {
+  grid-row: 3;
+  grid-column: var(--from) / end;
+  margin: -3px 9px 8px;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.desktop :is(#deny, #allow) {
+  height: 32px;
+  padding: 0 15px;
+  border-radius: 16px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.desktop #deny {
+  grid-row: var(--line);
+  grid-column: a;
+  background: #ffffff1f;
+}
+.desktop #pill #allow {
+  grid-row: var(--line);
+  grid-column: b / d;
+  margin: 0 3px 0 8px;
+}
+.desktop [data-side='top'] #pill #allow {
+  grid-column: b / end;
+  margin-right: 0;
+}
+.desktop #pill :is(#allow, #resume),
+.desktop #pill :is(#allow, #resume):hover {
+  background: var(--text);
+  color: #0f1a30;
+}
+.desktop #pill #resume {
+  margin: 0 0 0 5px;
+  padding: 0;
+  border-radius: 50%;
+  gap: 0;
+  font-size: 0;
+}
+.desktop #resume i {
+  width: 16px;
+  height: 16px;
+  margin-left: 2px;
+}
+#pill button[data-wait] {
+  opacity: 1;
+}
+.desktop .deskbar {
+  grid-row: var(--foot);
+  grid-column: orb / end;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 25px;
+  margin: -1px 5px 5px 9px;
+  font-size: 12.5px;
+  color: var(--soft);
+}
+.desktop [data-side='top'] .deskbar {
+  margin: 5px 5px -1px 9px;
+}
+.deskbar .dot {
+  width: 7px;
+  height: 7px;
+  background: #43cf8c;
+}
+.deskbar button {
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: inherit;
+}
+#panel .deskbar button:hover {
+  background: #ffffff1f;
+}
+#panelBrain {
+  color: var(--sky);
+  font-weight: 600;
+}
+#erase {
+  margin-left: auto;
+}
+#erase i {
+  width: 16px;
+  height: 16px;
+}
+#leave {
+  gap: 6px;
+}
+kbd {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: #ffffff1a;
+  font-family: inherit;
+  font-size: 11px;
+  color: inherit;
+}
+
+/* What does not belong to the current layout. */
+.desktop #indicator,
+.desktop #pill:not([data-foot]) .deskbar,
+.desktop #pill:not([data-view='talk']) #caption,
+.desktop #pill[data-input] #caption,
+.desktop #pill:not([data-input], [data-mic]) #mic,
+.desktop #pill[data-view='review'] #mic,
+.desktop #pill:not([data-input]) #submit,
+.desktop #pill[data-typing] :is(#pause, #resume),
+.desktop #pill:not([data-view='note']) :is(#dismiss, #activity) {
+  display: none;
+}
+
+/* New parts rise in. Moving parts only fade, because pill.mjs moves them. */
+.desktop #inside :is(.deskbar, #activity, #why, #caption, #voiceStage) {
+  animation: rise 0.3s ease-out;
+}
+.desktop #inside :is(#wave, #mic, #submit, #pause, #stop, #resume, #dismiss, #deny, #allow) {
+  animation: pop 0.26s ease-out;
+}
+.desktop #inside button {
+  transition:
+    background-color 0.15s,
+    color 0.15s,
+    scale 0.12s;
+}
+.desktop #inside button:active:not(:disabled) {
+  scale: 0.92;
+}
+.desktop #inside :focus-visible {
+  outline: 2px solid var(--sky);
+  outline-offset: 1px;
+}
+.desktop #inside #prompt:focus-visible {
+  outline: none;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 5px;
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    scale: 0.7;
+  }
+}
+@keyframes word {
+  from {
+    opacity: 0;
+    translate: 0 5px;
+    filter: blur(3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Without movement, taller bars still say that the microphone is on. */
+  [data-mic] #wave b {
+    height: 9px;
+  }
+  [data-mic] #wave b:nth-child(2n) {
+    height: 14px;
+  }
+  [data-mic] #wave b:nth-child(3) {
+    height: 20px;
+  }
+}
+@media (forced-colors: active) {
+  .desktop #shell,
+  #panel {
+    border: 1px solid CanvasText;
+  }
+  #wave b {
+    background: CanvasText;
+  }
+}

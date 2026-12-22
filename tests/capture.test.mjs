@@ -149,3 +149,37 @@ test('with several monitors and one unlabeled whole-desktop source, only the pri
   await assert.rejects(snapshot(platform, control, panel, null, controller.signal), /主屏/)
   assert.equal(crops.length, 1)
 })
+
+test('no picture is taken while the user moves the pill, and one that was overtaken is taken again', async () => {
+  const display = { id: 1, bounds: { x: 0, y: 0, width: 640, height: 480 }, size: { width: 640, height: 480 } }
+  const controller = new AbortController()
+  const panel = { dragging: true, drags: 1, getBounds: () => ({ x: 0, y: 0, width: 10, height: 10 }) }
+  const taken = []
+  const frame = {
+    isEmpty: () => false,
+    getSize: () => display.size,
+    toBitmap: () => Buffer.alloc(640 * 480 * 4, 66),
+    crop: () => frame,
+  }
+  const platform = {
+    desktopCapturer: {
+      async getSources() {
+        taken.push(panel.dragging)
+        // Picked up and put down again while the first picture is on its way.
+        if (taken.length === 1) panel.drags++
+        return [{ display_id: '1', thumbnail: frame }]
+      },
+    },
+    nativeImage: { createFromBitmap: () => ({ toJPEG: () => Buffer.from('still') }) },
+    screen: { getAllDisplays: () => [display] },
+  }
+  const control = { display, assertDisplay() {} }
+  setTimeout(() => (panel.dragging = false), 30)
+  await snapshot(platform, control, panel, null, controller.signal)
+  assert.deepEqual(taken, [false, false])
+
+  panel.dragging = true
+  setTimeout(() => controller.abort(), 20)
+  await assert.rejects(snapshot(platform, control, panel, null, controller.signal), { name: 'AbortError' })
+  assert.equal(taken.length, 2)
+})

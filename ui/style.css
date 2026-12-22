@@ -1,10 +1,16 @@
 @import url('./ink.css');
 @import url('./studio.css');
+@import url('./pill.css');
 
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  src: url('./fonts/bricolage-grotesque.woff2') format('woff2');
+  font-weight: 200 800;
+}
 :root {
   font-family:
-    -apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, 'PingFang SC', 'Noto Sans CJK SC',
-    sans-serif;
+    'Bricolage Grotesque', -apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, 'PingFang SC',
+    'Noto Sans CJK SC', sans-serif;
   color: #172234;
   font-size: 14px;
   --blue: #205de8;
@@ -109,7 +115,6 @@ header,
 .swatches,
 #tools,
 footer,
-.deskbar,
 .setting {
   display: flex;
   align-items: center;
@@ -428,116 +433,11 @@ p {
   flex: none;
   z-index: 4;
 }
-#panel {
-  background: white;
-  border-radius: 32px;
-  box-shadow:
-    var(--glass),
-    0 0 0 1px #dce2eb;
-  transition: box-shadow 0.15s;
-}
-#panel:focus-within {
-  box-shadow:
-    var(--glass),
-    0 0 0 2px #8ab2fd;
-}
-#compose {
-  height: 63px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 11px 9px 14px;
-}
-#prompt {
-  font-size: 16px;
-  flex: 1;
-  min-width: 0;
-  outline: none;
-  height: 100%;
-  color: #12213a;
-}
-.logo,
 .icon {
   width: 40px;
   height: 40px;
   border-radius: 50%;
   flex: none;
-}
-.logo {
-  color: var(--blue);
-}
-.logo i {
-  width: 26px;
-  height: 26px;
-}
-.logo:hover i:first-child,
-.logo:not(:hover) i:last-child {
-  display: none;
-}
-.logo:hover,
-#mic:not([aria-pressed='true']):hover {
-  background: #edf3ff;
-}
-#mic i {
-  width: 21px;
-  height: 21px;
-}
-#voiceStage {
-  font-size: 12px;
-  color: var(--blue);
-  white-space: nowrap;
-  max-width: 48%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-#mic[aria-pressed='true'] {
-  background: #e8f2ff;
-  color: var(--blue);
-}
-.wave {
-  height: 24px;
-  display: flex;
-  gap: 2px;
-  align-items: center;
-}
-.wave b {
-  display: block;
-  width: 2.5px;
-  background: currentColor;
-  height: 40%;
-  border-radius: 5px;
-  animation: wave 0.6s ease-in-out infinite alternate;
-}
-.wave b:nth-child(2n) {
-  animation-delay: -0.32s;
-  height: 80%;
-}
-.wave b:nth-child(3) {
-  animation-delay: -0.45s;
-  height: 100%;
-}
-@keyframes wave {
-  to {
-    transform: scaleY(0.35);
-  }
-}
-#submit,
-#stop {
-  background: #182337;
-  color: white;
-}
-#submit:not(:disabled),
-#stop:hover {
-  background: var(--blue);
-}
-#submit:disabled {
-  opacity: 1;
-  background: #e6eaf0;
-  color: #94a0b1;
-}
-#submit i {
-  width: 21px;
-  height: 21px;
 }
 #ideas {
   display: flex;
@@ -601,6 +501,9 @@ footer {
   user-select: text;
   white-space: pre-wrap;
 }
+#status > span {
+  color: var(--muted);
+}
 #feedback #indicator {
   width: 9px;
   height: 9px;
@@ -625,19 +528,6 @@ footer {
   width: 26px;
   height: 26px;
   color: var(--muted);
-}
-#review {
-  text-align: right;
-}
-#review p {
-  text-align: left;
-  margin: 9px 0;
-}
-#review .solid {
-  margin-left: 16px;
-}
-#resume {
-  margin: 10px 0 0 auto;
 }
 #settings {
   z-index: 10;
@@ -835,9 +725,6 @@ input[type='checkbox'] {
   font-size: 13px;
   color: var(--muted);
 }
-.deskbar {
-  display: none;
-}
 .desktop .studio {
   display: none;
 }
@@ -848,77 +735,6 @@ input[type='checkbox'] {
   background: none;
   border: 0;
   border-radius: 0;
-}
-.desktop #dock {
-  width: auto;
-  margin: 0;
-  padding: 9px 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-}
-.desktop #panel {
-  border-radius: 23px;
-  box-shadow:
-    0 2px 10px #14214238,
-    0 0 0 1px #0e141f18;
-}
-.desktop #compose {
-  height: 57px;
-  padding: 4px 10px 9px;
-}
-.desktop .deskbar {
-  display: flex;
-  gap: 7px;
-  padding: 9px 14px 1px 13px;
-  font-size: 12px;
-  color: #626f82;
-  -webkit-app-region: drag;
-}
-.deskbar .dot {
-  background: #d47511;
-}
-.deskbar button {
-  padding: 2px;
-}
-#erase {
-  margin-left: auto;
-}
-#grip i {
-  display: block;
-  width: 15px;
-  height: 15px;
-}
-#leave {
-  gap: 6px;
-  font-size: 12px;
-}
-kbd {
-  font-family: inherit;
-  font-size: 11px;
-  color: #687489;
-  background: #f1f3f6;
-  padding: 1px 5px;
-  border-radius: 4px;
-}
-.desktop #feedback,
-.desktop #settings {
-  position: static;
-  transform: none;
-  width: 100%;
-  box-shadow:
-    0 2px 9px #13244521,
-    0 0 0 1px #0e141f14;
-}
-.desktop #settings {
-  max-height: 540px;
-  order: 3;
-}
-.desktop #feedback {
-  order: 2;
-}
-.desktop #panel {
-  order: 1;
 }
 @media (max-height: 740px) {
   header {
@@ -1042,10 +858,6 @@ kbd {
   .eyebrow {
     letter-spacing: 1px;
   }
-  .desktop #compose {
-    height: 54px;
-    gap: 5px;
-  }
 }
 @media (max-width: 460px) {
   .practice {
@@ -1096,16 +908,20 @@ kbd {
     transition: none !important;
   }
 }
+/* On the practice page the message hangs below the pill, so it never covers the poster. */
+body:not(.desktop) #inside {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
 body:not(.desktop) #feedback {
-  top: calc(100% - 44px);
+  top: calc(100% + 7px);
   bottom: auto;
-  left: 50%;
-  transform: translateX(-50%);
-  max-height: 95px;
+  max-height: 96px;
   overflow: auto;
   background: #fff;
 }
-body:not(.desktop) #feedback:not([hidden]) ~ #ideas {
+body:not(.desktop) #dock:has(#feedback:not([hidden])) #ideas {
   visibility: hidden;
 }
 body:not(.desktop) #feedback[data-phase='paused'] {
@@ -1119,6 +935,38 @@ body:not(.desktop) #resume {
 }
 body:not(.desktop) #status {
   max-height: 52px;
+}
+/* The question on the left, both answers on the right. */
+body:not(.desktop) #feedback[data-phase='review'] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+}
+body:not(.desktop) #review {
+  display: contents;
+}
+body:not(.desktop) #why {
+  grid-area: 2 / 1;
+  margin: 0 0 0 19px;
+}
+body:not(.desktop) #deny {
+  grid-area: 1 / 2 / span 2;
+  padding: 8px 14px;
+  margin-left: 8px;
+}
+body:not(.desktop) #allow {
+  grid-area: 1 / 3 / span 2;
+  margin: 0;
+}
+/* An open report makes room for itself. */
+body:not(.desktop) #feedback:has(#activity[open]:not([hidden])) {
+  position: static;
+  order: 1;
+  max-height: none;
+  margin-top: 7px;
+}
+body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden])) #ideas {
+  display: none;
 }
 .desktop #ideas {
   display: none;
@@ -1168,9 +1016,6 @@ body:not(.desktop) #status {
   margin: 4px 0 0;
   border-top: 1px solid #e4eaf5;
 }
-.desktop #workflow {
-  max-height: 185px;
-}
 #workflow > div {
   display: flex;
   align-items: center;
@@ -1188,7 +1033,7 @@ body:not(.desktop) #status {
   background: linear-gradient(90deg, #6592f9 var(--progress), #eef3fb var(--progress));
 }
 #workflow span {
-  min-width: 52px;
+  min-width: 72px;
 }
 
 /* The installed app starts with one decision and a separate screen consent. */
@@ -1255,13 +1100,55 @@ body:not(.desktop) #status {
   width: 200px;
   height: 40px;
   color: var(--blue);
+  overflow: visible;
 }
 #launchTitle {
-  margin: 2px 0 0;
-  font-size: 28px;
-  letter-spacing: -1.25px;
+  margin: 3px 0 0;
+  font-size: 34px;
+  letter-spacing: -0.03em;
   font-weight: 680;
-  line-height: 1.25;
+  line-height: 1.15;
+}
+/* The parachute lands once and the voice around it wakes up. */
+.launchBrand .lander {
+  transform-origin: 112px 4px;
+  animation: land 1.15s cubic-bezier(0.22, 0.9, 0.3, 1);
+}
+.launchBrand .voice {
+  transform-origin: 112px 30px;
+  animation: wake 0.7s 0.35s cubic-bezier(0.2, 1.5, 0.4, 1) backwards;
+}
+#launchTitle,
+.launchBrand p {
+  animation: settle 0.5s 0.12s ease-out backwards;
+}
+.launchBrand p {
+  animation-delay: 0.2s;
+}
+@keyframes land {
+  from {
+    opacity: 0;
+    transform: translateY(-26px) rotate(-13deg);
+  }
+  45% {
+    opacity: 1;
+    transform: translateY(-5px) rotate(9deg);
+  }
+  72% {
+    transform: translateY(0) rotate(-4deg);
+  }
+}
+@keyframes wake {
+  from {
+    opacity: 0;
+    transform: scale(0.8, 0.1);
+  }
+}
+@keyframes settle {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
 }
 .launchBrand p {
   margin: 2px 0 0;
@@ -1360,15 +1247,13 @@ body:not(.desktop) #status {
   gap: 6px;
 }
 #launchVoice,
-#launchUnlock,
-#panelBrain {
+#launchUnlock {
   color: var(--blue);
   font-size: 13px;
   font-weight: 560;
 }
 #launchVoice:hover,
 #launchUnlock:hover,
-#panelBrain:hover,
 #launchPractice:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -1398,6 +1283,15 @@ body:not(.desktop) #status {
   z-index: 2;
   background: var(--surface);
   padding-bottom: 10px;
+}
+/* A soft edge says that there is more to read below. */
+.launchAction::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 100%;
+  height: 22px;
+  background: linear-gradient(#fff0, var(--surface));
+  pointer-events: none;
 }
 #launchPractice {
   display: flex;
@@ -1586,14 +1480,16 @@ body:not(.desktop) #status {
 .launchExamples li::after {
   content: '”';
 }
-#agentsBox {
+#agentsBox,
+#doctorBox {
   color: #4d5d77;
   font-size: 12px;
   line-height: 1.6;
   border-bottom: 1px solid #e9edf3;
   padding: 8px 0;
 }
-#agentsBox summary {
+#agentsBox summary,
+#doctorBox summary {
   cursor: pointer;
   font-size: 13px;
   padding: 2px 0;
@@ -1657,9 +1553,6 @@ body:not(.desktop) #status {
   margin: 10px 0 2px;
   padding-left: 18px;
 }
-#pause:hover {
-  background: #edf3ff;
-}
 @media (max-height: 740px) {
   #launch {
     padding-block: 0 10px;
@@ -1693,10 +1586,5 @@ body:not(.desktop) #status {
   }
   .launchModes button {
     font-size: 13px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .wave b {
-    animation: none;
   }
 }

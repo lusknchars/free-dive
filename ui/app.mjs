@@ -8,6 +8,7 @@ import { ink } from './ink.mjs'
 import { anchors, bounds, canvasControls, perform, setupLab, cancelLab } from './lab.mjs'
 import { createLaunch, preferredBrain, dualDisclosure, DEFAULT_MODELS, LOCAL_URLS, findModels } from './launch.mjs'
 import { openMic, endMic } from './media.mjs'
+import { createPill } from './pill.mjs'
 
 const $ = (id) => document.getElementById(id)
 const field = $('prompt')
@@ -21,7 +22,12 @@ let caps = {},
   settingsOpen = false
 let acting,
   micOn = false,
+  opening = false,
   compactVoice = false,
+  spoken = '',
+  spokenTimer,
+  doing = '',
+  countdown = 0,
   launch,
   desktopFromLaunch = false,
   probeVersion = 0,
@@ -104,8 +110,6 @@ function refresh() {
   $('submit').disabled = !field.value.trim()
   $('mic').setAttribute('aria-pressed', String(micOn))
   $('mic').title = t(micOn ? '断开语音' : '开始说话')
-  $('mic').querySelector('i').hidden = micOn
-  $('mic').querySelector('.wave').hidden = !micOn
   if (compactVoice) {
     $('voiceStage').textContent = t('正在规划…')
     $('voiceStage').hidden = !!field.value
@@ -113,20 +117,43 @@ function refresh() {
   field.placeholder = t(
     micOn
       ? '正在聆听…'
-      : active
-        ? '输入新的指令以调整…'
-        : cfg.desktop && cfg.mode === 'local' && cfg.guide
-          ? '试试“圈出 500,500 中心”'
-          : cfg.desktop && cfg.mode === 'local'
-            ? cfg.localOcr
-              ? '试试“点击 保存”或“向下滚动”…'
-              : '试试“向下滚动”或“新建标签页”…'
-            : native
-              ? '说出或输入你想做的事…'
-              : en
-                ? 'Type a command…'
-                : '输入你想做的事…',
+      : phase === 'paused'
+        ? '回车继续，或输入新指令…'
+        : active
+          ? '输入新的指令以调整…'
+          : cfg.desktop && cfg.mode === 'local' && cfg.guide
+            ? '试试“圈出 500,500 中心”'
+            : cfg.desktop && cfg.mode === 'local'
+              ? cfg.localOcr
+                ? '试试“点击 保存”或“向下滚动”…'
+                : '试试“向下滚动”或“新建标签页”…'
+              : native
+                ? '说出或输入你想做的事…'
+                : en
+                  ? 'Type a command…'
+                  : '输入你想做的事…',
   )
+  pill.sync()
+}
+
+// The live text in the pill. The last sentence stays while it is carried out.
+function hear(text, final) {
+  clearTimeout(spokenTimer)
+  spoken = text
+  if (final)
+    spokenTimer = setTimeout(() => {
+      if (compactVoice) return
+      spoken = ''
+      pill.sync()
+    }, 2500)
+  pill.sync()
+}
+
+function captionText() {
+  if (opening) return { text: t('正在启动…'), soft: true }
+  if (spoken) return { text: spoken }
+  if (compactVoice) return { text: doing }
+  return { text: t(phase === 'thinking' || phase === 'running' ? '正在规划…' : '正在聆听…'), soft: true }
 }
 
 function render(state) {
@@ -135,7 +162,7 @@ function render(state) {
   countdownTimer = null
   phase = state.phase
   // The first fresh desktop frame must mask the same panel bounds as the
-  // draft. Reserve any previous report's height before replacing its DOM.
+  // draft, so the pill keeps its last size until this request has a result.
   if (
     state.compactVoice === true &&
     phase === 'thinking' &&
@@ -143,9 +170,10 @@ function render(state) {
     cfg.incremental &&
     !settingsOpen
   ) {
-    if (!compactVoice) $('dock').style.minHeight = $('dock').offsetHeight + 'px'
     compactVoice = true
   } else if (compactVoice) clearVoiceHints()
+  doing = state.text ? t(state.text) : ''
+  if (!compactVoice && phase !== 'idle') spoken = ''
   showReport(state.report)
   const review = phase === 'review'
   if (review || phase === 'error') clearVoiceHints()
@@ -166,23 +194,26 @@ function render(state) {
             review: '请确认  ·  ',
             running: '执行中  ·  ',
           })[phase] || ''
-    $('status').textContent = prefix + t(state.text)
+    const lead = document.createElement('span')
+    lead.textContent = prefix
+    $('status').replaceChildren(lead, t(state.text))
     $('status').title = state.text
   }
   reviewId = state.id
   $('review').hidden = !review
   $('resume').hidden = phase !== 'paused'
   $('dismiss').hidden = review || ['paused', 'running', 'thinking'].includes(phase)
+  countdown = review && state.countdownMs > 0 ? state.countdownMs : 0
   if (review) {
-    const ms = state.countdownMs > 0 ? state.countdownMs : 0
+    const ms = countdown
     $('allow').textContent = t(ms ? '立即执行' : '确认执行')
     if (ms) {
       const deadline = performance.now() + ms
       const tick = () => {
         const left = Math.max(0.1, (deadline - performance.now()) / 1000).toFixed(1)
         $('why').textContent = en
-          ? `Auto-approving in ${left} s — move pointer or press Esc to cancel.`
-          : `${left} 秒后自动执行 — 移动鼠标或按 Esc 取消。`
+          ? `Runs in ${left} s. Move the pointer or press Esc to cancel.`
+          : `${left} 秒后自动执行。移动鼠标或按 Esc 取消。`
       }
       tick()
       countdownTimer = setInterval(tick, 100)
@@ -192,7 +223,9 @@ function render(state) {
   }
   if (!state.report?.requests.length && ['done', 'idle'].includes(phase) && state.text?.length < 28)
     hideTimer = setTimeout(() => {
-      if (!$('activity').open) $('feedback').hidden = true
+      if ($('activity').open) return
+      $('feedback').hidden = true
+      pill.sync()
     }, 5000)
   refresh()
 }
@@ -293,7 +326,9 @@ function configure(settings) {
   closeSettings()
   render({ phase: 'idle' })
   if (cfg.desktop || leaving) launch?.show(leaving && desktopFromLaunch && cfg.mode === 'local')
-  if ($('launch').hidden) field.focus({ preventScroll: true })
+  // The floating pill rests until somebody needs it.
+  if ($('launch').hidden && !cfg.desktop) field.focus({ preventScroll: true })
+  pill.sync()
 }
 
 function notice() {
@@ -469,6 +504,7 @@ function showSettings(desktop = cfg.desktop) {
   $('incremental').checked = cfg.incremental === true && (vision || desktop === cfg.desktop)
   $('continuous').checked = cfg.continuous === true && vision
   notice()
+  pill.sync()
 }
 function closeSettings() {
   settingsOpen = false
@@ -478,20 +514,19 @@ function closeSettings() {
   $('apiKey').value = ''
   $('connectionError').hidden = true
   $('settings').hidden = true
+  pill.sync()
 }
 function submit(value) {
   if (!value.trim()) return
   field.value = ''
+  if (cfg.desktop) field.blur()
   closeSettings()
   refresh()
   call('submit', value).catch(report)
 }
 
 function clearVoiceHints() {
-  if (compactVoice) {
-    compactVoice = false
-    $('dock').style.minHeight = ''
-  }
+  compactVoice = false
   $('voiceStage').hidden = true
   $('voiceStage').textContent = ''
   ink($('ink'), { name: 'clearPreview' })
@@ -504,6 +539,7 @@ function acceptsVoiceHints() {
 function endListening() {
   endMic()
   micOn = false
+  spoken = ''
   clearVoiceHints()
   $('mic').disabled = false
   refresh()
@@ -525,11 +561,15 @@ async function listen() {
   }
   $('mic').disabled = true
   $('home').disabled = true
+  spoken = ''
+  // The pill has its new size before the main process takes its first picture.
+  opening = !studio.active
+  pill.sync()
   try {
     const inStudio = studio.active
     const rate = await call('mic', inStudio ? 'studio' : true)
     if (settingsOpen || studio.active !== inStudio) return call('mic', false)
-    if (rate && (await openMic(rate))) {
+    if (rate && (await openMic(rate, pill.level))) {
       if (settingsOpen || studio.active !== inStudio) {
         endMic()
         return call('mic', false)
@@ -543,6 +583,7 @@ async function listen() {
     if (studio.active) studio.status(t(message))
     else report(message)
   } finally {
+    opening = false
     $('mic').disabled = false
     refresh()
   }
@@ -570,6 +611,10 @@ function event(op, data) {
       break
     case 'configured':
       configure(data)
+      drawn(() => call('painted'))
+      break
+    case 'pill':
+      pill.message(data)
       break
     case 'error':
       if (studio.active) studio.status(t(data))
@@ -594,11 +639,14 @@ function event(op, data) {
       break
     case 'transcript':
       if (data.final) clearVoiceHints()
-      if (micOn) field.placeholder = data.final ? t('正在聆听…') : data.text
+      if (!micOn) break
+      field.placeholder = data.final ? t('正在聆听…') : data.text
+      hear(t(data.text), data.final)
       break
     case 'voiceStage': {
       if (compactVoice && !['following', 'revising', 'checking'].includes(data)) {
         $('voiceStage').textContent = t('正在规划…')
+        pill.sync()
         break
       }
       const stage = {
@@ -611,6 +659,7 @@ function event(op, data) {
       }[data]
       $('voiceStage').hidden = !acceptsVoiceHints() || !!field.value || !stage
       $('voiceStage').textContent = t(stage) || ''
+      pill.sync()
       break
     }
     case 'voicePreview': {
@@ -632,8 +681,35 @@ function event(op, data) {
   }
 }
 
+// Two frames later the page is on the screen. A hidden window has no frames.
+function drawn(done) {
+  const timer = setTimeout(finish, 100)
+  function finish() {
+    clearTimeout(timer)
+    done?.()
+    done = null
+  }
+  requestAnimationFrame(() => requestAnimationFrame(finish))
+}
+
 localize()
 icons()
+const pill = createPill({
+  call,
+  t,
+  talk: () => (caps.voice ? listen() : field.focus({ preventScroll: true })),
+  state: () => ({
+    desktop: cfg.desktop,
+    phase,
+    id: reviewId,
+    countdown,
+    compact: compactVoice,
+    mic: micOn || opening,
+    live: micOn,
+    settings: settingsOpen,
+    caption: captionText(),
+  }),
+})
 const studio = installStudio({
   onChange() {
     if (micOn || $('mic').disabled) {
@@ -669,9 +745,6 @@ if (native) {
   }
   hints.push(en ? 'Double Esc to exit' : '双按 Esc 退出')
   $('help').textContent = hints.join('   ·   ')
-  new ResizeObserver(() => {
-    if (cfg.desktop) call('layout', $('dock').offsetHeight)
-  }).observe($('dock'))
 } else {
   $('computer').hidden = true
   $('mic').hidden = true
@@ -687,6 +760,19 @@ document.addEventListener('keydown', (e) => {
     studio.active
   )
     return
+  // The floating pill hides its text box. Typing brings it back.
+  if (
+    cfg.desktop &&
+    !settingsOpen &&
+    phase !== 'review' &&
+    document.activeElement === document.body &&
+    e.key.length === 1 &&
+    e.key !== ' ' &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    !e.altKey
+  )
+    field.focus({ preventScroll: true })
   const inPrompt = document.activeElement === field || document.activeElement === document.body
   const primary = caps.platform === 'darwin' ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
   if (native && primary && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'd') {
@@ -1285,6 +1371,7 @@ $('forget').onclick = () => {
 }
 $('dismiss').onclick = () => {
   $('feedback').hidden = true
+  pill.sync()
 }
 $('allow').onclick = () => call('review', { id: reviewId, accept: true })
 $('deny').onclick = () => call('review', { id: reviewId, accept: false })

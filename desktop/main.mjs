@@ -23,6 +23,7 @@ import { watchPlanning } from './planning-watch.mjs'
 import { VoiceFlow, literalClicks } from './voice-flow.mjs'
 import { cancelled, unfinished, voiceLabel } from './voice-intent.mjs'
 import { Control } from './control.mjs'
+import { Pill } from './pill.mjs'
 import { AccessibilityTree, confirmControl, pickControl } from './accessibility.mjs'
 import { adoptLegacyEnv, adoptSettingsFile, defaultVisionSlot, loadConfig, modelMenu, registerShortcut, selectModel } from './config.mjs'
 import { createOcrReader, matchingLabels, readNear, resolveLabel } from './ocr.mjs'
@@ -120,6 +121,7 @@ const prefs = (file) => ({
 })
 let selecting = null
 let win,
+  pill,
   overlay,
   control,
   bridge,
@@ -170,7 +172,7 @@ function request(op, value, signal) {
 async function image(signal, compact = false) {
   if (control) {
     control.assertDisplay()
-    return snapshot(electron, control, win, session.config.region, signal, compact)
+    return snapshot(electron, control, pill, session.config.region, signal, compact)
   }
   const box = await request('bounds', null, signal)
   const native = await win.webContents.capturePage(box)
@@ -1135,19 +1137,27 @@ async function chooseRegion(language) {
   }
 }
 
+// The page and the floating pill share one window. On macOS it stays invisible
+// while it changes shape, so neither is seen squeezed into the other's size.
+let revealTimer
+function veil() {
+  if (process.platform !== 'darwin') return
+  win.setOpacity(0)
+  clearTimeout(revealTimer)
+  revealTimer = setTimeout(reveal, 400)
+}
+function reveal() {
+  clearTimeout(revealTimer)
+  if (win.isDestroyed()) return
+  if (process.platform === 'darwin') win.setOpacity(1)
+  if (control) send('pill', { shown: true })
+}
+
 function makePanel() {
-  const { bounds, workArea } = screen.getPrimaryDisplay()
-  const width = Math.min(510, workArea.width)
-  win.setMinimumSize(300, 60)
   win.setResizable(false)
   win.setAlwaysOnTop(true, 'floating')
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
-  win.setBounds({
-    x: workArea.x + Math.round((workArea.width - width) / 2),
-    y: workArea.y + 14,
-    width,
-    height: 144,
-  })
+  pill.open()
   overlay = new BrowserWindow({
     ...control.area,
     frame: false,
@@ -1170,6 +1180,7 @@ function makeStudio() {
   const area = screen.getPrimaryDisplay().workArea
   const width = Math.min(1120, area.width)
   const height = Math.min(820, area.height)
+  pill.close()
   win.setAlwaysOnTop(false)
   win.setVisibleOnAllWorkspaces(false)
   win.setResizable(true)
@@ -1207,9 +1218,10 @@ async function configure(options, notify = true) {
   const wasDesktop = !!control
   dispose()
   try {
+    if (settings.desktop !== wasDesktop) veil()
     if (settings.desktop) {
       accessibility?.warm()
-      control = new Control(electron, win, {
+      control = new Control(electron, pill, {
         region,
         overlay: mark,
         locate: host.locate,
@@ -1332,7 +1344,7 @@ async function openBridge(port, token) {
     status: () => ({ desktop: !!control, guide: session.config.guide, phase: session.state.phase }),
     observe: (signal) => {
       if (!control) throw Error(controlOff)
-      return snapshot(electron, control, win, session.config.region, signal)
+      return snapshot(electron, control, pill, session.config.region, signal)
     },
     annotate: (a) => {
       if (!control || !overlay || overlay.isDestroyed()) throw Error(controlOff)
@@ -1431,6 +1443,8 @@ function register() {
     try {
       switch (op) {
         case 'boot':
+          // A page that loads in desktop mode has missed where the pill is.
+          if (control) pill.open()
           return capabilities()
         case 'doctor':
           return await runDoctor({
@@ -1529,17 +1543,12 @@ function register() {
         case 'selectRegion':
           return await chooseRegion(data)
         case 'layout':
-          if (control && Number.isFinite(data)) {
-            const area = screen.getPrimaryDisplay().workArea
-            const bounds = win.getBounds()
-            const height = Math.min(area.height, Math.max(82, Math.ceil(data)))
-            if (height !== bounds.height)
-              win.setBounds({
-                ...bounds,
-                height,
-                y: Math.min(bounds.y, area.y + area.height - height),
-              })
-          }
+          pill.layout(data)
+          break
+        case 'drag':
+          return pill.drag(data)
+        case 'painted':
+          reveal()
           break
         case 'anchors':
           geometry = data
@@ -1629,9 +1638,12 @@ app.whenReady().then(async () => {
     transparent: true,
     show: false,
     hasShadow: false,
+    // One click on the pill is enough while another app is in front.
+    acceptFirstMouse: true,
     webPreferences: prefs('preload.cjs'),
   })
   restrict(win)
+  pill = new Pill({ win, screen, send, file: join(app.getPath('userData'), 'pill.json') })
   makeStudio()
   permissionHandlers()
   register()
@@ -1671,7 +1683,7 @@ app.whenReady().then(async () => {
         Array.isArray(changed) &&
         !changed.some((m) => m === 'bounds' || m === 'scaleFactor' || m === 'rotation')
       )
-        return
+        return pill.reflow()
       selecting?.destroy()
       if (control) closeSession()
     })

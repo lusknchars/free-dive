@@ -19,3 +19,8 @@ The lettering in the FreeDive banner and wordmarks (docs/media/banner.svg,
 docs/media/wordmark*.svg) is the Inter typeface (https://rsms.me/inter/),
 Copyright (c) 2016 The Inter Project Authors, licensed under the SIL Open
 Font License 1.1, converted to outlines.
+
+The app is set in the Bricolage Grotesque typeface
+(ui/fonts/bricolage-grotesque.woff2, https://github.com/ateliertriay/bricolage),
+Copyright 2022 The Bricolage Grotesque Project Authors, licensed under the SIL
+Open Font License 1.1. The license is in docs/licenses/bricolage-grotesque.txt.

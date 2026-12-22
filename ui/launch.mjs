@@ -299,6 +299,7 @@ export function createLaunch({ call, connected, settings, practice, agents }) {
     if (visible) {
       setBrain(preferredBrain())
       update()
+      $('launch').scrollTop = 0
     }
   }
 

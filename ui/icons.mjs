@@ -20,7 +20,6 @@ const paths = {
     '<path d="m3 13 10-10a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3l-9 9H8l-5-4a2 2 0 0 1 0-3ZM7 9l9 8M11 20h10"/>',
   play: '<path d="M7 4v16l13-8Z" fill="currentColor"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
-  drag: '<path stroke-width="3" d="M8 6h.1M16 6h.1M8 12h.1M16 12h.1M8 18h.1M16 18h.1"/>',
   cloud: '<path d="M7 19a5 5 0 0 1-.7-9.95A6.5 6.5 0 0 1 18.8 10.6 4.2 4.2 0 0 1 17.8 19Z"/>',
   chip: '<rect x="6" y="6" width="12" height="12" rx="2.5"/><path d="M10 2v4m4-4v4m-4 12v4m4-4v4M2 10h4m-4 4h4m12-4h4m-4 4h4"/>',
   bolt: '<path d="M13.5 2 4.5 13.5h7l-1 8.5 9-11.5h-7Z"/>',

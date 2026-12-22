@@ -4,7 +4,8 @@ import { openPractice } from './launch-practice.mjs'
 // Exercise the renderer through the same IPC events as Electron. Stub media
 // before navigation so this check never asks for a microphone or screen.
 export async function checkIncrementalUI(browser, origin, lang) {
-  const page = await browser.newPage()
+  // The pill then changes its size at once, so a check can look right away.
+  const page = await browser.newPage({ reducedMotion: 'reduce' })
   page.setDefaultTimeout(5000)
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
@@ -34,6 +35,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
       reply() {},
       async call(op, data) {
         window.calls.push(op)
+        if (op === 'layout') window.layout = data
         if (op === 'boot' && fresh) return empty
         if (op === 'exit') return window.receive('configured', empty.settings)
         if (op === 'installVoice') return { voice: true }
@@ -119,6 +121,9 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert.equal(applied.speed, 'fast')
   assert.equal(await $('mic').getAttribute('aria-pressed'), 'false')
   await page.setViewportSize({ width: 510, height: 720 })
+  // The pill rests until somebody needs it.
+  assert(await $('panelBrain').isHidden())
+  await $('prompt').focus()
   await $('panelBrain').click()
   assert.equal(await $('brain').inputValue(), 'dual')
   await $('brain').selectOption('single')
@@ -152,6 +157,8 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert(await page.evaluate(() => window.applied.prelocate))
   await page.setViewportSize({ width: 510, height: 145 })
   await screenshot('desktop')
+  await $('prompt').focus()
+  await screenshot('desktop-open')
   await $('leave').click()
   await page.setViewportSize({ width: 1120, height: 820 })
   assert(await $('launchStart').isVisible())
@@ -159,6 +166,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   await openPractice(page)
   await $('computer').click()
   await $('apply').click()
+  await $('prompt').focus()
   await $('leave').click()
   assert(await $('computer').isVisible())
   await $('home').click()
@@ -287,13 +295,16 @@ export async function checkIncrementalUI(browser, origin, lang) {
   await page.setViewportSize({ width: 510, height: 720 })
   for (const override of [{ desktop: true, modelSlot: 'deepseek' }, { incremental: false }]) {
     await emit('configured', { ...config, ...override })
+    if (override.desktop) await $('prompt').focus()
     await $('mic').click()
     await page.waitForSelector('#mic[aria-pressed="true"]')
     await emit('voicePreview', hint)
     assert.equal(await previews.count(), 0)
     if (override.desktop) {
-      const height = () => $('dock').evaluate((node) => node.offsetHeight)
-      const idle = await height()
+      // Screenshots leave this part out. While somebody speaks it must not
+      // change, or the next screenshot no longer fits the one before.
+      const covered = () => page.evaluate(() => window.layout.mask)
+      const idle = await covered()
       await emit('state', { phase: 'running', text: 'test' })
       await $('pause').click()
       assert(await page.evaluate(() => window.calls.includes('pause')))
@@ -302,7 +313,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
       await emit('state', { phase: 'idle' })
       for (const stage of ['preparing', 'planning', 'located', ...Object.keys(stages), '']) {
         await emit('voiceStage', stage)
-        assert.equal(await height(), idle)
+        assert.deepEqual(await covered(), idle)
       }
       const compact = { phase: 'thinking', text: 'Click Sunset. '.repeat(12), compactVoice: true }
       for (const phase of ['running', 'review', 'done']) {
@@ -311,7 +322,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
         await emit('voiceStage', 'checking')
         assert.equal(await $('voiceStage').innerText(), stages.checking)
         await emit('voiceStage', '')
-        assert.equal(await height(), idle)
+        assert.deepEqual(await covered(), idle)
         assert.equal(await $('feedback').getAttribute('data-phase'), 'thinking')
         assert(await $('feedback').isHidden())
         assert(await $('stop').isVisible())
@@ -323,15 +334,15 @@ export async function checkIncrementalUI(browser, origin, lang) {
         assert.equal(await $('review').isVisible(), phase === 'review')
       }
       // An earlier result can still occupy part of the captured screen.
-      const previous = await height()
-      assert(previous > idle)
+      const previous = await covered()
+      assert(previous.height > idle.height)
       await emit('state', compact)
-      assert.equal(await height(), previous)
+      assert.deepEqual(await covered(), previous)
       await $('stop').click()
       assert(await page.evaluate(() => window.calls.includes('stop')))
       await emit('cancel')
       assert(await $('voiceStage').isHidden())
-      assert.equal(await height(), idle)
+      assert(await $('feedback').isHidden())
       await emit('state', { phase: 'thinking', text: 'Regular request' })
       assert(await $('feedback').isVisible())
       assert(await $('voiceStage').isHidden())
@@ -422,6 +433,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert.equal(consent.countdown, false)
   assert.equal(consent.modelSlot, 'deepseek')
   assert.equal(consent.speed, 'fast')
+  await $('prompt').focus()
   await $('config').click()
   await $('advanced').locator('summary').click()
   assert(await $('continuous').isChecked())

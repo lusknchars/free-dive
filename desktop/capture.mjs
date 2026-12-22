@@ -1,3 +1,4 @@
+import { delay } from '../src/actions.mjs'
 import { frameLayout } from '../src/viewport.mjs'
 
 // Evidence belongs to one local comparison. Keep its quantized thumbnail out
@@ -242,6 +243,17 @@ async function primaryFromDesktop(desktopCapturer, displays, display, signal) {
 // One-shot capture keeps the pointer out of the OCR input on X11. Only the
 // primary display can be selected, even if an OS changes the source order.
 export async function snapshot(platform, control, panel, region, signal, compact = false) {
+  // While the user moves the pill, nobody knows which place the picture shows.
+  // So wait until it is put down, and take a new one if it was picked up meanwhile.
+  for (;;) {
+    while (panel.dragging) await delay(50, signal)
+    const { drags } = panel
+    const picture = await still(platform, control, panel, region, signal, compact)
+    if (panel.drags === drags) return picture
+  }
+}
+
+async function still(platform, control, panel, region, signal, compact) {
   const { desktopCapturer, nativeImage, screen } = platform
   const display = control.display
   const startBounds = panel.getBounds()

@@ -41,19 +41,22 @@ export class Control {
     const current = this.driver.sample()
     const prior = this.sample
     this.sample = current
+    const moved = distance(current, prior) > 1
+    const synthetic =
+      moved &&
+      !!this.synthetic?.some((p) => performance.now() - p.time < 100 && distance(p, current) <= 2)
+    this.panel.track?.(current, { moved, ai: synthetic })
     if (current.esc && !prior.esc) {
       this.events.escape()
       return
     }
     if (current.esc) return
-    const onPanel = contains(this.panel.getBounds(), current)
+    const onPanel = this.panel.covers?.(current) ?? contains(this.panel.getBounds(), current)
     if (!this.panel.isFocused()) {
       const id = this.driver.foreground()
       if (id) this.target = id
     }
-    const unexpected =
-      distance(current, prior) > 1 &&
-      !this.synthetic?.some((p) => performance.now() - p.time < 100 && distance(p, current) <= 2)
+    const unexpected = moved && !synthetic
     const down = current.buttons && !prior.buttons && !this.held
     const typing = current.typing && !this.panel.isFocused()
     if (unexpected || (down && !onPanel) || typing) {
@@ -111,6 +114,8 @@ export class Control {
       else await this.driver.type(a.text, signal, assertFocus)
       return
     }
+    // The pointer can rest on the pill, such as after a click on Approve.
+    this.panel.pass?.()
     const guard = (p) => {
       if (contains(this.panel.getBounds(), p)) throw Error('操作位置被控制条遮挡，请拖动控制条后重试')
       if (!contains(this.area, p)) throw Error('请将鼠标移回工作区')

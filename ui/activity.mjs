@@ -25,14 +25,16 @@ export function showReport(report) {
     const bar = document.createElement('i')
     text.textContent = name
     data.textContent = value
-    bar.style.setProperty('--progress', Math.min(100, Math.round((100 * ms) / Math.max(1, elapsedMs))) + '%')
+    // Only times have a bar.
+    if (ms === undefined) bar.style.visibility = 'hidden'
+    else bar.style.setProperty('--progress', Math.min(100, Math.round((100 * ms) / Math.max(1, elapsedMs))) + '%')
     item.append(text, bar, data)
     $('workflow').append(item)
   }
   if (requests.length) {
     const label =
       (en ? 'Model calls ' : '模型调用 ') + reported + ' / ' + requests.length + (en ? ' metered' : ' 有用量')
-    row(label, tokens ? '↑ ' + number(tokens.input) + '  ↓ ' + number(tokens.output) : '—', 0)
+    row(label, tokens ? '↑ ' + number(tokens.input) + ' \u2002↓ ' + number(tokens.output) : '—')
   }
   const name = (kind) =>
     ({
