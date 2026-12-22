@@ -5,6 +5,28 @@ import assert from 'node:assert/strict'
 import { openX11 } from '../desktop/x11.mjs'
 import { keys } from '../src/actions.mjs'
 
+// The names real apps offer when somebody copies there, as measured on Ubuntu 24.04.
+const always = ['TIMESTAMP', 'TARGETS', 'MULTIPLE', 'SAVE_TARGETS']
+const text = ['UTF8_STRING', 'COMPOUND_TEXT', 'TEXT', 'STRING', 'text/plain;charset=utf-8', 'text/plain']
+const apps = {
+  'Mousepad, gedit': [...always, 'GTK_TEXT_BUFFER_CONTENTS', 'application/x-gtk-text-buffer-rich-text', ...text],
+  'GNOME Text Editor': ['SAVE_TARGETS', 'TIMESTAMP', 'TARGETS', ...text.slice(0, -1)],
+  'KWrite, FeatherPad': ['text/plain', 'UTF8_STRING', 'STRING', 'TEXT', 'TARGETS', 'MULTIPLE', 'TIMESTAMP', 'SAVE_TARGETS'],
+  'Xfce Terminal': [...always, ...text],
+  'Chrome, a text field': [...always, ...text, 'chromium/x-internal-source-rfh-token', 'chromium/x-source-url'],
+  'Firefox, a text field': [...always, ...text, 'text/x-moz-url-priv'],
+  'Chrome, a page': [...always, ...text, 'chromium/x-internal-source-rfh-token', 'chromium/x-source-url', 'text/html'],
+  'Firefox, a page': [...always, 'text/html', 'text/_moz_htmlcontext', 'text/_moz_htmlinfo', ...text, 'text/x-moz-url-priv'],
+}
+const tooMuch = {
+  'a picture': [...always, 'image/png', 'image/bmp', 'image/jpeg'],
+  'a picture of a web page': [...always, 'text/html', 'image/png'],
+  'files': ['TIMESTAMP', 'TARGETS', 'MULTIPLE', 'text/uri-list', 'x-special/gnome-copied-files', 'UTF8_STRING'],
+  'a part of a document': [...always, 'application/x-openoffice-link;windows_formatname="Link"', 'text/rtf', 'text/html', ...text],
+  'a password': ['x-kde-passwordManagerHint', 'text/plain', 'UTF8_STRING', 'STRING', 'TEXT', 'TARGETS'],
+}
+const typed = ['text/plain', 'text/plain;charset=utf-8', 'UTF8_STRING', 'STRING', 'TEXT']
+
 function fixture() {
   const codes = new Map([
     ['escape', 9],
@@ -46,26 +68,51 @@ function fixture() {
     pressed: new Set(),
     closed: 0,
     flushes: 0,
-    clipboardText: 'prior',
-    clipboardTypes: ['text/plain'],
+    copied: new Map(), // The clipboard: X11 names and what an app gets under them.
+    copies: [],
+    fetched: [],
     primary: 'highlighted',
+    copy: (names, value = 'prior') => (env.copied = new Map(names.map((name) => [name, isText(name) ? value : `${name} of ${value}`]))),
+    text: () => env.copied.get('UTF8_STRING') ?? '',
   }
+  const isText = (name) => typed.includes(name) || name === 'COMPOUND_TEXT'
+  // Like Electron 45 on Linux: one item with standard names first, then all names of the other app.
+  const wrapped = (name) => `electron application/osclipboard;format="${name}"`
+  const standard = ['text/plain', 'text/html', 'text/rtf', 'image/png', 'text/uri-list']
   const clipboard = {
-    read: async () => env.clipboardTypes.map((t) => ({ types: [t] })),
-    readText: async () => env.clipboardText,
+    async read() {
+      const names = [...env.copied.keys()]
+      if (!names.length) return []
+      const types = standard.filter((name) => names.includes(name) || (name === 'text/plain' && names.some(isText)))
+      types.push(...names.filter((name) => !standard.includes(name)).map(wrapped))
+      const source = env.copied
+      const getType = async (type) => {
+        assert.ok(types.includes(type))
+        const name = /format="(.+)"$/.exec(type)?.[1] ?? type
+        env.fetched.push(name)
+        return new Blob([source.get(name)], { type })
+      }
+      return [{ types, getType }]
+    },
+    readText: async () => env.text(),
     // Like Electron: writeText(), or plain text in an item, also takes the primary selection.
     writeText: async (text) => {
-      env.clipboardText = env.primary = text
+      env.primary = text
+      env.copy(typed, text)
     },
     write: async ([{ items }]) => {
-      const raw = Object.entries(items).map(([type, text]) => [/^electron application\/osclipboard;format="(.+)"$/.exec(type)?.[1], text])
-      env.formats = raw.map(([name]) => name)
-      env.clipboardText = Object.fromEntries(raw)['text/plain']
+      const next = new Map()
+      for (const [type, value] of Object.entries(items)) {
+        const name = /^electron application\/osclipboard;format="(.+)"$/.exec(type)?.[1]
+        assert.ok(name, `${type} would also take the primary selection`)
+        next.set(name, typeof value === 'string' ? value : await value.text())
+      }
+      env.copied = next
+      env.copies.push({ at: performance.now(), names: [...next.keys()], text: env.text() })
     },
-    clear: () => {
-      env.clipboardText = ''
-    },
+    clear: () => env.copied.clear(),
   }
+  env.copy(typed)
   const api = {
     close: () => env.closed++,
     flush: () => env.flushes++,
@@ -210,33 +257,37 @@ test('X11 sample scales pointer coordinates and reports Esc, buttons and typing'
   assert.throws(() => driver.button('left', true), /松开鼠标/)
 })
 
-test('X11 type preserves pure text clipboard, refuses rich clipboard and aborts on focus change', async () => {
+const paste = [
+  ['key', 37, true],
+  ['key', 55, true],
+  ['key', 55, false],
+  ['key', 37, false],
+]
+
+test('X11 type puts back the text that was copied before, and aborts on focus change', async () => {
   const { env, driver } = fixture()
   await driver.type('你好 FreeDive', new AbortController().signal)
-  assert.equal(env.clipboardText, 'prior')
+  assert.equal(env.text(), 'prior')
   // Highlighted text stays highlighted, so that the paste replaces it.
   assert.equal(env.primary, 'highlighted')
-  assert.deepEqual(env.formats, ['text/plain', 'text/plain;charset=utf-8', 'UTF8_STRING', 'STRING', 'TEXT'])
-  assert.deepEqual(env.events, [
-    ['key', 37, true],
-    ['key', 55, true],
-    ['key', 55, false],
-    ['key', 37, false],
-  ])
+  assert.deepEqual(
+    env.copies.map(({ names, text }) => [names, text]),
+    [
+      [typed, '你好 FreeDive'],
+      [typed, 'prior'],
+    ],
+  )
+  assert.deepEqual(env.events, paste)
 
-  env.clipboardText = ''
+  env.copied.clear()
   await driver.type('empty-prior', new AbortController().signal)
-  assert.equal(env.clipboardText, '')
-
-  env.clipboardTypes = ['image/png']
-  await assert.rejects(driver.type('blocked', new AbortController().signal), /非纯文本/)
-  env.clipboardTypes = ['text/plain']
+  assert.equal(env.copied.size, 0)
 
   const ac = new AbortController()
   const pending = driver.type('aborted', ac.signal)
   ac.abort()
   await assert.rejects(pending)
-  assert.equal(env.clipboardText, '')
+  assert.equal(env.copied.size, 0)
 
   const { env: env2, driver: driver2, clipboard: cb2 } = fixture()
   const origWrite = cb2.write
@@ -245,7 +296,7 @@ test('X11 type preserves pure text clipboard, refuses rich clipboard and aborts 
     return origWrite(value)
   }
   await assert.rejects(driver2.type('switched', new AbortController().signal), /取消输入/)
-  assert.equal(env2.clipboardText, 'prior')
+  assert.equal(env2.text(), 'prior')
 
   const { env: env3, driver: driver3, clipboard: cb3 } = fixture()
   const ac3 = new AbortController()
@@ -255,7 +306,66 @@ test('X11 type preserves pure text clipboard, refuses rich clipboard and aborts 
     setTimeout(() => ac3.abort(), 10)
   }
   await assert.rejects(driver3.type('abort-mid-paste', ac3.signal))
-  assert.equal(env3.clipboardText, 'prior')
+  assert.equal(env3.text(), 'prior')
+})
+
+test('X11 types after somebody copied text in any app, and brings its format back', async () => {
+  await Promise.all(
+    Object.entries(apps).map(async ([app, names]) => {
+      const { env, driver } = fixture()
+      env.copy(names, `Copied in ${app}`)
+      const before = env.copied
+      await driver.type('typed', new AbortController().signal)
+      assert.deepEqual(env.events, paste, app)
+      assert.equal(env.text(), `Copied in ${app}`)
+      const formatted = names.filter((name) => /html/.test(name))
+      assert.deepEqual([...env.copied.keys()].sort(), [...formatted, ...typed].sort(), app)
+      for (const name of formatted) assert.equal(env.copied.get(name), before.get(name), app)
+      // Fetching a name such as DELETE would change something in the other app.
+      assert.deepEqual(env.fetched.sort(), formatted.sort(), app)
+    }),
+  )
+})
+
+test('X11 does not type when that would lose a picture, files or a password', async () => {
+  for (const [what, names] of Object.entries(tooMuch)) {
+    const { env, driver } = fixture()
+    env.copy(names)
+    const before = new Map(env.copied)
+    await assert.rejects(driver.type('blocked', new AbortController().signal), /图片、文件/, what)
+    assert.deepEqual(env.copied, before, what)
+    assert.deepEqual([env.events, env.copies, env.fetched], [[], [], []], what)
+  }
+})
+
+test('X11 gives a busy app time to fetch the text before the old text comes back', async () => {
+  const { env, driver, api } = fixture()
+  let pressed
+  const key = api.key
+  api.key = (...event) => {
+    pressed = performance.now()
+    key(...event)
+  }
+  await driver.type('typed', new AbortController().signal)
+  assert.ok(env.copies[1].at - pressed > 590, `${env.copies[1].at - pressed} ms`)
+
+  // The same after a stop. The next text waits, so it does not take this one for a copied text.
+  const stop = new AbortController()
+  const stopped = driver.type('stopped', stop.signal)
+  setTimeout(() => stop.abort(), 30)
+  await new Promise((done) => setTimeout(done, 60))
+  assert.equal(env.text(), 'stopped')
+  await Promise.all([assert.rejects(stopped), driver.type('next', new AbortController().signal)])
+  assert.deepEqual(
+    env.copies.slice(2).map(({ text }) => text),
+    ['stopped', 'prior', 'next', 'prior'],
+  )
+
+  // What somebody copies in the meantime stays.
+  const typing = driver.type('typed', new AbortController().signal)
+  setTimeout(() => env.copy(typed, 'copied meanwhile'), 60)
+  await typing
+  assert.equal(env.text(), 'copied meanwhile')
 })
 
 test('X11 checks the speech approval after clipboard writes even if the window is unchanged', async () => {
@@ -272,5 +382,5 @@ test('X11 checks the speech approval after clipboard writes even if the window i
   await assert.rejects(driver.type('obsolete', new AbortController().signal, assertFocus), /voice takeover/)
   assert.equal(env.active, 42)
   assert.deepEqual(env.events, [])
-  assert.equal(env.clipboardText, 'prior')
+  assert.equal(env.text(), 'prior')
 })
