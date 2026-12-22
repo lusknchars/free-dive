@@ -169,29 +169,41 @@ export function toPoint({ x, y }, rect) {
   }
 }
 
+const verbs = {
+  click: '点击',
+  doubleClick: '双击',
+  rightClick: '右击',
+  move: '移动',
+  drag: '拖动',
+  mark: '标注',
+  arrow: '画箭头',
+  draw: '绘制',
+  clear: '清除标注',
+  wait: '等待',
+}
+
 export function describe(a) {
-  const names = {
-    click: '点击',
-    doubleClick: '双击',
-    rightClick: '右击',
-    move: '移动',
-    drag: '拖动',
-    mark: '标注',
-    arrow: '画箭头',
-    draw: '绘制',
-    clear: '清除标注',
-    wait: '等待',
-  }
   if (a.name === 'type') return '输入 “' + a.text + '”'
   if (a.name === 'key') return '按下 ' + a.key
   if (a.name === 'scroll') return a.dy > 0 ? '向下滚动' : '向上滚动'
   if (a.name === 'done') return a.text
   return (
-    names[a.name] +
+    verbs[a.name] +
     (a.x == null ? '' : ' (' + a.x + ', ' + a.y + ')') +
     (a.x2 == null ? '' : ' → (' + a.x2 + ', ' + a.y2 + ')') +
     (a.label ? ' · ' + a.label : '')
   )
+}
+
+// What a step does, also when its name has still to be found on the screen.
+export const gesture = (a) => (a.name === 'locate' ? a.gesture : a.name)
+
+// One line in the question about a list. A name says more than a position. `seen`
+// is the name that stands at that position now.
+export function stepText(a, seen = '') {
+  const name = a.name === 'locate' ? a.label : a[ocrTarget] || seen
+  if (!name || a.x2 != null) return describe(a)
+  return verbs[gesture(a)] + ' “' + (name.length > 40 ? name.slice(0, 39).trimEnd() + '…' : name) + '”'
 }
 
 export function needsReview(a, config) {

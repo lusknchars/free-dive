@@ -281,6 +281,8 @@ const translations = {
   收起: 'Dismiss',
   取消: 'Cancel',
   确认执行: 'Approve',
+  全部允许: 'Approve all',
+  会再问你: 'asks again',
   立即执行: 'Run now',
   继续执行: 'Resume',
   发送指令: 'Enter a command',
@@ -321,6 +323,17 @@ const translations = {
   检测到新语音: 'Listening for a new request',
   正在听你的新指令: 'Listening for a new request',
   '请检查执行目标和内容。': 'Check the target and content before continuing.',
+  可能会花钱: 'This can spend money.',
+  可能会删除内容: 'This can delete something.',
+  可能会发送内容: 'This can send something.',
+  涉及密码或验证码: 'This is about a password or a code.',
+  这会确认某件事: 'This confirms something.',
+  'FreeDive 看不出这里是什么': 'FreeDive cannot tell what this is.',
+  这个位置已经变了: 'This place has changed.',
+  现在是另一个窗口: 'Another window is in front now.',
+  '这个按键可能会发送、删除或确认': 'This key can send, delete or confirm.',
+  拖动可能会移动或删除内容: 'Dragging can move or delete something.',
+  '出现了密码框，已停止输入': 'A password field has appeared. Typing has stopped.',
   '请核对语音指令的点击位置。': 'Check the highlighted target against your spoken request.',
   '输入新的指令以调整…': 'Type to steer…',
   待确认: 'Review',
@@ -512,6 +525,8 @@ export function english(text) {
     return 'Anthropic request failed (HTTP ' + anthropic[1] + '). Check the API key, access and quota.'
   const model = /^模型请求失败 \(HTTP (\d+)\)/.exec(text)
   if (model) return 'Model request failed (HTTP ' + model[1] + '). Check the model name, access and quota.'
+  const list = /^执行这 (\d+) 步？$/.exec(text)
+  if (list) return 'Do these ' + list[1] + ' steps?'
   const clicks = /^已按指令单击 (\d+) 次，界面已更新$/.exec(text)
   if (clicks) return 'Clicked ' + clicks[1] + (clicks[1] === '1' ? ' time' : ' times') + '. The screen has changed'
   const checked = /^(.+) 已核对界面，目标已完成$/.exec(text)

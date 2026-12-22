@@ -98,7 +98,7 @@ export function createStepCheck({ ready, place, pointer, closeUps, screenWords, 
         risks[i] = looks[n].why
         if (list[i].name === 'type') return
         names[i] = looks[n].name
-        seen.set(steps[i], looks[n])
+        if (looks[n].picture) seen.set(steps[i], looks[n])
       })
       return { risks, names, seen }
     },
@@ -113,7 +113,7 @@ export function createStepCheck({ ready, place, pointer, closeUps, screenWords, 
       if (before) {
         pictures = await closeUps([place(a)], signal).catch(() => signal.throwIfAborted())
         // The same button, as it was when the user has read the list.
-        if (pictures && sameLook(before, pictures[0])) return ''
+        if (pictures && sameLook(before, pictures[0])) return before.why
       }
       const [now] = await look([{ a, now: true }], signal, pictures)
       if (now.why || !before) return now.why

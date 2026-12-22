@@ -85,6 +85,22 @@ test('right before a click, its place has to be the one the user has seen', asyn
   assert.equal(await again(), reasons.moved)
 })
 
+test('a place that was risky in the list stays risky while nothing changes there', async () => {
+  const { check, state } = screen({ 1: 'Save draft', 2: 'Delete' })
+  const steps = [click(1), click(2)]
+  const { risks, seen } = await check.survey(steps[0], steps, signal)
+  assert.deepEqual(risks, ['', reasons.delete])
+  state.reads = 0
+  assert.equal(await check.stepRisk(steps[1], steps[1], seen, signal), reasons.delete)
+  assert.equal(state.reads, 0)
+  // A place that could not be seen back then is looked at now.
+  state.ready = false
+  const blind = await check.survey(steps[0], steps, signal)
+  assert.deepEqual([blind.risks, blind.seen.size], [[reasons.unknown, reasons.unknown], 0])
+  state.ready = true
+  assert.equal(await check.stepRisk(steps[0], steps[0], blind.seen, signal), '')
+})
+
 test('typing asks wherever a password, a card or a risky question could be', async () => {
   const { check, state } = screen({ 7: 'Your name' }, { words: ['Your name', 'City'] })
   const risk = (text) => check.stepRisk(type(text), type(text), new Map(), signal)
