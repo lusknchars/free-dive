@@ -13,6 +13,7 @@ const paths = {
   circle: '<path d="M16 4c-6-1-14 4-14 10 0 4 4 6 8 6 6 0 12-5 12-10 0-4-7-6-11-2"/>',
   type: '<path d="M4 8V5h16v3M12 5v15m-3 0h6"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+  moon: '<path d="M20.6 14.4A8.7 8.7 0 0 1 9.6 3.4a8.7 8.7 0 1 0 11 11Z"/>',
   pointer:
     '<path d="M3 2.2 21 12q.9.5-.2.9l-7.1 1.2-3.4 6.8q-.4.8-.8-.1Z" fill="currentColor" stroke="white" stroke-width="1.3"/>',
   tune: '<path d="M3 7h3m4 0h11M3 17h11m4 0h3"/><circle cx="8" cy="7" r="2.3"/><circle cx="16" cy="17" r="2.3"/>',

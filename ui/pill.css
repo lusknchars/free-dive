@@ -2,7 +2,8 @@
    doing. In the practice window it is a bar on the page. In desktop mode it
    floats, and pill.mjs picks one of seven layouts and moves between them. */
 #pill,
-#hub {
+#hub,
+#settings {
   --night: #0a1120;
   --dusk: #1c2a48;
   --text: #f4f7ff;
@@ -385,9 +386,12 @@
   min-height: 0;
   max-height: 560px;
   transform: none;
+  background: linear-gradient(180deg, var(--dusk), var(--night) 46%);
   box-shadow:
-    0 5px 14px #050a144d,
-    0 0 0 0.5px #050a1466;
+    0 5px 14px #050a145c,
+    0 0 0 0.5px #050a1480,
+    inset 0 1px 0 #ffffff2e,
+    inset 0 0 0 1px #ffffff17;
   backdrop-filter: none;
 }
 .desktop #dock[data-side='top'] :is(#settings, #hub) {
@@ -918,7 +922,7 @@ kbd {
   height: 34px;
   padding: 0 12px;
   border-radius: 11px;
-  background: #ffffff14;
+  background: #1c2741;
   color: var(--text);
   box-shadow: inset 0 0 0 1px #ffffff1f;
 }
@@ -929,9 +933,6 @@ kbd {
   flex-basis: 100%;
   width: 100%;
   border: 0;
-}
-#hubService option {
-  color: #172234;
 }
 #hubModel {
   overflow: hidden;

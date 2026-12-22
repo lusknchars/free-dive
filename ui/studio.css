@@ -1,5 +1,5 @@
 #openStudio {
-  background: #23243e;
+  background: light-dark(#23243e, #34365c);
   color: #faf9ff;
   border-color: transparent;
   padding-inline: 12px;

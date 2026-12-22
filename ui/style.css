@@ -11,14 +11,43 @@
   font-family:
     'Bricolage Grotesque', -apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, 'PingFang SC',
     'Noto Sans CJK SC', sans-serif;
-  color: #172234;
   font-size: 14px;
-  --blue: #205de8;
-  --muted: #667388;
-  --line: #dfe4eb;
-  --surface: white;
-  --glass: 0 10px 35px #29436c15, 0 2px 7px #172a4709;
   -webkit-font-smoothing: antialiased;
+  /* Each colour has a light and a dark value. The computer decides which one,
+     unless the button in the header did (theme.mjs). */
+  color-scheme: light dark;
+  --page: light-dark(#f4f6fa, #0b111e);
+  --surface: light-dark(white, #131b2d);
+  --control: light-dark(white, #1d2840);
+  --raised: light-dark(white, #34456a);
+  --field: light-dark(#f2f5f9, #1d2840);
+  --tint: light-dark(#edf3ff, #1c3260);
+  --line: light-dark(#dfe4eb, #293652);
+  --rim: light-dark(#c6d4e6, #3d4e71);
+  --ink: light-dark(#172234, #eef3fc);
+  --deep: light-dark(#143058, #dfe8f9);
+  --note: light-dark(#4d5d77, #b3c0d6);
+  --muted: light-dark(#626f84, #94a4bf);
+  --hint: light-dark(#5f7189, #8595b2);
+  --blue: light-dark(#205de8, #8ab9ff);
+  --action: light-dark(#205de8, #2f6af0);
+  --good: light-dark(#057559, #5cd6ae);
+  --bad: light-dark(#b4362d, #ff9b8f);
+  --halo: light-dark(#205de819, #8ab9ff33);
+  --glass: 0 10px 35px light-dark(#29436c15, #00000073), 0 2px 7px light-dark(#172a4709, #0000004d);
+  color: var(--ink);
+}
+[data-mode='dark'] {
+  color-scheme: dark;
+}
+[data-mode='light'] {
+  color-scheme: light;
+}
+/* The pill, its card and the settings next to it float over other apps. They
+   always look the same. */
+.desktop {
+  color-scheme: dark;
+  color: var(--ink);
 }
 * {
   box-sizing: border-box;
@@ -92,19 +121,19 @@ input {
 }
 input::placeholder,
 textarea::placeholder {
-  color: #818b9a;
+  color: var(--hint);
 }
 main {
   display: flex;
   height: 100%;
   min-height: 630px;
   flex-direction: column;
-  background: #f4f6fa;
+  background: var(--page);
   overflow: hidden;
 }
 .native main {
   border-radius: 17px;
-  border: 1px solid #b8c2d399;
+  border: 1px solid light-dark(#b8c2d399, #3d4e7199);
 }
 header,
 .between,
@@ -176,16 +205,16 @@ header {
   font-weight: 550;
 }
 .outline {
-  background: #fff;
-  border: 1px solid #d7dee8;
+  background: var(--control);
+  border: 1px solid light-dark(#d7dee8, #3d4e71);
   box-shadow: 0 2px 4px #15243808;
 }
 .solid {
-  background: var(--blue);
+  background: var(--action);
   color: white;
 }
 .solid:not(:disabled):hover {
-  background: #164abb;
+  background: light-dark(#164abb, #2459d6);
   color: white;
 }
 .dot {
@@ -201,7 +230,7 @@ header {
 #connectLabel,
 #guideDesktop,
 #setupVoice {
-  color: #2459bc;
+  color: light-dark(#2459bc, #8ab9ff);
   font-weight: 550;
 }
 #connectLabel {
@@ -260,9 +289,9 @@ p {
 }
 #stage {
   border-radius: 20px;
-  background: white;
+  background: var(--surface);
   box-shadow:
-    0 0 0 1px #dbe1ea,
+    0 0 0 1px light-dark(#dbe1ea, #293652),
     0 7px 22px #213a560a;
   overflow: hidden;
   display: flex;
@@ -368,12 +397,12 @@ p {
   padding: 7px 11px;
 }
 #tools button:hover {
-  background: #f6f8fb;
+  background: var(--field);
 }
 #tools button[aria-pressed='true'] {
-  background: #edf3ff;
-  color: #1551ca;
-  border-color: #cfddfb;
+  background: var(--tint);
+  color: light-dark(#1551ca, #a9caff);
+  border-color: light-dark(#cfddfb, #31518f);
   font-weight: 580;
 }
 .swatches b {
@@ -447,15 +476,15 @@ p {
 }
 #ideas button {
   font-size: 13px;
-  color: #4c5a6f;
+  color: var(--note);
   background: var(--surface);
   padding: 8px 12px;
   border-radius: 20px;
-  border: 1px solid #dee4ed;
+  border: 1px solid var(--line);
 }
 #ideas button:hover {
   color: var(--blue);
-  border-color: #a5c4fd;
+  border-color: light-dark(#a5c4fd, #4c70b5);
 }
 #ideas i {
   width: 16px;
@@ -463,7 +492,7 @@ p {
 }
 footer {
   margin: 22px 30px 17px;
-  color: #748197;
+  color: var(--muted);
   font-size: 12px;
 }
 #more i {
@@ -474,10 +503,10 @@ footer {
 #settings {
   position: absolute;
   bottom: calc(100% + 12px);
-  background: #fffe;
+  background: light-dark(#fffe, #131b2dfa);
   box-shadow:
     var(--glass),
-    0 0 0 1px #dbe2ed;
+    0 0 0 1px light-dark(#dbe2ed, #33425f);
   border-radius: 19px;
   padding: 13px 16px;
   backdrop-filter: blur(14px);
@@ -537,7 +566,7 @@ footer {
   padding: 18px 22px;
   left: 50%;
   transform: translateX(-50%);
-  background: white;
+  background: var(--surface);
 }
 h2 {
   font-size: 17px;
@@ -550,12 +579,13 @@ h2 {
 }
 .setting {
   min-height: 42px;
-  border-bottom: 1px solid #e9edf3;
+  border-bottom: 1px solid light-dark(#e9edf3, #293652);
   gap: 5px;
 }
 select,
 textarea {
-  background: #f2f5f9;
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px light-dark(#17223400, #ffffff1a);
   border: none;
   border-radius: 8px;
   padding: 6px 9px;
@@ -572,14 +602,45 @@ textarea {
   display: block;
   margin: 11px 0 0;
 }
+/* On and off: a small switch, drawn here so that it looks the same everywhere. */
 input[type='checkbox'] {
-  width: 17px;
-  height: 17px;
-  accent-color: var(--blue);
+  appearance: none;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  margin: 0;
+  padding: 2px;
+  border-radius: 10px;
+  background: light-dark(#c3ccd9, #455679);
+  transition: background 0.18s;
+}
+input[type='checkbox']::before {
+  content: '';
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 2px #0a142640;
+  transition: translate 0.18s cubic-bezier(0.3, 1.3, 0.6, 1);
+}
+input[type='checkbox']:checked {
+  background: var(--action);
+}
+input[type='checkbox']:checked::before {
+  translate: 14px;
+}
+input[type='checkbox']:disabled {
+  opacity: 0.5;
+}
+@media (forced-colors: active) {
+  input[type='checkbox'] {
+    appearance: auto;
+  }
 }
 .disclosure {
-  background: #f3f6fb;
-  color: #4d5d77;
+  background: var(--field);
+  color: var(--note);
   font-size: 12px;
   margin: 14px 0;
   border-radius: 10px;
@@ -591,19 +652,19 @@ input[type='checkbox'] {
   color: var(--blue);
   font-size: 12px;
   padding: 7px 9px;
-  background: #ecf3ff;
+  background: var(--tint);
   border-radius: 8px;
   white-space: normal;
 }
 #fastVoice:hover {
-  background: #dfeaff;
+  background: light-dark(#dfeaff, #26427a);
 }
 #modelHelp,
 #advanced {
-  color: #4d5d77;
+  color: var(--note);
   font-size: 12px;
   line-height: 1.6;
-  border-bottom: 1px solid #e9edf3;
+  border-bottom: 1px solid light-dark(#e9edf3, #293652);
   padding: 8px 0;
 }
 #modelHelp summary,
@@ -642,18 +703,18 @@ input[type='checkbox'] {
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  border: 1px solid var(--line);
-  background: #f8fafc;
-  color: #172234;
+  border: 1px solid light-dark(#dfe4eb, #3d4e71);
+  background: light-dark(#f8fafc, #1d2840);
+  color: var(--ink);
   border-radius: 7px;
   padding: 6px 9px;
   font-size: 13px;
   line-height: 1.3;
 }
 #providerForm input:not([type='checkbox']):focus {
-  background: white;
+  background: var(--control);
   border-color: var(--blue);
-  outline: 3px solid #205de819;
+  outline: 3px solid var(--halo);
 }
 #connectionActions {
   display: flex;
@@ -669,13 +730,13 @@ input[type='checkbox'] {
   margin-left: auto;
 }
 #testResult {
-  color: #116340;
+  color: var(--good);
   line-height: 1.5;
 }
 #testResult[data-error='yes'],
 #connectionError,
 #voiceNote[data-error='yes'] {
-  color: #b4362d;
+  color: var(--bad);
 }
 #voiceNote,
 #incrementalNote {
@@ -687,7 +748,7 @@ input[type='checkbox'] {
 #continuousBox {
   margin: 10px 0 5px;
   padding: 0 12px 10px;
-  background: #f3f6fb;
+  background: var(--field);
   border-radius: 10px;
 }
 #continuousBox .setting {
@@ -701,12 +762,12 @@ input[type='checkbox'] {
 }
 #continuousNote,
 #prelocateNote {
-  color: #4d5d77;
+  color: var(--note);
   font-size: 12px;
   line-height: 1.6;
 }
 #voiceLabel {
-  color: #4d5d77;
+  color: var(--note);
 }
 #modelSetup {
   user-select: text;
@@ -919,7 +980,7 @@ body:not(.desktop) #feedback {
   bottom: auto;
   max-height: 96px;
   overflow: auto;
-  background: #fff;
+  background: var(--surface);
 }
 body:not(.desktop) #dock:has(#feedback:not([hidden])) #ideas {
   visibility: hidden;
@@ -971,12 +1032,14 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
 .desktop #ideas {
   display: none;
 }
-#language {
+#language,
+#theme {
   font-size: 12px;
-  color: #617087;
+  color: var(--muted);
 }
-#language:hover {
-  color: var(--blue);
+#theme i {
+  width: 17px;
+  height: 17px;
 }
 @media (max-width: 480px) {
   #connection {
@@ -1004,7 +1067,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
 }
 #activity summary {
   cursor: pointer;
-  color: #365a94;
+  color: light-dark(#365a94, #8ab9ff);
   margin-top: 6px;
   line-height: 1.6;
   word-spacing: 1px;
@@ -1014,7 +1077,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
   overflow-y: auto;
   padding: 6px 5px 0 0;
   margin: 4px 0 0;
-  border-top: 1px solid #e4eaf5;
+  border-top: 1px solid light-dark(#e4eaf5, #293652);
 }
 #workflow > div {
   display: flex;
@@ -1024,13 +1087,13 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
 }
 #workflow b {
   font-weight: 500;
-  color: #22395e;
+  color: light-dark(#22395e, #dfe8f9);
 }
 #workflow i {
   flex: 1;
   height: 4px;
   border-radius: 4px;
-  background: linear-gradient(90deg, #6592f9 var(--progress), #eef3fb var(--progress));
+  background: linear-gradient(90deg, #6592f9 var(--progress), var(--field) var(--progress));
 }
 #workflow span {
   min-width: 72px;
@@ -1040,7 +1103,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
 .starting main {
   min-height: 0;
   background: var(--surface);
-  color: #143058;
+  color: var(--deep);
 }
 .starting header {
   height: 52px;
@@ -1052,7 +1115,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
 }
 .starting .right,
 #home {
-  color: #506580;
+  color: var(--note);
   font-size: 13px;
 }
 .starting .brand,
@@ -1068,7 +1131,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
   position: fixed;
   inset: 0;
   margin: 0;
-  background: #14305830;
+  background: light-dark(#14305830, #04081099);
   width: 100%;
   display: grid;
   place-items: center;
@@ -1101,6 +1164,9 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
   height: 40px;
   color: var(--blue);
   overflow: visible;
+}
+.launchBrand .faint {
+  stroke: light-dark(#c7dcff, #2c4676);
 }
 #launchTitle {
   margin: 3px 0 0;
@@ -1157,7 +1223,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
 #brainHint,
 #launchDisclosure,
 .launchCheck {
-  color: #506580;
+  color: var(--note);
 }
 #launchCredentials > label:first-child {
   font-weight: 600;
@@ -1168,15 +1234,13 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
   height: 40px;
   padding: 0 12px;
   border-radius: 10px;
-  border: 1px solid #c6d4e6;
+  border: 1px solid var(--rim);
+  background: var(--control);
   margin: 6px 0;
-}
-#launchKey::placeholder {
-  color: #697c96;
 }
 #launchKey:focus {
   border-color: var(--blue);
-  outline: 3px solid #205de819;
+  outline: 3px solid var(--halo);
 }
 .launchCheck {
   display: flex;
@@ -1186,13 +1250,6 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
   font-size: 13px;
   padding-block: 3px;
 }
-.launchCheck input {
-  accent-color: var(--blue);
-  width: 15px;
-  height: 15px;
-  margin: 2px 0;
-  flex: none;
-}
 #launchModel {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1200,7 +1257,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
 }
 #launchReady,
 #launchVoiceState[data-ready='true'] {
-  color: #057559;
+  color: var(--good);
   font-size: 13px;
   flex: none;
 }
@@ -1213,7 +1270,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
 .launchModes {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  background: #eef3fa;
+  background: var(--field);
   border-radius: 12px;
   padding: 4px;
   margin-top: 12px;
@@ -1221,12 +1278,12 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
 .launchModes button {
   border-radius: 9px;
   min-height: 38px;
-  color: #506580;
+  color: var(--note);
   font-weight: 580;
 }
 .launchModes button[aria-pressed='true'] {
-  color: var(--blue);
-  background: var(--surface);
+  color: light-dark(#205de8, white);
+  background: var(--raised);
   box-shadow: 0 1px 4px #173b7320;
 }
 #brainHint {
@@ -1267,7 +1324,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
   overflow-wrap: anywhere;
 }
 #launchError {
-  color: #ad2b20;
+  color: var(--bad);
 }
 #launchStart {
   width: 100%;
@@ -1290,7 +1347,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
   position: absolute;
   inset: auto 0 100%;
   height: 22px;
-  background: linear-gradient(#fff0, var(--surface));
+  background: linear-gradient(transparent, var(--surface));
   pointer-events: none;
 }
 #launchPractice {
@@ -1299,7 +1356,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
   margin: 10px auto 0;
   min-height: 40px;
   font-size: 14px;
-  color: #143058;
+  color: var(--deep);
 }
 #launchPractice i,
 #launchAgents i,
@@ -1340,10 +1397,10 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
   justify-content: flex-start;
   gap: 2px;
   padding: 9px 6px 8px;
-  border: 1px solid #d7dee8;
+  border: 1px solid light-dark(#d7dee8, #33425f);
   border-radius: 12px;
-  background: #fff;
-  color: #143058;
+  background: light-dark(#fff, #18223a);
+  color: var(--deep);
   white-space: normal;
   text-align: center;
   line-height: 1.3;
@@ -1351,17 +1408,17 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
 .launchPaths button i {
   width: 18px;
   height: 18px;
-  color: #506580;
+  color: var(--note);
   margin-bottom: 1px;
 }
 .launchPaths small {
-  color: #506580;
+  color: var(--note);
   font-size: 12px;
 }
 .launchPaths button[aria-pressed='true'] {
   border-color: var(--blue);
-  background: #f2f6ff;
-  box-shadow: 0 0 0 2px #205de826;
+  background: light-dark(#f2f6ff, #1c3260);
+  box-shadow: 0 0 0 2px light-dark(#205de826, #8ab9ff33);
 }
 .launchPaths button[aria-pressed='true'] i,
 .launchPaths button[aria-pressed='true'] b {
@@ -1383,8 +1440,8 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
   height: 40px;
   padding: 0 12px;
   border-radius: 10px;
-  border: 1px solid #c6d4e6;
-  background: #fff;
+  border: 1px solid var(--rim);
+  background: var(--control);
   margin: 6px 0 10px;
 }
 #launchModelId {
@@ -1394,7 +1451,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
 #launchBase:focus,
 #launchModelId:focus {
   border-color: var(--blue);
-  outline: 3px solid #205de819;
+  outline: 3px solid var(--halo);
 }
 #launchKeyRow .between {
   gap: 10px;
@@ -1421,15 +1478,15 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
 #launchLocalHint,
 #findNote {
   font-size: 12px;
-  color: #506580;
+  color: var(--note);
   margin: 2px 0 6px;
 }
 #launchFindNote[data-error='yes'],
 #findNote[data-error='yes'] {
-  color: #ad2b20;
+  color: var(--bad);
 }
 #launchLocalHint code {
-  background: #eef3fa;
+  background: var(--field);
   border-radius: 5px;
   padding: 1px 5px;
   font-size: 12px;
@@ -1442,23 +1499,23 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
 }
 #launchUsingLabel {
   font-size: 12px;
-  color: #506580;
+  color: var(--note);
 }
 #launchConnected {
   gap: 10px;
   padding: 10px 12px;
-  border: 1px solid #d7dee8;
+  border: 1px solid light-dark(#d7dee8, #33425f);
   border-radius: 12px;
 }
 #launchChange {
   flex: none;
 }
 #launchOffline {
-  background: #f3f6fb;
+  background: var(--field);
   border-radius: 12px;
   padding: 10px 14px;
   font-size: 13px;
-  color: #33475f;
+  color: light-dark(#33475f, #dfe8f9);
 }
 .launchExamples {
   display: flex;
@@ -1469,8 +1526,8 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
   margin: 8px 0 2px;
 }
 .launchExamples li {
-  background: #fff;
-  border: 1px solid #d7dee8;
+  background: var(--surface);
+  border: 1px solid light-dark(#d7dee8, #33425f);
   border-radius: 99px;
   padding: 2px 10px;
 }
@@ -1482,10 +1539,10 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
 }
 #agentsBox,
 #doctorBox {
-  color: #4d5d77;
+  color: var(--note);
   font-size: 12px;
   line-height: 1.6;
-  border-bottom: 1px solid #e9edf3;
+  border-bottom: 1px solid light-dark(#e9edf3, #293652);
   padding: 8px 0;
 }
 #agentsBox summary,
@@ -1501,7 +1558,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
   font-size: 12px;
 }
 #agentsState[data-on='yes'] {
-  color: #057559;
+  color: var(--good);
 }
 .agentsText {
   margin: 6px 0 2px;
@@ -1509,12 +1566,12 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
 #agentsBox .setting {
   font-weight: 600;
   cursor: pointer;
-  color: #172234;
+  color: var(--ink);
 }
 .agentsHead {
   margin: 10px 0 5px;
   font-weight: 600;
-  color: #172234;
+  color: var(--ink);
 }
 .agentsButtons {
   display: flex;
@@ -1526,26 +1583,26 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
   padding: 6px 10px;
   border-radius: 8px;
   gap: 5px;
-  background: #f2f5f9;
+  background: var(--field);
 }
 .agentsButtons i {
   width: 14px;
   height: 14px;
 }
 .agentsButtons [aria-pressed='true'] i {
-  color: #057559;
+  color: var(--good);
 }
 #agentsResult {
   margin-top: 8px;
-  color: #116340;
+  color: var(--good);
 }
 #agentsResult[data-error='yes'] {
-  color: #b4362d;
+  color: var(--bad);
 }
 #agentSnippet {
   margin: 6px 0 0;
   padding: 8px 10px;
-  background: #f3f6fb;
+  background: var(--field);
   border-radius: 8px;
   font-size: 11px;
   line-height: 1.5;
