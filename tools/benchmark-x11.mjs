@@ -98,6 +98,8 @@ try {
     await waitPhase('review')
     await pad.evaluate((x) => (window.sample = { x, clicks: [] }), x)
     // Approve through the same handler without moving the real pointer to the bar.
+    // The button takes no press in its first half second.
+    await page.waitForSelector('#allow:not([disabled])')
     const start = await page.locator('#allow').evaluate((button) => {
       const t = performance.timeOrigin + performance.now()
       button.click()

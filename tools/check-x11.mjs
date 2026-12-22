@@ -206,6 +206,8 @@ try {
     assert.equal(await notes.locator('body>button').textContent(), 'Save note')
     await take('scoped-ocr')
     console.log('Selected workspace, local OCR, duplicate excluded, reviewed click verified')
+    // The pill opens for the pointer or the keyboard. Only then it has buttons.
+    await page.locator('#prompt').focus()
     await page.locator('#leave').click()
     await page.waitForSelector('body:not(.desktop)')
     await notes.evaluate(() => {
