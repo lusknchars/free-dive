@@ -48,13 +48,15 @@ FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive)
 - **More exact clicks and fewer lost answers** with OpenAI-compatible models.
 - **Slow computers:** a task no longer ends because taking a picture of the screen took a moment.
 - **Mac:** “next tab” steps from a model press Control+Tab. Command+Tab opened the app switcher.
+- **Mac without the Screen Recording permission:** the pill and your AI app now say what is missing.
+- **Questions name the real keys**, such as “Press Ctrl+S” or “Press ⌘S”.
 - **Opening FreeDive twice** wakes the running one instead of starting a second.
 
 Several of these fixes follow later versions of [Open Skydive](https://github.com/Valen-Team/open-skydive), the project FreeDive is based on. Thank you to its authors.
 
 ### Checked before it goes out
 
-- Each release is now installed on fresh Windows, Mac and Linux machines and used with real mouse clicks. An AI app is plugged in with the line above, and a release needs all three machines to pass. [What was checked](https://github.com/lusknchars/free-dive/blob/main/docs/packaging.md#what-we-checked-for-060)
+- Each release is now installed on five fresh machines with Windows, macOS and Linux, and used with real mouse clicks. An AI app is plugged in with the line above, and a release needs all five to pass. [What was checked](https://github.com/lusknchars/free-dive/blob/main/docs/packaging.md#what-we-checked-for-060)
 
 ## 0.5.0 · first FreeDive release
 
