@@ -126,11 +126,12 @@ jobs:
           name: pictures-${{ matrix.target }}
           path: pictures
 
-  # The same on Apple silicon. The draft does not wait for it, because GitHub can
-  # take hours to have such a machine. Look at its result before you publish.
+  # The same on Apple silicon. Start it by hand before a release: GitHub can take
+  # hours to have such a machine, and a run that gets none counts as failed.
   check-apple-silicon:
     name: Try ${{ matrix.target }}
     needs: build
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     strategy:
