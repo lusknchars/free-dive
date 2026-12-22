@@ -215,6 +215,20 @@ test('Control.restore activates target before blurring panel on win32', async (t
   assert.deepEqual(syncCalls, [['activate', 10]])
 })
 
+test('Control.restore waits until the text field has the keyboard on Windows', async (t) => {
+  // The window comes to the front first, and its text field a moment later.
+  const fields = [0n, 101n, 101n, 101n]
+  const { state, control } = harness(t, { os: 'win32', driver: { focus: () => fields.shift() } })
+  state.panelFocused = true
+  await control.restore(new AbortController().signal)
+  assert.deepEqual(fields, [101n])
+
+  let field = 0n
+  const restless = harness(t, { os: 'win32', driver: { focus: () => field++ } })
+  restless.state.panelFocused = true
+  await assert.rejects(restless.control.restore(new AbortController().signal), /无法确认目标窗口/)
+})
+
 test('Control.restore preserves blur-before-activate order on non-win32 platforms', async (t) => {
   for (const os of ['darwin', 'linux']) {
     const calls = []

@@ -31,7 +31,9 @@ function fixture({
   }
   const env = {
     batches: [],
+    posted: [],
     moves: [],
+    kind: 'Edit',
     focused: 101n,
     active: 5n,
     pid: process.pid + 1,
@@ -43,6 +45,11 @@ function fixture({
   const api = {
     current: () => env.active,
     focus: () => env.focused,
+    kind: () => env.kind,
+    post(...message) {
+      env.posted.push(message)
+      return env.accepts.shift() ?? 1
+    },
     owner: () => env.pid,
     activate(hwnd) {
       env.active = hwnd
@@ -174,6 +181,28 @@ test('Windows encodes UTF-16 without splitting a surrogate pair across batches',
     [0, 0x4e2d, 4],
     [0, 0x4e2d, 6],
   ])
+})
+
+test('Windows gives the text field of the new Notepad each character as a message', async () => {
+  const { env, driver } = fixture()
+  env.kind = 'RichEditD2DPT'
+  await driver.type('Round 1: 🌊中', new AbortController().signal)
+  assert.deepEqual(env.batches, [])
+  assert.ok(env.posted.every(([field, message, , count]) => field === 101n && message === 0x102 && count === 1))
+  assert.equal(String.fromCharCode(...env.posted.map(([, , unit]) => unit)), 'Round 1: 🌊中')
+
+  // The same rules as for keys: stop on a key of the user, a new focus or a refusal.
+  const pending = driver.type('x'.repeat(40), new AbortController().signal)
+  env.tick++
+  await assert.rejects(pending, /检测到手动按键/)
+  driver.sample()
+  const moved = driver.type('x'.repeat(40), new AbortController().signal)
+  env.focused++
+  await assert.rejects(moved, /无法确认目标窗口/)
+  assert.equal(env.posted.length, 12 + 24)
+  env.accepts.push(1, 0)
+  await assert.rejects(driver.type('abc', new AbortController().signal))
+  assert.equal(env.posted.length, 12 + 24 + 2)
 })
 
 test('Windows interrupts pending text on abort, foreground change or lost child focus', async () => {

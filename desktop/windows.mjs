@@ -48,7 +48,9 @@ function user32() {
   const owner = lib.func('uint32_t GetWindowThreadProcessId(uintptr_t, _Out_ uint32_t *)')
   const lastInput = lib.func('int GetLastInputInfo(void *)')
   const guiThread = lib.func('int GetGUIThreadInfo(uint32_t, void *)')
+  const className = lib.func('int GetClassNameW(uintptr_t, void *, int)')
   const gui = Buffer.alloc(GUI_THREAD_INFO_SIZE)
+  const name = Buffer.alloc(512)
   const info = Buffer.alloc(8)
   info.writeUInt32LE(info.length)
   return {
@@ -58,6 +60,8 @@ function user32() {
     cursor: lib.func('int SetCursorPos(int, int)'),
     metric: lib.func('int GetSystemMetrics(int)'),
     send: lib.func('uint32_t SendInput(uint32_t, const void *, int)'),
+    post: lib.func('int PostMessageW(uintptr_t, uint32_t, uintptr_t, intptr_t)'),
+    kind: (hwnd) => name.toString('utf16le', 0, className(hwnd, name, name.length / 2) * 2),
     owner(hwnd) {
       const pid = [0]
       return owner(hwnd, pid) ? pid[0] : 0
@@ -105,6 +109,8 @@ const MOUSE_MOVE = 1,
 const MOVE_VIRTUAL = MOUSE_MOVE | ABSOLUTE | VIRTUAL_DESK
 const inputError = 'Windows 未接受输入，请检查窗口和权限'
 const SYNTHETIC_GRACE_MS = 50
+const WM_CHAR = 0x0102
+const NOTEPAD_FIELD = 'RichEditD2DPT'
 
 // Win64 INPUT is 40 bytes. The first DWORD identifies the event type and
 // the union begins at byte 8. Leave time and dwExtraInfo at the system defaults.
@@ -195,6 +201,12 @@ export function openWindows({ screen }, _display, api = user32(), now = () => pe
     if (!unobserved) syncAfterSend(before)
   }
 
+  function post(field, units) {
+    const tick = api.lastInput()
+    if (tick !== last && !consumeSynthetic(tick)) throw Error('检测到手动按键，已取消输入')
+    for (const unit of units) if (!api.post(field, WM_CHAR, unit, 1)) throw Error(inputError)
+  }
+
   function button(which, pressed) {
     const right = which === 'right'
     if (pressed) {
@@ -208,6 +220,7 @@ export function openWindows({ screen }, _display, api = user32(), now = () => pe
 
   return {
     foreground,
+    focus: () => (closed ? null : api.focus()),
     activate(target) {
       const hwnd = BigInt(target.split(':')[0])
       // A stale window handle can be reused by a different process.
@@ -276,6 +289,10 @@ export function openWindows({ screen }, _display, api = user32(), now = () => pe
     async type(text, signal, assertFocus) {
       const target = foreground()
       const child = api.focus()
+      // Notepad on Windows 11 takes in several VK_PACKET keys before it looks up
+      // their characters, and then writes the last one for all of them. As
+      // messages to its text field, each character arrives as it is.
+      const direct = child && api.kind(child) === NOTEPAD_FIELD
       const chars = Array.from(text)
       for (let i = 0; i < chars.length; i += 12) {
         signal.throwIfAborted()
@@ -283,12 +300,13 @@ export function openWindows({ screen }, _display, api = user32(), now = () => pe
         assertFocus?.()
         // Split on code points, then send UTF-16 units as paired VK_PACKET events.
         const chunk = chars.slice(i, i + 12).join('')
-        const packets = []
-        for (let j = 0; j < chunk.length; j++) {
-          const unit = chunk.charCodeAt(j)
-          packets.push(keyboard(0, UNICODE, unit), keyboard(0, UNICODE | KEY_UP, unit))
-        }
-        send(packets, 'text')
+        const units = Array.from({ length: chunk.length }, (_, j) => chunk.charCodeAt(j))
+        if (direct) post(child, units)
+        else
+          send(
+            units.flatMap((unit) => [keyboard(0, UNICODE, unit), keyboard(0, UNICODE | KEY_UP, unit)]),
+            'text',
+          )
         if (i + 12 < chars.length) await delay(18, signal)
       }
     },
