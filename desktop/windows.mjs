@@ -2,6 +2,8 @@ import { createRequire } from 'node:module'
 import { delay, keys } from '../src/actions.mjs'
 
 const GUI_THREAD_INFO_SIZE = 72 // Win64 GUITHREADINFO
+const MOVE_POINT_SIZE = 24 // Win64 MOUSEMOVEPOINT
+const MOVE_POINTS = 64 // the most that Windows keeps
 
 export const SM_XVIRTUALSCREEN = 76
 export const SM_YVIRTUALSCREEN = 77
@@ -49,8 +51,14 @@ function user32() {
   const lastInput = lib.func('int GetLastInputInfo(void *)')
   const guiThread = lib.func('int GetGUIThreadInfo(uint32_t, void *)')
   const className = lib.func('int GetClassNameW(uintptr_t, void *, int)')
+  const cursorPos = lib.func('int GetCursorPos(void *)')
+  const history = lib.func('int GetMouseMovePointsEx(uint32_t, void *, void *, int, uint32_t)')
+  const ask = lib.func('intptr_t SendMessageTimeoutW(uintptr_t, uint32_t, uintptr_t, void *, uint32_t, uint32_t, void *)')
   const gui = Buffer.alloc(GUI_THREAD_INFO_SIZE)
   const name = Buffer.alloc(512)
+  const spot = Buffer.alloc(8)
+  const from = Buffer.alloc(MOVE_POINT_SIZE)
+  const points = Buffer.alloc(MOVE_POINT_SIZE * MOVE_POINTS)
   const info = Buffer.alloc(8)
   info.writeUInt32LE(info.length)
   return {
@@ -60,8 +68,25 @@ function user32() {
     cursor: lib.func('int SetCursorPos(int, int)'),
     metric: lib.func('int GetSystemMetrics(int)'),
     send: lib.func('uint32_t SendInput(uint32_t, const void *, int)'),
-    post: lib.func('int PostMessageW(uintptr_t, uint32_t, uintptr_t, intptr_t)'),
+    // Put text where the cursor is, as pasting does, but without the clipboard. It can be undone.
+    insert(hwnd, text) {
+      return Boolean(
+        ask(hwnd, EM_REPLACESEL, 1, Buffer.from(text + '\0', 'utf16le'), SMTO_ABORTIFHUNG, 2000, Buffer.alloc(8)),
+      )
+    },
     kind: (hwnd) => name.toString('utf16le', 0, className(hwnd, name, name.length / 2) * 2),
+    // Both coordinates as one number, only to see whether the pointer has moved.
+    pointer: () => (cursorPos(spot), spot.readBigInt64LE()),
+    // Whether the mouse moved at this time. A hand that rests on it often moves
+    // it by less than a pixel, and then the pointer stays where it is.
+    moved(tick) {
+      cursorPos(spot)
+      from.writeInt32LE(spot.readInt32LE(0) & 0xffff, 0)
+      from.writeInt32LE(spot.readInt32LE(4) & 0xffff, 4)
+      const found = history(MOVE_POINT_SIZE, from, points, MOVE_POINTS, 1)
+      for (let i = 0; i < found; i++) if (points.readUInt32LE(i * MOVE_POINT_SIZE + 8) === tick) return true
+      return false
+    },
     owner(hwnd) {
       const pid = [0]
       return owner(hwnd, pid) ? pid[0] : 0
@@ -108,8 +133,15 @@ const MOUSE_MOVE = 1,
   ABSOLUTE = 0x8000
 const MOVE_VIRTUAL = MOUSE_MOVE | ABSOLUTE | VIRTUAL_DESK
 const inputError = 'Windows 未接受输入，请检查窗口和权限'
+const keyError = '检测到手动按键，已取消输入'
 const SYNTHETIC_GRACE_MS = 50
-const WM_CHAR = 0x0102
+// Windows tells when the last input was, but not what it was. For a press on a
+// mouse button this time changes a little before the button shows as down. So
+// the mouse, a button or Esc gets this long to explain a new time. If nothing
+// does, it was a key.
+const EXPLAIN_MS = 30
+const EM_REPLACESEL = 0x00c2
+const SMTO_ABORTIFHUNG = 2
 const NOTEPAD_FIELD = 'RichEditD2DPT'
 
 // Win64 INPUT is 40 bytes. The first DWORD identifies the event type and
@@ -136,10 +168,14 @@ function mouse(flags, delta = 0, dx = 0, dy = 0) {
 export function openWindows({ screen }, _display, api = user32(), now = () => performance.now()) {
   let held = null
   let closed = false
-  let previous
+  let seen // the pointer, its buttons and Esc at the last look
   let last = api.lastInput()
   let pendingSynthetic = false
   let syntheticUntil = 0
+  let doubt = null // an input that nothing explains yet
+  let explainedUntil = -Infinity
+  let typed = 0 // keys of the person so far
+  let reported = 0 // how many of them sample() has told
   const down = (code) => Boolean(api.state(code) & 0x8000)
   const available = () => {
     if (closed || modifiers.some(down) || down(vk.escape)) throw Error(inputError)
@@ -167,6 +203,43 @@ export function openWindows({ screen }, _display, api = user32(), now = () => pe
       syntheticUntil = now() + SYNTHETIC_GRACE_MS
     }
   }
+  const read = () => ({
+    pointer: api.pointer(),
+    buttons: Number(down(1)) | (Number(down(2)) << 1) | (Number(down(4)) << 2),
+    esc: down(vk.escape),
+  })
+  const explain = () => {
+    doubt = null
+    explainedUntil = now() + EXPLAIN_MS
+  }
+  // Only sample aggregate interaction time, Esc, and the pointer with its buttons.
+  // No keyboard hooks, key histories or clipboard access.
+  const look = () => {
+    const tick = api.lastInput()
+    const current = read()
+    const at = now()
+    consumeSynthetic(tick)
+    if (doubt && !doubt.mixed && api.moved(doubt.tick)) doubt = null
+    if (!seen || current.esc || Object.keys(seen).some((k) => current[k] !== seen[k])) explain()
+    else if (doubt) {
+      if (++doubt.looks > 1 && at - doubt.since >= EXPLAIN_MS) {
+        doubt = null
+        typed++
+      }
+    } else if (tick !== last && at >= explainedUntil && !api.moved(tick)) doubt = { tick, since: at, looks: 0 }
+    last = tick
+    seen = current
+    return current
+  }
+  // Whether every input so far has an explanation. It fails if one was a key.
+  const clear = (known = reported) => {
+    look()
+    if (typed !== known) throw Error(keyError)
+    return !doubt
+  }
+  async function settle(signal, known = reported) {
+    while (!clear(known)) await delay(8, signal)
+  }
   const windowId = (hwnd) => {
     const pid = hwnd && api.owner(hwnd)
     return pid && pid !== process.pid ? String(hwnd) + ':' + pid : null
@@ -181,11 +254,17 @@ export function openWindows({ screen }, _display, api = user32(), now = () => pe
   }
 
   function send(packets, kind, heldAfter = held) {
-    const before = api.lastInput()
-    const unobserved = before !== last && !consumeSynthetic(before)
-    if (unobserved && (kind === 'text' || kind === 'shortcut')) throw Error('检测到手动按键，已取消输入')
+    const typing = kind === 'text' || kind === 'shortcut'
     const count = packets.length
-    const sent = api.send(count, Buffer.concat(packets), INPUT_SIZE)
+    const data = Buffer.concat(packets)
+    // The last look before typing. An input in doubt could be a key.
+    if (typing && !clear()) {
+      if (kind === 'text') return false
+      throw Error(keyError)
+    }
+    if (!typing) look()
+    const before = last
+    const sent = api.send(count, data, INPUT_SIZE)
     if (sent !== count) {
       // Only release keys whose down event reached the system. Never replay
       // any part of a failed batch or retry with different privileges.
@@ -194,17 +273,15 @@ export function openWindows({ screen }, _display, api = user32(), now = () => pe
           kind === 'shortcut' ? packets.slice(-Math.min(sent, count - sent)) : sent % 2 ? [packets[sent]] : []
         if (releases.length) api.send(releases.length, Buffer.concat(releases), INPUT_SIZE)
       }
-      if (sent > 0 && !unobserved) syncAfterSend(before)
+      if (sent > 0) syncAfterSend(before)
       throw Error(inputError)
     }
     held = heldAfter
-    if (!unobserved) syncAfterSend(before)
-  }
-
-  function post(field, units) {
-    const tick = api.lastInput()
-    if (tick !== last && !consumeSynthetic(tick)) throw Error('检测到手动按键，已取消输入')
-    for (const unit of units) if (!api.post(field, WM_CHAR, unit, 1)) throw Error(inputError)
+    syncAfterSend(before)
+    if (typing) return true
+    // FreeDive's own moves and presses must not explain a key of the person.
+    seen = read()
+    if (doubt?.tick === last) doubt.mixed = true
   }
 
   function button(which, pressed) {
@@ -230,24 +307,17 @@ export function openWindows({ screen }, _display, api = user32(), now = () => pe
     },
     sample() {
       if (closed) throw Error(inputError)
-      const pos = screen.getCursorScreenPoint()
-      const esc = down(vk.escape)
-      const buttons = Number(down(1)) | (Number(down(2)) << 1) | (Number(down(4)) << 2)
-      // Only sample aggregate interaction time, Esc, and pointer buttons.
-      // No keyboard hooks, key histories or clipboard access.
-      const tick = api.lastInput()
-      consumeSynthetic(tick)
-      const typing =
-        !!previous &&
-        tick !== last &&
-        !esc &&
-        !previous.esc &&
-        previous.x === pos.x &&
-        previous.y === pos.y &&
-        previous.buttons === buttons
-      previous = { ...pos, esc, buttons }
-      last = tick
-      return { ...previous, typing }
+      const { x, y } = screen.getCursorScreenPoint()
+      const { esc, buttons } = look()
+      const typing = typed !== reported
+      reported = typed
+      return { x, y, esc, buttons, typing }
+    },
+    settle,
+    // A click, tap, scroll or key that went to FreeDive's own window.
+    own() {
+      last = api.lastInput()
+      explain()
     },
     move(pos) {
       available()
@@ -260,16 +330,15 @@ export function openWindows({ screen }, _display, api = user32(), now = () => pe
         send([mouse(MOVE_VIRTUAL, 0, mapped.dx, mapped.dy)], 'mouse')
         return
       }
-      const before = api.lastInput()
-      const unobserved = before !== last && !consumeSynthetic(before)
+      look()
+      const before = last
       if (!api.cursor(x, y)) throw Error(inputError)
-      if (!unobserved) {
-        const after = api.lastInput()
-        if (after !== before) {
-          last = after
-          pendingSynthetic = false
-        }
+      const after = api.lastInput()
+      if (after !== before) {
+        last = after
+        pendingSynthetic = false
       }
+      seen = read()
     },
     button,
     wheel(dy) {
@@ -289,24 +358,30 @@ export function openWindows({ screen }, _display, api = user32(), now = () => pe
     async type(text, signal, assertFocus) {
       const target = foreground()
       const child = api.focus()
-      // Notepad on Windows 11 takes in several VK_PACKET keys before it looks up
-      // their characters, and then writes the last one for all of them. As
-      // messages to its text field, each character arrives as it is.
-      const direct = child && api.kind(child) === NOTEPAD_FIELD
+      // Notepad on Windows 11 mixes up letters that arrive one by one, because
+      // its spell check works in between. It takes the whole text in one piece.
+      const whole = child && api.kind(child) === NOTEPAD_FIELD
       const chars = Array.from(text)
-      for (let i = 0; i < chars.length; i += 12) {
+      const known = reported
+      const ready = async () => {
+        await settle(signal, known)
         signal.throwIfAborted()
         guardFocus(target, child)
         assertFocus?.()
+      }
+      if (whole) {
+        do await ready()
+        while (!clear(known))
+        if (!api.insert(child, text)) throw Error(inputError)
+        return
+      }
+      for (let i = 0; i < chars.length; i += 12) {
         // Split on code points, then send UTF-16 units as paired VK_PACKET events.
         const chunk = chars.slice(i, i + 12).join('')
         const units = Array.from({ length: chunk.length }, (_, j) => chunk.charCodeAt(j))
-        if (direct) post(child, units)
-        else
-          send(
-            units.flatMap((unit) => [keyboard(0, UNICODE, unit), keyboard(0, UNICODE | KEY_UP, unit)]),
-            'text',
-          )
+        const packets = units.flatMap((unit) => [keyboard(0, UNICODE, unit), keyboard(0, UNICODE | KEY_UP, unit)])
+        do await ready()
+        while (!send(packets, 'text'))
         if (i + 12 < chars.length) await delay(18, signal)
       }
     },

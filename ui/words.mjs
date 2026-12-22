@@ -481,8 +481,8 @@ const translations = {
   '无法监测本机输入，已停止控制': 'Could not watch local input. Desktop control stopped.',
   '无法连接 X11 显示器': 'Could not connect to the X11 display.',
   当前键盘布局不支持此快捷键: 'The current keyboard layout cannot type this shortcut.',
-  '剪贴板里有非纯文本数据。为避免覆盖，本次输入已取消。':
-    'The clipboard holds more than plain text. Typing was canceled so it is not overwritten.',
+  '现在输入会丢失你复制的内容，例如图片、文件或文档的一部分。请先复制一段纯文本，再试一次。':
+    'Typing now would lose what you copied, such as a picture, files or part of a document. Copy some plain text, then try again.',
 }
 
 // The name of a key as it is printed on the keyboard: Ctrl+S, on a Mac ⌘S.

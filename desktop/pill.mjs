@@ -129,6 +129,11 @@ export class Pill {
     this.win.blur()
   }
 
+  /** The number of its window in X11, for Linux. */
+  xid() {
+    return this.win.getNativeWindowHandle().readUInt32LE(0)
+  }
+
   open() {
     if (this.active) return this.#announce()
     let saved = null

@@ -103,7 +103,7 @@ jobs:
         if: startsWith(matrix.target, 'linux-')
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb openbox picom imagemagick x11-xserver-utils mousepad
+          sudo apt-get install -y xvfb openbox picom imagemagick x11-xserver-utils mousepad xclip
           # The setting of a normal Ubuntu desktop, where the app needs its sandbox helper.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
           echo DISPLAY=:0 >> "$GITHUB_ENV"
@@ -118,17 +118,20 @@ jobs:
         run: node tools/check-installed.mjs built pictures
       - name: Set up a model in the installed app
         run: node tools/check-setup.mjs
+        env:
+          FREEDIVE_SCREENSHOTS: pictures
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: pictures-${{ matrix.target }}
           path: pictures
 
-  # The same on Apple silicon. The draft does not wait for it, because GitHub can
-  # take hours to have such a machine. Look at its result before you publish.
+  # The same on Apple silicon. Start it by hand before a release: GitHub can take
+  # hours to have such a machine, and a run that gets none counts as failed.
   check-apple-silicon:
     name: Try ${{ matrix.target }}
     needs: build
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     strategy:

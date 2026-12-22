@@ -26,6 +26,7 @@ function setup(t, { file, displays } = {}) {
     setMinimumSize: () => {},
     setIgnoreMouseEvents: (on) => state.ignore.push(on),
     isFocused: () => false,
+    getNativeWindowHandle: () => Buffer.from([0x03, 0x00, 0xe0, 0x01, 0, 0, 0, 0]),
     blur: () => {},
     webContents: { sendInputEvent: (e) => e.type === 'mouseLeave' && state.left++ },
   }
@@ -64,6 +65,7 @@ test('the pill starts at the bottom center inside a window that fills the work a
   const spot = at(pill)
   assert.equal(spot.x + spot.width / 2, 720)
   assert.equal(spot.y + spot.height, 38 + 862 - HOME.gap)
+  assert.equal(pill.xid(), 0x1e00003)
 })
 
 test('clicks fall through the window except on the pill, and only for a pointer the user moved', (t) => {

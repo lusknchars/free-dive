@@ -113,6 +113,202 @@ test('Control closes the driver if constructor sampling fails or release throws 
   assert.equal(closed2, 1)
 })
 
+test('Control lets the driver explain the last input before keys and text', async (t) => {
+  const { state, control, driver } = harness(t, {
+    driver: {
+      settle: async (signal) => {
+        assert.ok(signal instanceof AbortSignal)
+        state.events.push(['settle'])
+        await new Promise(setImmediate)
+        state.events.push(['settled'])
+        if (state.pressed) throw Error('a key')
+      },
+    },
+  })
+  const cfg = { guide: false, speed: 'fast' }
+  const run = (action) => control.perform(action, cfg, new AbortController().signal)
+  await run({ name: 'key', key: 'enter' })
+  await run({ name: 'type', text: 'hello' })
+  assert.deepEqual(state.events, [
+    ['settle'],
+    ['settled'],
+    ['key', 'enter'],
+    ['settle'],
+    ['settled'],
+    ['type', 'hello'],
+  ])
+  state.pressed = true
+  state.events.length = 0
+  await assert.rejects(run({ name: 'type', text: 'hello' }), /a key/)
+  assert.deepEqual(state.events, [['settle'], ['settled']])
+  // Pointer actions need no keyboard, and the other systems have nothing to explain.
+  state.events.length = 0
+  await run({ name: 'move', x: 300, y: 300 })
+  assert.deepEqual(state.events, [['move', 300, 300]])
+  delete driver.settle
+  await run({ name: 'key', key: 'enter' })
+  assert.deepEqual(state.events.at(-1), ['key', 'enter'])
+})
+
+test('Control tells the driver what a person does in the window of FreeDive', (t) => {
+  let own = 0
+  const { control } = harness(t, { driver: { own: () => own++ } })
+  const personal = ['mouseDown', 'mouseUp', 'mouseWheel', 'touchStart', 'touchEnd', 'pointerDown', 'rawKeyDown', 'keyUp']
+  for (const type of personal) control.own(type)
+  assert.equal(own, personal.length)
+  // These also come without a hand on the mouse.
+  for (const type of ['mouseMove', 'mouseEnter', 'mouseLeave', 'pointerRawUpdate', 'undefined']) control.own(type)
+  assert.equal(own, personal.length)
+  control.close()
+  control.own('mouseDown')
+  assert.equal(own, personal.length)
+})
+
+test('A hand that rests on the mouse after a click on Approve does not take over', (t) => {
+  const { state, control } = harness(t)
+  const move = (x, y) => {
+    state.sample = { ...state.sample, x, y }
+    control.observe()
+    return state.takes.length
+  }
+  assert.equal(move(450, 50), 1)
+  control.own('mouseDown')
+  assert.equal(move(454, 50), 2)
+  control.own('mouseUp')
+  assert.equal(move(460, 55), 2)
+  assert.equal(move(480, 70), 2)
+  // Further away it is a person who takes the mouse, also on the way back.
+  assert.equal(move(480, 95), 3)
+  assert.equal(move(455, 52), 4)
+})
+
+test('Control moves the pointer once the hand rests after a click on Approve', async (t) => {
+  const { state, control, driver } = harness(t)
+  const move = driver.move
+  let started
+  driver.move = (pos) => {
+    started ??= performance.now()
+    move(pos)
+  }
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+  const run = (signal = new AbortController().signal) =>
+    control.perform({ name: 'move', x: 300, y: 300 }, { guide: false, speed: 'fast' }, signal)
+  const click = () => {
+    state.sample = { ...state.sample, x: 450, y: 50 }
+    control.observe()
+    control.own('mouseUp')
+    state.events.length = 0
+    state.takes.length = 0
+    started = undefined
+  }
+
+  // The hand still moves for a moment.
+  click()
+  let pending = run()
+  let last
+  for (let i = 1; i <= 6; i++) {
+    await wait(20)
+    assert.deepEqual(state.events, [])
+    state.sample = { ...state.sample, x: 450 + 3 * i }
+    last = performance.now()
+  }
+  await pending
+  assert.ok(started - last >= 80, `${started - last} ms`)
+  assert.deepEqual(state.events, [['move', 300, 300]])
+  assert.deepEqual(state.takes, [])
+
+  // A hand that never rests does not hold the step up for long.
+  click()
+  const asked = performance.now()
+  pending = run()
+  for (let i = 1; !started; i++) {
+    state.sample = { ...state.sample, x: 450 + 3 * (i % 2) }
+    await wait(10)
+  }
+  await pending
+  assert.ok(started - asked >= 600, `${started - asked} ms`)
+  assert.deepEqual(state.events, [['move', 300, 300]])
+
+  // Stopping also ends the wait.
+  click()
+  const ac = new AbortController()
+  pending = run(ac.signal)
+  ac.abort()
+  await assert.rejects(pending)
+  assert.deepEqual(state.events, [])
+
+  // Without a click there is nothing to wait for.
+  control.rest = null
+  pending = run()
+  assert.deepEqual(state.events, [['move', 300, 300]])
+  await pending
+})
+
+test('On Linux, Control never takes the pill for the window to work in', async (t) => {
+  const signal = new AbortController().signal
+  const { state, control } = harness(t, {
+    os: 'linux',
+    driver: {
+      activate(id) {
+        state.activated.push(id)
+        state.foreground = id
+      },
+    },
+    panel: { xid: () => 77 },
+  })
+  assert.equal(control.front(), 10)
+  // After a click on Approve the pill has the keyboard, but Electron does not know it yet.
+  state.foreground = 77
+  state.sample = { ...state.sample, typing: true }
+  control.observe()
+  assert.deepEqual([control.target, control.front(), state.takes], [10, 10, []])
+  state.sample = { ...state.sample, typing: false }
+  await control.perform({ name: 'key', key: 'enter' }, { guide: false, speed: 'fast' }, signal)
+  assert.deepEqual(state.activated, [10])
+  assert.deepEqual(state.events, [['key', 'enter']])
+  // Another window counts at once, and so does typing in it.
+  state.foreground = 11
+  state.sample = { ...state.sample, typing: true }
+  control.observe()
+  assert.deepEqual([control.target, control.front(), state.takes.length], [11, 11, 1])
+
+  const early = harness(t, { os: 'linux', driver: { foreground: () => 77 }, panel: { xid: () => 77 } })
+  assert.deepEqual([early.control.target, early.control.front()], [null, null])
+  await assert.rejects(early.control.restore(signal), /请先切换到需要操作的窗口/)
+})
+
+test('Control waits until the key that pressed Approve is up again', async (t) => {
+  const { state, control } = harness(t)
+  const run = (action, signal = new AbortController().signal) =>
+    control.perform(action, { guide: false, speed: 'fast' }, signal)
+  for (const action of [
+    { name: 'key', key: 'enter' },
+    { name: 'move', x: 300, y: 300 },
+  ]) {
+    state.events.length = 0
+    state.panelFocused = true
+    control.own('rawKeyDown')
+    const pending = run(action)
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    assert.equal(state.panelFocused, true)
+    assert.deepEqual(state.events, [])
+    control.own('keyUp')
+    await pending
+    assert.equal(state.events.length, 1)
+  }
+  // Without a release, such as after a change of windows, it goes on by itself.
+  control.own('keyDown')
+  control.pressed -= 990
+  await run({ name: 'move', x: 310, y: 300 })
+  assert.equal(state.events.length, 2)
+  control.own('keyDown')
+  const stopped = new AbortController()
+  const pending = run({ name: 'move', x: 320, y: 300 }, stopped.signal)
+  stopped.abort()
+  await assert.rejects(pending)
+  assert.equal(state.events.length, 2)
+})
+
 test('Control enforces panel occlusion, region bounds, guide mode, and restores focus for keys', async (t) => {
   const { state, control } = harness(t)
   await assert.rejects(

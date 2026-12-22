@@ -371,7 +371,8 @@ export function createPill({ call, state, talk, t }) {
     aim = setTimeout(
       () => {
         peek = want
-        quick = want ? { time: performance.now(), way: 0 } : null
+        // Only the resting pill opens. Elsewhere a click means what it hits.
+        quick = want && pill.dataset.view === 'rest' ? { time: performance.now(), way: 0 } : null
         sync()
       },
       want ? 180 : 380,
@@ -434,7 +435,7 @@ export function createPill({ call, state, talk, t }) {
       // The second half of a double click would land on whatever just appeared.
       if (dragged || performance.now() - spoke < 400) return swallow()
       const { view, input } = pill.dataset
-      const early = quick && performance.now() - quick.time < 500 && quick.way < 8
+      const early = view === 'bar' && quick && performance.now() - quick.time < 500 && quick.way < 8
       const orb = e.target.closest('#config')
       if (view === 'rest' || early || (orb && view === 'note' && input === undefined)) {
         quick = null

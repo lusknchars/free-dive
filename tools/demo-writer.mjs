@@ -44,9 +44,8 @@ const bench = process.env.FREEDIVE_BENCH === '1'
 await mkdir(output, { recursive: true })
 
 // What each WAV says, one line per file. The captions show the same words.
-// Line 4 says "press backspace" to clear the suggested file name first.
-// Typing goes through the clipboard, and on X11 that also takes the primary
-// selection, so a GTK field drops its highlighted text before the paste lands.
+// Line 4 says "press backspace" to clear the suggested file name first. Up to
+// 0.5.0 typing did not replace highlighted text in GTK apps, but added to it.
 const lines = (await readFile(join(root, 'tools/demo/lines.txt'), 'utf8')).trim().split('\n')
 for (let i = 1; i <= lines.length; i++) assert.ok(existsSync(join(voice, i + '.wav')), `missing ${i}.wav`)
 

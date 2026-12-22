@@ -9,6 +9,14 @@ function contains(rect, p) {
   return p.x >= rect.x && p.x < rect.x + rect.width && p.y >= rect.y && p.y < rect.y + rect.height
 }
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+// What only a person does in a window. It also gets moves that nobody made.
+const personal = /^(mouse(Down|Up|Wheel)|pointer(Down|Up)|touch|rawKeyDown|key(Down|Up))/
+// A hand that has just clicked in FreeDive still moves the pointer a little.
+const RESTING = 40
+// FreeDive moves the pointer once that hand has been still for a moment (ms),
+// and does not wait longer than this for it.
+const STILL = 80
+const PATIENCE = 600
 
 export class Control {
   constructor(platform, panel, callbacks, adapter, os = process.platform) {
@@ -18,12 +26,16 @@ export class Control {
     this.display = platform.screen.getPrimaryDisplay()
     this.screen = platform.screen
     this.area = viewport(this.display.bounds, callbacks.region)
+    this.pressed = -Infinity // when a key went down in FreeDive's own window
+    this.rest = null // where the pointer was at the last click there
+    this.movedAt = -Infinity // when a person last moved the mouse
     const open = adapter ?? { darwin: openMac, linux: openX11, win32: openWindows }[os]
     if (!open) throw Error('此系统暂不支持控制桌面')
     this.driver = open(platform, this.display)
     try {
       this.sample = this.driver.sample()
-      this.target = this.driver.foreground()
+      const id = this.driver.foreground()
+      this.target = this.panelFocused(id) ? null : id
     } catch (e) {
       this.driver.close()
       throw e
@@ -37,6 +49,18 @@ export class Control {
     }, 16)
   }
 
+  // Does the pill have the keyboard? After a click the window manager of Linux
+  // gives it to the pill, and Electron hears of it a moment later.
+  panelFocused(id = this.driver.foreground()) {
+    return this.panel.isFocused() || (this.os === 'linux' && !!id && id === this.panel.xid?.())
+  }
+
+  /** The window that has the keyboard, or had it before the pill. */
+  front() {
+    const id = this.driver.foreground()
+    return this.panelFocused(id) ? this.target : id
+  }
+
   observe() {
     if (this.closed) return
     const current = this.driver.sample()
@@ -46,6 +70,7 @@ export class Control {
     const synthetic =
       moved &&
       !!this.synthetic?.some((p) => performance.now() - p.time < 100 && distance(p, current) <= 2)
+    if (moved && !synthetic) this.movedAt = performance.now()
     this.panel.track?.(current, { moved, ai: synthetic })
     if (current.esc && !prior.esc) {
       this.events.escape()
@@ -53,16 +78,29 @@ export class Control {
     }
     if (current.esc) return
     const onPanel = this.panel.covers?.(current) ?? contains(this.panel.getBounds(), current)
-    if (!this.panel.isFocused()) {
-      const id = this.driver.foreground()
-      if (id) this.target = id
-    }
-    const unexpected = moved && !synthetic
+    const id = this.driver.foreground()
+    const inPanel = this.panelFocused(id)
+    if (id && !inPanel) this.target = id
+    if (this.rest && distance(current, this.rest) > RESTING) this.rest = null
+    const unexpected = moved && !synthetic && !this.rest
     const down = current.buttons && !prior.buttons && !this.held
-    const typing = current.typing && !this.panel.isFocused()
+    const typing = current.typing && !inPanel
     if (unexpected || (down && !onPanel) || typing) {
       this.events.user({ onPanel, changedFocus: (down && !onPanel) || typing })
     }
+  }
+
+  // A click, tap, scroll or key that went to FreeDive's own window, such as on
+  // Approve. The driver may see the same input, and must not take it for typing.
+  own(type) {
+    if (this.closed || !personal.test(type)) return
+    if (/keyDown/i.test(type)) this.pressed = performance.now()
+    else if (type === 'keyUp') this.pressed = -Infinity
+    else if (type === 'mouseUp') {
+      this.rest = this.sample
+      this.movedAt = performance.now()
+    }
+    this.driver.own?.()
   }
 
   assertDisplay() {
@@ -78,7 +116,7 @@ export class Control {
   }
 
   async restore(signal) {
-    if (!this.panel.isFocused()) return
+    if (!this.panelFocused()) return
     const target = this.target
     if (!target) throw Error('请先切换到需要操作的窗口')
     if (this.os === 'win32') {
@@ -119,14 +157,23 @@ export class Control {
       return
     }
     if (cfg.guide) throw Error('仅标注模式不能控制鼠标和键盘')
+    // A key that pressed Approve comes up here first, not in the other app.
+    while (performance.now() - this.pressed < 1000) await delay(10, signal)
     if (a.name === 'key' || a.name === 'type') {
       await this.restore(signal)
+      await this.driver.settle?.(signal)
       signal.throwIfAborted()
-      if (this.panel.isFocused() || !this.driver.foreground()) throw Error('无法确认输入焦点')
+      if (this.panelFocused() || !this.driver.foreground()) throw Error('无法确认输入焦点')
       assertFocus?.()
       if (a.name === 'key') this.driver.key(a.key)
       else await this.driver.type(a.text, signal, assertFocus)
       return
+    }
+    // While FreeDive moves the pointer, the last bit of movement after a click on
+    // Approve looks like a person who takes over. Let that hand come to rest first.
+    const patience = performance.now() + PATIENCE
+    while (this.rest && performance.now() - this.movedAt < STILL && performance.now() < patience) {
+      await delay(10, signal)
     }
     // The pointer can rest on the pill, such as after a click on Approve.
     this.panel.pass?.()

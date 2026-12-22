@@ -23,6 +23,34 @@ const keyNames = {
 const modifierNames = ['Control_L', 'Control_R', 'Shift_L', 'Shift_R', 'Alt_L', 'Alt_R', 'Super_L', 'Super_R']
 const inputError = 'X11 未接受输入，请检查窗口和权限'
 
+// The names under which X11 apps ask for text. Electron's writeText() uses the
+// same ones, but also takes the primary selection, which is the highlighted text.
+// A GTK app then drops its highlight, and a paste adds to it instead of replacing it.
+const textNames = ['text/plain', 'text/plain;charset=utf-8', 'UTF8_STRING', 'STRING', 'TEXT']
+const byName = (name) => `electron application/osclipboard;format="${name}"`
+const named = (text) => Object.fromEntries(textNames.map((name) => [byName(name), text]))
+
+// Electron lists every name under which an app offers what was copied. These hold the
+// same plain text, or only describe the clipboard and the place the text comes from.
+const plainNames = new Set([
+  ...['text/plain', 'UTF8_STRING', 'STRING', 'TEXT', 'COMPOUND_TEXT', 'C_STRING'],
+  ...['TARGETS', 'MULTIPLE', 'TIMESTAMP', 'SAVE_TARGETS', 'DELETE', 'INCR', 'INSERT_SELECTION', 'INSERT_PROPERTY'],
+  ...['LENGTH', 'LIST_LENGTH', 'CHARACTER_POSITION', 'LINE_NUMBER', 'COLUMN_NUMBER', 'FILE_NAME', 'ATOM', 'INTEGER'],
+  ...['HOST_NAME', 'HOSTNAME', 'IP_ADDRESS', 'OWNER_OS', 'USER', 'CLASS', 'NAME', 'CLIENT_WINDOW'],
+  ...['GTK_TEXT_BUFFER_CONTENTS', 'application/x-gtk-text-buffer-rich-text'],
+  ...['chromium/x-internal-source-rfh-token', 'chromium/x-source-url', 'text/x-moz-url-priv'],
+])
+// Text with its format, from a web page or an app made like one, and from Vim.
+const formattedNames = new Set([
+  ...['text/html', 'text/_moz_htmlcontext', 'text/_moz_htmlinfo', 'chromium/x-web-custom-data'],
+  ...['_VIM_TEXT', '_VIMENC_TEXT'],
+])
+
+// How long an app has to fetch the text after the paste key, in ms. A busy one takes
+// longer. Without that time it would paste what was copied before, or nothing.
+const PASTE = 170
+const SLOW_PASTE = 600
+
 function x11Api() {
   if (!process.env.DISPLAY || process.env.XDG_SESSION_TYPE === 'wayland')
     throw Error('桌面控制需要 X11 会话。请注销，若登录界面有 X11（Xorg）选项请选择它，或改用 Xfce 等桌面。练习画布在这里也能用。')
@@ -92,9 +120,10 @@ function keyDown(bits, code) {
 
 // All X coordinates here are physical pixels. The driver converts Electron DIPs
 // at the boundary. This backend intentionally supports one X screen only.
-export function openX11({ clipboard }, display, api = x11Api()) {
+export function openX11({ clipboard, ClipboardItem }, display, api = x11Api()) {
   let closed = false
   let held = null
+  let restored = Promise.resolve()
   const scale = display.scaleFactor
   const escape = api.scanCode('escape')
   const modifiers = modifierNames.map((name) => api.scanCode(name)).filter(Boolean)
@@ -141,6 +170,33 @@ export function openX11({ clipboard }, display, api = x11Api()) {
     }
   }
 
+  // What was copied, ready to be written again. Don't destroy pictures, files or anything unknown.
+  async function copied() {
+    const kept = {}
+    const formats = (await clipboard.read()).flatMap((item) =>
+      item.types.map((type) => {
+        const name = /^electron application\/osclipboard;format="(.+)"$/s.exec(type)?.[1] ?? type
+        return { item, type, name, kind: name.replace(/;.*$/s, '') }
+      }),
+    )
+    if (formats.some(({ kind }) => !plainNames.has(kind) && !formattedNames.has(kind))) {
+      throw Error('现在输入会丢失你复制的内容，例如图片、文件或文档的一部分。请先复制一段纯文本，再试一次。')
+    }
+    for (const { item, type, name, kind } of formats) {
+      if (formattedNames.has(kind)) kept[byName(name)] = await item.getType(type)
+    }
+    const text = await clipboard.readText()
+    if (text) Object.assign(kept, named(text))
+    return Object.keys(kept).length ? kept : null
+  }
+
+  async function restore(text, before, pasted) {
+    if (pasted) await new Promise((done) => setTimeout(done, pasted + SLOW_PASTE - performance.now()))
+    if ((await clipboard.readText()) !== text) return // Something else was copied in the meantime.
+    if (before) await clipboard.write([new ClipboardItem(before)])
+    else clipboard.clear()
+  }
+
   return {
     foreground,
     activate(id) {
@@ -183,26 +239,23 @@ export function openX11({ clipboard }, display, api = x11Api()) {
       available()
       const target = foreground()
       if (!target) throw Error('无法确认目标窗口，已取消输入')
-      // XTest has no Unicode input method. Don't destroy images, HTML or files.
-      const formats = (await clipboard.read()).flatMap((item) => item.types)
-      if (formats.some((f) => !/^text\/plain\b/i.test(f))) {
-        throw Error('剪贴板里有非纯文本数据。为避免覆盖，本次输入已取消。')
-      }
-      const previous = await clipboard.readText()
+      // XTest has no Unicode input method, so the text goes through the clipboard.
+      await restored.catch(() => {}) // A step that was stopped still has to put its part back.
+      const before = await copied()
       signal.throwIfAborted()
-      await clipboard.writeText(text)
+      await clipboard.write([new ClipboardItem(named(text))])
+      let pasted = 0
       try {
         signal.throwIfAborted()
         if (foreground() !== target) throw Error('无法确认目标窗口，已取消输入')
         // A new utterance can revoke approval even when the window hasn't changed.
         assertFocus?.()
         sendKey('primary+v')
-        await delay(170, signal)
+        pasted = performance.now()
+        await delay(PASTE, signal)
       } finally {
-        if ((await clipboard.readText()) === text) {
-          if (previous) await clipboard.writeText(previous)
-          else clipboard.clear()
-        }
+        restored = restore(text, before, pasted)
+        await restored
       }
     },
     close() {

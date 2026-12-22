@@ -66,11 +66,15 @@ Then it [installs five of them](../tools/check-installed.mjs) on fresh machines 
 
 - FreeDive starts as the pill, and the first card closes with a click.
 - An AI app is started with the one line from the README. **Not now** keeps it out and **Allow** lets it in.
-- On Windows and Ubuntu the AI app then writes a note in a text editor and saves it, with a click on **Approve** for each step. Every letter of the saved note has to be right.
+- On Windows and Ubuntu the AI app then writes a note in a text editor and saves it, with a click on **Approve** for each step. Every letter of the saved note has to be right. On Ubuntu, text that was copied before has to be back on the clipboard.
+- An AI app then took steps over and over, 1,164 on the Windows and 834 on the Ubuntu machines. They were approved with slow and quick clicks, with a hand that keeps moving the mouse a little, and with the keyboard, on Windows also on a screen at 150 %. Each of these steps was carried out, and every saved note was right. Moving the mouse while FreeDive moved the pointer still stopped a step, and so did a click in another app.
+- On Ubuntu, FreeDive typed after text was copied in Mousepad, Chrome, Firefox, Visual Studio Code and Vim, and the copied text was back afterwards. With a picture or files on the clipboard it stopped and left them there.
 - On Windows the new installer replaces a FreeDive that is still open.
 - On a Mac without the Screen Recording permission, the pill and the AI app say what is missing.
 
 **Macs with Apple silicon:** GitHub often has no free machine of this kind, so a release does not wait for this try. For 0.6.0 we installed the finished file on a Mac with macOS 26 and went through the first start, the card, **Not now** and **Allow** there, with simulated clicks.
+
+**Known limit:** on a Windows touch screen, use a mouse or a touchpad for **Approve**. FreeDive sometimes takes a tap there for typing, and then stops the step.
 
 **Not checked:** a microphone on Windows. Only a person can turn on the permissions of a Mac, so clicking and typing there was last checked with 0.5.0, in the Figma demo. Treat Mac and Windows control as experimental.
 
@@ -185,7 +189,7 @@ The portable builder checks the installed Electron version against the manifest 
 
 The MCP server has two small packages of its own, `free-dive-mcp.tgz` for `npx` and `free-dive.mcpb` for Claude Desktop. `node tools/build-mcp.mjs` writes both to `out/` in under a second.
 
-**Releases.** Pushing a tag such as `v0.6.0` runs the [release workflow](../.github/workflows/release.yml). It builds all six targets on GitHub Actions, [tries five of them](#what-we-checked-for-060) on fresh machines, writes `SHA256SUMS.txt` and opens a draft release for review. **Try darwin-arm64** runs on its own, because GitHub often has no free Mac with Apple silicon. If it has not finished, try that installer on a Mac of your own. Nothing is published until you publish the draft. To build and check without a release, start the workflow by hand. Its **pictures** files show what the machines had on their screens.
+**Releases.** Pushing a tag such as `v0.6.0` runs the [release workflow](../.github/workflows/release.yml). It builds all six targets on GitHub Actions, [tries five of them](#what-we-checked-for-060) on fresh machines, writes `SHA256SUMS.txt` and opens a draft release for review. Nothing is published until you publish the draft. To build and check without a release, start the workflow by hand. Only then it also tries Apple silicon, because GitHub often has no such machine for hours, and a run that gets none counts as failed. You can also try that installer on a Mac of your own. The **pictures** files show what the machines had on their screens.
 
 The public package excludes `tools/internal-decisions.mjs`, test profiles and project `.env` files. To use Jev with the current source build of the app, start it with `FREEDIVE_DUAL_DECIDER=jev` and a personal `TYPESAFE_API_KEY` or `JEV_API_KEY`. Use `FREEDIVE_GOAL_DECIDER=jev` separately for OCR verification. Both use [TypeSafe System One](https://docs.typesafe.ai/introduction/quickstart) directly. The installed app never uses the planner's proxy token for Jev. Do not embed a key in a package.
 

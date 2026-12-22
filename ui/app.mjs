@@ -558,6 +558,17 @@ function closeSettings() {
   $('settings').hidden = true
   pill.sync()
 }
+// Where the app finds each control on the poster.
+function place(spots) {
+  if (native && spots) call('anchors', spots)
+}
+
+function send(text) {
+  // The poster reports its places only once it has been drawn. A command can be faster.
+  if (!cfg.desktop) place(anchors())
+  call('submit', text).catch(report)
+}
+
 function submit(value) {
   if (!value.trim()) return
   field.value = ''
@@ -565,7 +576,7 @@ function submit(value) {
   closeSettings()
   hub?.close()
   refresh()
-  call('submit', value).catch(report)
+  send(value)
 }
 
 function clearVoiceHints() {
@@ -1333,14 +1344,9 @@ if (native) {
   $('setupVoice').onclick = openSpeechSetup
   $('launchVoice').onclick = $('downloadVoice').onclick = installVoice
 }
-setupLab(
-  () => {
-    if (['running', 'thinking'].includes(phase)) call('pause')
-  },
-  (a) => {
-    if (native && a) call('anchors', a)
-  },
-)
+setupLab(() => {
+  if (['running', 'thinking'].includes(phase)) call('pause')
+}, place)
 $('compose').onsubmit = (e) => {
   e.preventDefault()
   submit(field.value)
@@ -1445,7 +1451,7 @@ $('runDemo').onclick = () => {
   const title = t(sunset ? '把标题改成 Golden Hour' : '把标题改成 Pine Trails')
   const prompt = [theme, title, t('圈出收藏按钮')].join(en ? ' then ' : '，然后')
   // Use the ordinary local planner and practice cursor. Leave any draft in the input intact.
-  call('submit', prompt).catch(report)
+  send(prompt)
 }
 $('computer').onclick = () => (caps.pillFirst ? toPill().catch(report) : showSettings(true))
 $('crop').onclick = async () => {
