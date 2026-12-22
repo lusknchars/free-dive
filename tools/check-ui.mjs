@@ -3,6 +3,7 @@ import { start } from './demo.mjs'
 import { checkIncrementalUI } from './check-incremental-ui.mjs'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
+import { availableParallelism } from 'node:os'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
@@ -17,12 +18,7 @@ try {
   for (const path of ['/.env', '/desktop/config.mjs', '/.git/config', '/package.json', '/%2e%2e/.env']) {
     assert.equal((await fetch(origin + path)).status, 404)
   }
-  for (const [url, lang, width, height] of [
-    [origin + '/ui/index.html', 'zh-CN', 1100, 800],
-    [standalone, 'en', 1120, 820],
-    [standalone, 'zh', 390, 844],
-    [standalone, 'en', 390, 844],
-  ]) {
+  const checkPage = async (url, lang, width, height) => {
     if (url.startsWith('file:') && !existsSync('out/free-dive.html'))
       throw Error('Run npm run build:demo first')
     const page = await browser.newPage({ viewport: { width, height }, locale: lang })
@@ -142,7 +138,20 @@ try {
     console.log(lang, width, url === standalone ? 'standalone' : 'dev server', 'OK')
     await page.close()
   }
-  for (const lang of ['en', 'zh']) await checkIncrementalUI(browser, origin, lang)
+  // Each check has a page of its own, so several can run side by side. Half of
+  // the processor stays free, because the pages wait for real animations.
+  const checks = [
+    () => checkPage(origin + '/ui/index.html', 'zh-CN', 1100, 800),
+    () => checkPage(standalone, 'en', 1120, 820),
+    () => checkPage(standalone, 'zh', 390, 844),
+    () => checkPage(standalone, 'en', 390, 844),
+    () => checkIncrementalUI(browser, origin, 'en'),
+    () => checkIncrementalUI(browser, origin, 'zh'),
+  ]
+  const worker = async () => {
+    for (let next = checks.shift(); next; next = checks.shift()) await next()
+  }
+  await Promise.all(Array.from({ length: Math.max(1, availableParallelism() >> 1) }, worker))
   assert.deepEqual(failures, [])
 } finally {
   await browser.close()

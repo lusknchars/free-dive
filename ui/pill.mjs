@@ -87,7 +87,9 @@ export function createPill({ call, state, talk, t }) {
   const shell = $('shell')
   const inside = $('inside')
   const field = $('prompt')
-  const sheet = $('settings')
+  // Cards above the pill: the full settings and the small start card.
+  const cards = [$('settings'), $('hub')]
+  const card = () => cards.find((each) => !each.hidden)
   const caption = $('caption')
   const bars = [...$('wave').children]
   const ring = pill.querySelector('.ring')
@@ -137,7 +139,7 @@ export function createPill({ call, state, talk, t }) {
     flag('typing', typing)
     flag('mic', s.mic)
     flag('task', !['idle', 'done', 'error'].includes(s.phase))
-    flag('report', view === 'note' && !$('activity').hidden)
+    flag('report', view === 'note' && !($('activity').hidden && $('grant').hidden))
     $('config').title = t(active && view === 'rest' ? '开始说话' : '控制设置')
     meter(s.live)
     say(s.caption)
@@ -252,7 +254,8 @@ export function createPill({ call, state, talk, t }) {
   // through everywhere else and hides this part from the AI.
   function report() {
     let area = flight ? sweep(flight.from, target) : target
-    if (!sheet.hidden) area = union(area, sheet.getBoundingClientRect())
+    const above = card()
+    if (above) area = union(area, above.getBoundingClientRect())
     const before = steady ? mask : null
     mask = area
     // From the first word until a spoken request starts, screenshots must stay
@@ -407,7 +410,7 @@ export function createPill({ call, state, talk, t }) {
     pressed = {}
     const { view } = pill.dataset
     const button = e.target.closest('button, input, summary')
-    if (!sheet.hidden || (button && button.id !== 'config') || (view === 'note' && e.target.closest('#status'))) return
+    if (card() || (button && button.id !== 'config') || (view === 'note' && e.target.closest('#status'))) return
     const at = pill.getBoundingClientRect()
     pressed = { x: e.clientX, y: e.clientY, left: e.clientX - at.x, top: e.clientY - at.y, view }
   })
@@ -446,8 +449,9 @@ export function createPill({ call, state, talk, t }) {
     true,
   )
 
-  function message({ shown, hover, left, top, side, align, gap }) {
+  function message({ shown, summon, hover, left, top, side, align, gap }) {
     if (shown) arrive()
+    if (summon !== undefined) summon ? field.focus({ preventScroll: true }) : field.blur()
     if (hover !== undefined) {
       near = hover
       if (!near) quiet = false
@@ -480,7 +484,7 @@ export function createPill({ call, state, talk, t }) {
     if (active) layout()
   })
   const watch = new ResizeObserver(() => active && layout())
-  for (const part of [inside, sheet]) watch.observe(part)
+  for (const part of [inside, ...cards]) watch.observe(part)
 
   return { sync, message, level: (rms) => void (heard = Math.max(heard, loudness(rms))) }
 }

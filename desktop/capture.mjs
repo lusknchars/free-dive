@@ -264,6 +264,10 @@ async function still(platform, control, panel, region, signal, compact) {
   })
   signal.throwIfAborted()
   control.assertDisplay()
+  // Without the permission macOS hands out a picture with no windows in it.
+  // Asking for the picture above has already opened the question of the system.
+  const access = process.platform === 'darwin' && platform.systemPreferences?.getMediaAccessStatus?.('screen')
+  if (access && access !== 'granted') throw Error('无法获取主屏画面，请检查录屏权限')
   let frame = sources.find((s) => s.display_id === String(display.id))?.thumbnail
   if (!frame && sources.length === 1) {
     const displays = screen.getAllDisplays()

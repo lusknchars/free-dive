@@ -270,6 +270,45 @@
         <button class="solid" id="apply">应用</button>
       </div>
     </aside>
+    <aside id="hub" aria-labelledby="hubTitle" hidden>
+      <div class="hubRow">
+        <h2 id="hubTitle">FreeDive</h2>
+        <button id="hubClose" class="icon" title="关闭"><i data-icon="close"></i></button>
+      </div>
+      <p id="hubHint"></p>
+      <section id="hubVoice" hidden>
+        <div class="hubRow"><h3>语音输入</h3><button id="hubVoiceGet" class="hubGo"></button></div>
+        <p id="hubVoiceNote" role="status"></p>
+      </section>
+      <section>
+        <h3>接入你的 AI 应用</h3>
+        <p>它可以使用这台电脑。每次点击都会先问你。</p>
+        <div class="hubChips"><span id="hubApps"></span><button id="hubCopy"><i data-icon="plug"></i>其他应用</button></div>
+        <p id="hubAppNote" role="status" hidden></p>
+      </section>
+      <section>
+        <div class="hubRow"><h3 id="hubKeyTitle"></h3><button id="hubUse" class="hubGo"></button></div>
+        <p id="hubModel"></p>
+        <form id="hubForm" hidden>
+          <input id="hubKey" type="password" maxlength="4096" aria-label="API 密钥" autocomplete="off" spellcheck="false" placeholder="粘贴 API 密钥">
+          <button id="hubConnect" class="hubGo">连接</button>
+          <select id="hubService" aria-label="AI 服务" hidden>
+            <option value="">这是哪个服务的密钥？</option>
+            <option value="openai">OpenAI</option>
+            <option value="anthropic">Anthropic (Claude)</option>
+            <option value="gemini">Google Gemini</option>
+            <option value="deepseek">DeepSeek</option>
+            <option value="openrouter">OpenRouter</option>
+          </select>
+        </form>
+        <p id="hubKeyNote" role="status" hidden></p>
+        <p id="hubConsent"></p>
+        <button id="hubOther" class="hubLink">Ollama、LM Studio 或其他服务</button>
+      </section>
+      <div class="hubFoot">
+        <button id="hubMore">全部设置</button><button id="hubPractice">练习画布</button><button id="hubQuit">退出 FreeDive</button>
+      </div>
+    </aside>
     <div id="pill">
       <span id="shell" aria-hidden="true"></span>
       <div id="inside">
@@ -284,6 +323,7 @@
             <button id="deny">取消</button><button id="allow" class="solid">确认执行</button>
           </div>
           <button id="resume" class="solid" hidden>继续执行<i data-icon="play"></i></button>
+          <button id="grant" class="outline" hidden>打开系统设置</button>
         </div>
         <div id="panel">
           <form id="compose">

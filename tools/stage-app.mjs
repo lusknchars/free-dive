@@ -76,6 +76,8 @@ const sources = {
     'activity.mjs',
     'app.mjs',
     'launch.mjs',
+    'hub.mjs',
+    'keys.mjs',
     'art.mjs',
     'audio-worklet.js',
     'fonts/bricolage-grotesque.woff2',
@@ -100,7 +102,7 @@ const sources = {
     'poster-file.mjs',
   ],
   tools: ['voice-install.mjs'],
-  assets: ['icon.png'],
+  assets: ['icon.png', 'trayTemplate.png', 'trayTemplate@2x.png'],
 }
 
 export async function sha256(file) {

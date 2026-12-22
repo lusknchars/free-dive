@@ -20,13 +20,15 @@ const paths = {
     '<path d="m3 13 10-10a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3l-9 9H8l-5-4a2 2 0 0 1 0-3ZM7 9l9 8M11 20h10"/>',
   play: '<path d="M7 4v16l13-8Z" fill="currentColor"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  check: '<path d="m5 12.5 4.6 4.6L19 7.5"/>',
   cloud: '<path d="M7 19a5 5 0 0 1-.7-9.95A6.5 6.5 0 0 1 18.8 10.6 4.2 4.2 0 0 1 17.8 19Z"/>',
   chip: '<rect x="6" y="6" width="12" height="12" rx="2.5"/><path d="M10 2v4m4-4v4m-4 12v4m4-4v4M2 10h4m-4 4h4m12-4h4m-4 4h4"/>',
   bolt: '<path d="M13.5 2 4.5 13.5h7l-1 8.5 9-11.5h-7Z"/>',
   plug: '<path d="M9 2v5m6-5v5M6 7h12v3.5a6 6 0 0 1-12 0ZM12 16.5V22"/>',
 }
-export function icons() {
-  for (const el of document.querySelectorAll('[data-icon]')) {
+export function icons(root = document) {
+  for (const el of root.querySelectorAll('[data-icon]')) {
     el.innerHTML =
       '<svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">' +
       paths[el.dataset.icon] +

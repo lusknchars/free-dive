@@ -61,6 +61,37 @@ export function removeBridgeRecord(file) {
 
 export const newToken = () => randomBytes(32).toString('hex')
 
+// The name an AI app gives for itself when it opens FreeDive (--agent=…). It
+// is only shown to the user, so keep it short and plain. Null without one.
+export function agentName(argv) {
+  const flag = '--agent='
+  const found = argv.find((arg) => typeof arg === 'string' && arg.startsWith(flag))
+  if (found === undefined) return null
+  const name = found
+    .slice(flag.length)
+    .replace(/[^\p{L}\p{N} ._()+-]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 40)
+  return name || 'An AI app'
+}
+
+// The user's last answer to such an app. It waits for this file or the bridge.
+export const answerFile = (userData) => join(userData, 'agent-answer.json')
+
+export function writeAnswer(file, allowed) {
+  writeAtomic(file, JSON.stringify({ version: 1, allowed, at: Date.now() }) + '\n', 0o600)
+}
+
+export function readAnswer(file) {
+  try {
+    const { version, allowed, at } = JSON.parse(readFileSync(file, 'utf8'))
+    return version === 1 && typeof allowed === 'boolean' && Number.isFinite(at) ? { allowed, at } : null
+  } catch {
+    return null
+  }
+}
+
 // The packaged app has no separate Node.js. Its own binary runs the MCP
 // server as plain Node when ELECTRON_RUN_AS_NODE is set.
 export function serverCommand({ execPath, root, file }) {

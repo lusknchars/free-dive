@@ -10,12 +10,16 @@ import { planChatVision } from '../desktop/chat-vision.mjs'
 import {
   addAgentApp,
   addToClaudeDesktop,
+  agentName,
   agentSnippets,
+  answerFile,
   installedAgentApps,
   claudeDesktopFile,
+  readAnswer,
   readBridgeRecord,
   removeBridgeRecord,
   serverCommand,
+  writeAnswer,
   writeBridgeRecord,
 } from '../desktop/agents.mjs'
 import { startBridge } from '../desktop/bridge.mjs'
@@ -243,6 +247,35 @@ test('one click adds FreeDive to Cursor and Codex without touching other setting
   assert.equal(addAgentApp('codex', dirs, server), 'unreadable')
   assert.equal(readFileSync(file, 'utf8'), '[mcp_servers."free-dive"]\ncommand = "mine"\n')
   assert.deepEqual(installedAgentApps(dirs), { claudeDesktop: false, cursor: true, codex: true })
+})
+
+test('an app that starts FreeDive is named in plain text and gets a readable answer', (t) => {
+  const start = ['FreeDive', '--type=x']
+  assert.equal(agentName(start), null)
+  assert.equal(agentName([...start, '--agent=Claude Code']), 'Claude Code')
+  assert.equal(agentName(['--agent=Codex (VS Code) 2.0+1']), 'Codex (VS Code) 2.0+1')
+  assert.equal(agentName(['--agent=小助手']), '小助手')
+  // The name is only for display: no markup, no line breaks, no long text.
+  assert.equal(agentName(['--agent=<b>Ready</b>\n\u202eok']), 'b Ready b ok')
+  assert.equal(agentName(['--agent=' + 'a'.repeat(200)]).length, 40)
+  for (const empty of ['--agent=', '--agent=  ', '--agent=<>']) assert.equal(agentName([empty]), 'An AI app')
+
+  const dir = mkdtempSync(join(tmpdir(), 'free-dive-answer-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const file = answerFile(dir)
+  assert.equal(readAnswer(file), null)
+  const before = Date.now()
+  writeAnswer(file, false)
+  const no = readAnswer(file)
+  assert.equal(no.allowed, false)
+  assert.ok(no.at >= before && no.at <= Date.now())
+  if (process.platform !== 'win32') assert.equal(statSync(file).mode & 0o777, 0o600)
+  writeAnswer(file, true)
+  assert.equal(readAnswer(file).allowed, true)
+  for (const broken of ['', '{', '{"version":2,"allowed":true,"at":1}', '{"version":1,"allowed":"yes","at":1}']) {
+    writeFileSync(file, broken)
+    assert.equal(readAnswer(file), null)
+  }
 })
 
 test('the bridge file is private and the MCP server reads it on every call', async (t) => {

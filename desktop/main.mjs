@@ -39,19 +39,43 @@ import { startBridge } from './bridge.mjs'
 import {
   AGENT_APPS,
   addAgentApp,
+  agentName,
   agentSnippets,
+  answerFile,
   bridgeFile,
   installedAgentApps,
   newToken,
   readBridgeRecord,
   removeBridgeRecord,
   serverCommand,
+  writeAnswer,
   writeBridgeRecord,
 } from './agents.mjs'
 
-const { app, BrowserWindow, Menu, clipboard, globalShortcut, ipcMain, screen, shell, systemPreferences } = electron
+const {
+  app,
+  BrowserWindow,
+  Menu,
+  Tray,
+  clipboard,
+  globalShortcut,
+  ipcMain,
+  nativeImage,
+  screen,
+  shell,
+  systemPreferences,
+} = electron
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 adoptLegacyEnv(process.env)
+
+// FreeDive lives in its floating pill. Checks, and people who prefer the big
+// window, can start with that one instead.
+const pillFirst = process.env.FREEDIVE_START !== 'window' && !process.argv.includes('--window')
+// A second start only wakes the FreeDive that is already there.
+if (!app.requestSingleInstanceLock({ agent: agentName(process.argv) })) {
+  app.exit(0)
+  await new Promise(() => {})
+}
 const settingsFile = join(app.getPath('userData'), 'settings.env')
 adoptSettingsFile(settingsFile)
 const base = loadConfig(join(root, '.env'))
@@ -120,6 +144,17 @@ const prefs = (file) => ({
   spellcheck: false,
 })
 let selecting = null
+// The first page load opens the pill. A later one, as after a change of
+// language, stays what it was.
+let startAs = pillFirst ? 'pill' : 'window'
+let opened = !pillFirst // The first try to open the pill is over.
+let choice = { brain: 'single', vision: false } // What the user has agreed to.
+let pillSettings = null // The last settings of the pill, for the next time.
+let away = '' // The pill left by itself: 'sleep', 'lock' or 'display'.
+let wanted = null // What to do as soon as the pill can be seen.
+let ask = null // An AI app that waits for a yes.
+let pageLang = 'en'
+let comeback, tray
 let win,
   pill,
   overlay,
@@ -848,6 +883,8 @@ const host = {
     timing(a.name, started)
   },
   preview(a) {
+    // Ask for the permission now, not after the user has approved the click.
+    if (!session.config.guide) control?.driver.ready?.()
     if (a.x != null)
       mark({
         name: 'mark',
@@ -873,6 +910,8 @@ const host = {
 }
 
 const session = new Session(host, (state) => {
+  // A question from an AI app waits until FreeDive has nothing else to do.
+  if (ask && control && restful(state.phase)) return showAsk()
   if (state.checkingTarget || !['thinking', 'running'].includes(state.phase)) stream.stop()
   else if (state.phase === 'thinking' && session.task?.flow) startStream(turns.current)
   // Growing the panel before the fresh screenshot would invalidate a valid
@@ -1062,7 +1101,9 @@ function dispose() {
 }
 
 function closeSession() {
+  if (ask) answerAsk(false)
   if (control) {
+    if (pillFirst) hideAll()
     configure({ ...defaults }).catch((e) => send('error', e.message))
   } else {
     dispose()
@@ -1141,8 +1182,7 @@ async function chooseRegion(language) {
 // while it changes shape, so neither is seen squeezed into the other's size.
 let revealTimer
 function veil() {
-  if (process.platform !== 'darwin') return
-  win.setOpacity(0)
+  if (process.platform === 'darwin') win.setOpacity(0)
   clearTimeout(revealTimer)
   revealTimer = setTimeout(reveal, 400)
 }
@@ -1150,7 +1190,14 @@ function reveal() {
   clearTimeout(revealTimer)
   if (win.isDestroyed()) return
   if (process.platform === 'darwin') win.setOpacity(1)
-  if (control) send('pill', { shown: true })
+  if (!control) return
+  // Show the pill, but leave the keyboard with the app the user is in.
+  if (process.platform === 'darwin' && app.isHidden()) app.show()
+  if (!win.isVisible()) win.showInactive()
+  send('pill', { shown: true })
+  const next = wanted
+  wanted = null
+  next?.()
 }
 
 function makePanel() {
@@ -1191,6 +1238,167 @@ function makeStudio() {
     width,
     height,
   })
+}
+
+// --- The pill is the app. No window comes first, and nothing needs a setup. ---
+
+function hideAll() {
+  win.hide()
+  // This also gives the keyboard back to the app before.
+  if (process.platform === 'darwin') app.hide()
+}
+
+// Put the app before in front again, so FreeDive knows where to click and type.
+async function stepBack() {
+  hideAll()
+  await new Promise((resolve) => setTimeout(resolve, 80))
+}
+
+// The model the user has agreed to, or else the built-in commands.
+function pillOptions() {
+  if (pillSettings) return pillSettings
+  const common = { desktop: true, region: null, speed: 'fast', quick: true, guide: false, fastClicks: false, countdown: false }
+  const modelSlot = choice.vision && defaultVisionSlot(config)
+  if (!modelSlot) return { ...common, mode: 'local', localOcr: true }
+  return { ...common, mode: 'vision', modelSlot, brain: choice.brain, incremental: true, continuous: true, prelocate: false }
+}
+
+async function openPill(notify = true) {
+  if (!control) {
+    await stepBack()
+    if (control || selecting) return
+  }
+  try {
+    await configure(pillOptions(), notify)
+  } catch (e) {
+    // Old settings can point to a display or a service that is gone.
+    if (!pillSettings && choice.brain !== 'dual') throw e
+    pillSettings = null
+    choice = { ...choice, brain: 'single' }
+    await configure(pillOptions(), notify)
+  }
+}
+
+function showProblem(e) {
+  win.show()
+  send('error', e.message)
+}
+
+// The Dock, the menu bar and a second start all bring FreeDive back.
+function wake() {
+  clearTimeout(comeback)
+  away = ''
+  if (!pillFirst) {
+    win.show()
+    return win.focus()
+  }
+  if (!opened || selecting) return
+  if (control) return summon(true)
+  if (win.isMinimized()) win.restore()
+  if (win.isVisible()) return win.focus()
+  openPill().catch(showProblem)
+}
+
+// The shortcut puts the cursor into the pill. Pressed again, it gives the
+// keyboard back to the app before.
+function summon(on = !win.isFocused()) {
+  if (on) {
+    if (process.platform === 'darwin') app.focus({ steal: true })
+    win.focus()
+  } else control.restore(AbortSignal.timeout(1500)).catch(() => win.blur())
+  send('pill', { summon: on })
+}
+
+// After sleep, a locked screen or a new display the pill returns by itself.
+function comeBack(ms = 900) {
+  clearTimeout(comeback)
+  comeback = setTimeout(() => {
+    away = ''
+    if (!control && !win.isVisible()) openPill().catch(() => {})
+  }, ms)
+}
+
+// A key in the key store of the system needs no click. The system may ask
+// first, so the pill is already there to show who wants to know.
+function unlockSaved() {
+  if (!choice.vision || setup.status().source !== 'locked') return
+  setTimeout(async () => {
+    if (!control || session.controller || mic) return
+    try {
+      setup.unlock()
+    } catch {
+      return // The card offers it again.
+    }
+    config = setup.config
+    pillSettings = null
+    await configure(pillOptions(), false).catch(() => {})
+    send('connection', capabilities())
+    if (ask) showAsk()
+  }, 600)
+}
+
+const restful = (phase) => ['idle', 'done', 'error'].includes(phase)
+
+// An AI app has opened FreeDive. The pill asks first, as it does for a click.
+function askAgent(name) {
+  ask ??= { id: 'agent-' + Date.now(), name }
+  showAsk()
+}
+function showAsk() {
+  if (!ask || !opened) return
+  if (!control) return openPill().catch(showProblem)
+  if (!restful(session.state.phase)) return
+  const zh = pageLang === 'zh'
+  send('state', {
+    step: 0,
+    phase: 'review',
+    id: ask.id,
+    ask: true,
+    countdownMs: 0,
+    text: zh ? `${ask.name} 想使用 FreeDive` : `${ask.name} wants to use FreeDive`,
+    review: zh
+      ? '它可以查看你的主屏并提出操作。每次点击都会先问你。'
+      : 'It can see your main screen and suggest steps. You approve every click.',
+  })
+}
+async function answerAsk(yes) {
+  const { name } = ask
+  if (yes && !bridge) await enableAgents()
+  ask = null
+  try {
+    writeAnswer(answerFile(app.getPath('userData')), yes)
+  } catch {} // The app then waits a little longer.
+  if (yes) session.update('done', pageLang === 'zh' ? `${name} 现在可以使用 FreeDive` : `${name} can use FreeDive now`)
+}
+
+// While the pill is on the screen macOS shows no Dock icon. This one stays.
+function makeTray() {
+  const mac = process.platform === 'darwin'
+  const image = nativeImage.createFromPath(join(root, 'assets', mac ? 'trayTemplate.png' : 'icon.png'))
+  tray = new Tray(mac ? image : image.resize({ width: 32, height: 32, quality: 'best' }))
+  tray.setToolTip('FreeDive')
+  if (!mac) tray.on('click', wake)
+  labelTray()
+}
+function labelTray() {
+  const zh = pageLang === 'zh'
+  const show = (next) => () => {
+    if (control) return next()
+    if (win.isVisible()) return win.focus(), next()
+    wanted = next
+    wake()
+  }
+  tray?.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: zh ? '显示 FreeDive' : 'Show FreeDive', click: wake },
+      { label: zh ? '隐藏' : 'Hide', click: () => (control ? closeSession() : hideAll()) },
+      { type: 'separator' },
+      { label: zh ? '设置…' : 'Settings…', click: show(() => send('hub')) },
+      { label: zh ? '练习画布' : 'Practice canvas', click: () => (win.isVisible() && !control ? win.focus() : send('practice')) },
+      { type: 'separator' },
+      { label: zh ? '退出 FreeDive' : 'Quit FreeDive', click: () => app.quit() },
+    ]),
+  )
 }
 
 async function configure(options, notify = true) {
@@ -1243,12 +1451,15 @@ async function configure(options, notify = true) {
         },
         fault: (reason) => {
           closeSession()
+          // The big window has room to say what happened.
+          if (pillFirst) win.show()
           send('error', reason)
         },
       })
       makePanel()
     } else if (wasDesktop) makeStudio()
     session.config = settings
+    if (settings.desktop) pillSettings = options
   } catch (e) {
     dispose()
     makeStudio()
@@ -1326,14 +1537,20 @@ function capabilities() {
     hotkey: shortcut,
     voiceHotkey: voiceShortcut,
     platform: process.platform,
+    pillFirst,
   }
 }
 
 // AI apps (MCP clients) reach FreeDive through a loopback bridge. The user
-// turns it on in Settings; FREEDIVE_MCP_PORT and FREEDIVE_MCP_TOKEN still work.
+// allows it once in the pill; FREEDIVE_MCP_PORT and FREEDIVE_MCP_TOKEN still work.
 const envBridge = !!(process.env.FREEDIVE_MCP_PORT && process.env.FREEDIVE_MCP_TOKEN?.trim())
 const agentFile = bridgeFile(app.getPath('userData'))
-const controlOff = 'Screen control is off. Ask the user to click "Control my computer" in FreeDive.'
+const controlOff = 'Screen control is off. Ask the user to open FreeDive so that its pill is on the screen.'
+const notAnswered = 'The user has not answered yet. Ask them to click "Allow" in the FreeDive pill, then try again.'
+function mayAct() {
+  if (ask) throw Error(notAnswered)
+  if (!control) throw Error(controlOff)
+}
 
 async function openBridge(port, token) {
   await bridge?.close()
@@ -1341,23 +1558,29 @@ async function openBridge(port, token) {
   bridge = await startBridge({
     port,
     token,
-    status: () => ({ desktop: !!control, guide: session.config.guide, phase: session.state.phase }),
+    status: () => ({
+      desktop: !!control && !ask,
+      guide: session.config.guide,
+      phase: session.state.phase,
+      waiting: !!ask,
+    }),
     observe: (signal) => {
-      if (!control) throw Error(controlOff)
+      mayAct()
       return snapshot(electron, control, pill, session.config.region, signal)
     },
     annotate: (a) => {
-      if (!control || !overlay || overlay.isDestroyed()) throw Error(controlOff)
+      mayAct()
+      if (!overlay || overlay.isDestroyed()) throw Error(controlOff)
       mark(a)
     },
     act: (actions, goal) => {
-      if (!control) throw Error(controlOff)
+      mayAct()
       supersedeSpeech()
       session.submitActions(actions, goal)
       return session.state
     },
     submit: (command) => {
-      if (!control) throw Error(controlOff)
+      mayAct()
       supersedeSpeech()
       session.submitLocalCommand(command)
       return session.state
@@ -1442,10 +1665,15 @@ function register() {
     if (!valid(e)) return
     try {
       switch (op) {
-        case 'boot':
+        case 'boot': {
           // A page that loads in desktop mode has missed where the pill is.
           if (control) pill.open()
-          return capabilities()
+          if (data === 'zh' || data === 'en') pageLang = data
+          labelTray()
+          const start = startAs
+          startAs = 'window'
+          return { ...capabilities(), start }
+        }
         case 'doctor':
           return await runDoctor({
             systemPreferences,
@@ -1462,9 +1690,10 @@ function register() {
             process.platform === 'darwin' &&
             typeof data === 'string' &&
             Object.values(MAC_SETTINGS_URLS).includes(data)
-          ) {
+          )
             await shell.openExternal(data)
-          }
+          else if (process.platform === 'darwin' && Object.hasOwn(MAC_SETTINGS_URLS, String(data)))
+            await shell.openExternal(MAC_SETTINGS_URLS[data])
           break
         case 'reloadLanguage':
           if (control || selecting) return
@@ -1474,7 +1703,7 @@ function register() {
           win.webContents.reload()
           break
         case 'testConnection':
-          if (control || selecting) throw Error('请先退出桌面控制')
+          if (selecting) throw Error('请先退出桌面控制')
           if (probing) return 'busy'
           probing = true
           try {
@@ -1483,7 +1712,7 @@ function register() {
             probing = false
           }
         case 'listModels':
-          if (control || selecting) throw Error('请先退出桌面控制')
+          if (selecting) throw Error('请先退出桌面控制')
           if (probing) return 'busy'
           probing = true
           try {
@@ -1514,12 +1743,22 @@ function register() {
         case 'saveConnection':
         case 'unlockConnection':
         case 'clearConnection':
-          if (control || selecting) throw Error('请先退出桌面控制')
+          if (selecting) throw Error('请先退出桌面控制')
           if (op === 'saveConnection') setup.save(data)
           else if (op === 'unlockConnection') setup.unlock()
           else setup.clear()
           config = setup.config
-          await configure({ ...defaults }, false)
+          pillSettings = null
+          // The card says who gets the pictures before its button starts the
+          // model. The full settings ask in a second step.
+          choice = { brain: data?.brain === 'dual' ? 'dual' : 'single', vision: data?.start === true }
+          if (control) await openPill(false)
+          else await configure({ ...defaults }, false)
+          return capabilities()
+        case 'useModel':
+          pillSettings = null
+          choice = { brain: data?.brain === 'dual' ? 'dual' : 'single', vision: true }
+          if (control) await openPill(false)
           return capabilities()
         case 'installVoice':
           if (selecting || installing || config.voicePath) throw Error('请检查语音包路径')
@@ -1553,7 +1792,26 @@ function register() {
         case 'anchors':
           geometry = data
           break
+        case 'openPill':
+          choice = { brain: data?.brain === 'dual' ? 'dual' : 'single', vision: data?.vision === true }
+          try {
+            if (!control) await openPill()
+            unlockSaved()
+          } catch (e) {
+            win.show()
+            throw e
+          } finally {
+            opened = true
+          }
+          if (ask) showAsk()
+          return capabilities()
+        case 'openWindow':
+          if (control) await configure({ ...defaults }, false)
+          win.show()
+          win.focus()
+          return capabilities()
         case 'configure':
+          if (pillFirst && data?.desktop === true && !control) await stepBack()
           await configure(data)
           break
         case 'submit':
@@ -1585,7 +1843,14 @@ function register() {
           stopMic()
           break
         case 'review':
-          session.review(data.id, data.accept === true)
+          if (!ask || data.id !== ask.id) session.review(data.id, data.accept === true)
+          else if (data.accept === true) await answerAsk(true)
+          // Agents may still be allowed from before. Without the pill they can do nothing.
+          else if (bridge) closeSession()
+          else {
+            await answerAsk(false)
+            session.update('idle', '')
+          }
           break
         case 'pause':
           supersedeSpeech()
@@ -1603,7 +1868,9 @@ function register() {
           session.forget()
           break
         case 'quit':
-          app.quit()
+          // Closing the practice window leads back to the pill.
+          if (pillFirst && data !== true && !control) await openPill().catch(() => app.quit())
+          else app.quit()
           break
         case 'minimize':
           if (!control) win.minimize()
@@ -1648,6 +1915,13 @@ app.whenReady().then(async () => {
   permissionHandlers()
   register()
   shortcut = registerShortcut(globalShortcut, base.shortcuts, () => {
+    if (pillFirst) {
+      if (selecting) return
+      if (control) return summon()
+      if (win.isVisible()) return hideAll()
+      wanted = () => summon(true)
+      return wake()
+    }
     if (win.isVisible()) {
       closeSession()
       win.hide()
@@ -1658,6 +1932,11 @@ app.whenReady().then(async () => {
   })
   voiceShortcut = registerShortcut(globalShortcut, base.voiceShortcuts, () => {
     if (!win || win.isDestroyed() || selecting) return
+    if (pillFirst && control) return send('voiceToggle')
+    if (pillFirst && !win.isVisible()) {
+      wanted = () => send('voiceToggle')
+      return wake()
+    }
     if (!win.isVisible()) win.show()
     win.focus()
     send('voiceToggle')
@@ -1671,7 +1950,17 @@ app.whenReady().then(async () => {
     selecting?.destroy()
     dispose()
   })
-  app.on('activate', () => win.show())
+  app.on('activate', wake)
+  app.on('second-instance', (_event, argv, _directory, extra) => {
+    const agent = extra?.agent ? agentName(['--agent=' + extra.agent]) : agentName(argv)
+    if (!agent) wake()
+    else if (!control || (!bridge && !envBridge)) askAgent(agent)
+  })
+  if (pillFirst) {
+    try {
+      makeTray()
+    } catch {} // Some Linux desktops have no place for it.
+  }
   for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) {
     screen.on(event, (_event, _display, changed) => {
       // The Dock or Stage Manager can resize the work area as apps open and
@@ -1685,20 +1974,37 @@ app.whenReady().then(async () => {
       )
         return pill.reflow()
       selecting?.destroy()
-      if (control) closeSession()
+      if (control) {
+        closeSession()
+        if (pillFirst) away = 'display'
+      }
+      if (away === 'display') comeBack()
     })
   }
   // Sleep or a locked screen ends control and stops listening.
   for (const event of ['suspend', 'lock-screen'])
     electron.powerMonitor.on(event, () => {
+      clearTimeout(comeback)
+      const showing = !!control || !!away
       if (control) closeSession()
       else {
         session.stop()
         stopMic()
       }
+      // Waking up is not enough while the screen is still locked.
+      if (pillFirst && showing) away = event === 'suspend' && away !== 'lock' ? 'sleep' : 'lock'
     })
+  electron.powerMonitor.on('resume', () => away === 'sleep' && comeBack(1500))
+  electron.powerMonitor.on('unlock-screen', () => away && comeBack())
   await win.loadFile(index)
-  win.show()
+  if (!pillFirst) win.show()
+  else
+    setTimeout(() => {
+      // The page has not asked for the pill. Never stay out of sight.
+      if (opened) return
+      opened = true
+      win.show()
+    }, 8000)
   if (envBridge) {
     try {
       await openBridge(Number(process.env.FREEDIVE_MCP_PORT), process.env.FREEDIVE_MCP_TOKEN)
@@ -1709,6 +2015,8 @@ app.whenReady().then(async () => {
     await enableAgents().catch(() => {})
   }
 })
+const opener = agentName(process.argv)
+if (pillFirst && opener) app.whenReady().then(() => askAgent(opener))
 app.on('window-all-closed', () => app.quit())
 app.on('will-quit', () => {
   accessibility?.close()

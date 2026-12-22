@@ -1,6 +1,7 @@
 import { installStudio } from './studio.mjs'
 import { downloadPoster } from './poster-file.mjs'
 import { en, t, localize, connectionMessage } from './language.mjs'
+import { NEEDS_MODEL } from '../src/local.mjs'
 import { defaults, Session } from '../src/session.mjs'
 import { showReport } from './activity.mjs'
 import { icons } from './icons.mjs'
@@ -9,14 +10,22 @@ import { anchors, bounds, canvasControls, perform, setupLab, cancelLab } from '.
 import { createLaunch, preferredBrain, dualDisclosure, DEFAULT_MODELS, LOCAL_URLS, findModels } from './launch.mjs'
 import { openMic, endMic } from './media.mjs'
 import { createPill } from './pill.mjs'
+import { createHub } from './hub.mjs'
 
 const $ = (id) => document.getElementById(id)
 const field = $('prompt')
 const native = window.sky
 const practiceHint = $('hint').textContent
+// These problems end with one switch in the system settings.
+const PERMISSIONS = {
+  '请在“隐私与安全性 → 辅助功能”中授权当前应用，然后重试': 'accessibility',
+  '无法获取主屏画面，请检查录屏权限': 'screen',
+  麦克风权限未开启: 'microphone',
+}
 let caps = {},
   cfg = { ...defaults },
   phase = 'idle',
+  asking = false, // An AI app waits for a yes or no.
   reviewId,
   region = null,
   settingsOpen = false
@@ -29,6 +38,7 @@ let acting,
   doing = '',
   countdown = 0,
   launch,
+  hub,
   desktopFromLaunch = false,
   probeVersion = 0,
   voiceState = 'idle',
@@ -105,7 +115,7 @@ function refresh() {
   )
   $('home').disabled = active || micOn || $('mic').disabled
   $('pause').hidden = !cfg.desktop || !['running', 'thinking'].includes(phase)
-  $('stop').hidden = !active
+  $('stop').hidden = !active || asking
   $('submit').hidden = active && !field.value.trim()
   $('submit').disabled = !field.value.trim()
   $('mic').setAttribute('aria-pressed', String(micOn))
@@ -161,6 +171,8 @@ function render(state) {
   clearInterval(countdownTimer)
   countdownTimer = null
   phase = state.phase
+  asking = !!state.ask
+  if (!['idle', 'done', 'error'].includes(phase)) hub?.close()
   // The first fresh desktop frame must mask the same panel bounds as the
   // draft, so the pill keeps its last size until this request has a result.
   if (
@@ -175,6 +187,15 @@ function render(state) {
   doing = state.text ? t(state.text) : ''
   if (!compactVoice && phase !== 'idle') spoken = ''
   showReport(state.report)
+  // Some problems have one button that solves them.
+  const needsModel = state.text === NEEDS_MODEL && !!hub
+  const page = phase === 'error' && (needsModel ? 'model' : caps.platform === 'darwin' && PERMISSIONS[state.text])
+  $('grant').hidden = !page
+  if (page) {
+    $('grant').dataset.page = page
+    $('grant').textContent = t(needsModel ? '连接 AI' : '打开系统设置')
+    $('activity').hidden = true
+  }
   const review = phase === 'review'
   if (review || phase === 'error') clearVoiceHints()
   $('feedback').dataset.phase = phase
@@ -185,13 +206,13 @@ function render(state) {
         ? {
             done: state.report?.requests.length ? 'Model reply  ·  ' : '',
             thinking: 'Observing  ·  ',
-            review: 'Review  ·  ',
+            review: state.ask ? '' : 'Review  ·  ',
             running: 'Acting  ·  ',
           }
         : {
             done: state.report?.requests.length ? '模型回复  ·  ' : '',
             thinking: '正在观察  ·  ',
-            review: '请确认  ·  ',
+            review: state.ask ? '' : '请确认  ·  ',
             running: '执行中  ·  ',
           })[phase] || ''
     const lead = document.createElement('span')
@@ -206,7 +227,8 @@ function render(state) {
   countdown = review && state.countdownMs > 0 ? state.countdownMs : 0
   if (review) {
     const ms = countdown
-    $('allow').textContent = t(ms ? '立即执行' : '确认执行')
+    $('allow').textContent = t(state.ask ? '允许' : ms ? '立即执行' : '确认执行')
+    $('deny').textContent = t(state.ask ? '以后再说' : '取消')
     if (ms) {
       const deadline = performance.now() + ms
       const tick = () => {
@@ -324,6 +346,7 @@ function configure(settings) {
   $('prompt').value = ''
   $('ink').replaceChildren()
   closeSettings()
+  if (!cfg.desktop) hub?.close()
   render({ phase: 'idle' })
   if (cfg.desktop || leaving) launch?.show(leaving && desktopFromLaunch && cfg.mode === 'local')
   // The floating pill rests until somebody needs it.
@@ -479,6 +502,7 @@ function notice() {
 
 function showSettings(desktop = cfg.desktop) {
   if (settingsOpen) return closeSettings()
+  hub?.close()
   call('pause')
   if (micOn || $('mic').disabled) call('mic', false)
   clearVoiceHints()
@@ -521,6 +545,7 @@ function submit(value) {
   field.value = ''
   if (cfg.desktop) field.blur()
   closeSettings()
+  hub?.close()
   refresh()
   call('submit', value).catch(report)
 }
@@ -546,6 +571,7 @@ function endListening() {
 }
 
 function openSpeechSetup() {
+  if (cfg.desktop && hub) return hub.open('voice')
   if (!settingsOpen) showSettings()
   $('voiceBox').scrollIntoView({ block: 'center' })
   if (!$('downloadVoice').hidden) $('downloadVoice').focus()
@@ -559,6 +585,7 @@ async function listen() {
     if (studio.active) studio.close()
     return openSpeechSetup()
   }
+  hub?.close()
   $('mic').disabled = true
   $('home').disabled = true
   spoken = ''
@@ -615,9 +642,25 @@ function event(op, data) {
       break
     case 'pill':
       pill.message(data)
+      if (data.shown) greet()
+      break
+    case 'connection':
+      connected(data)
+      break
+    case 'hub':
+      if (!cfg.desktop) {
+        if (!settingsOpen) showSettings()
+      } else if (hub) {
+        if (settingsOpen) closeSettings()
+        hub.open()
+      }
+      break
+    case 'practice':
+      openWindow().catch(report)
       break
     case 'error':
       if (studio.active) studio.status(t(data))
+      else if (!$('launch').hidden) launchProblem(data)
       else report(data)
       break
     case 'request':
@@ -681,6 +724,41 @@ function event(op, data) {
   }
 }
 
+// The first time the pill is on the screen, its card says hello.
+function greet() {
+  if (!hub || !caps.pillFirst || localStorage.getItem('met')) return
+  setTimeout(() => {
+    if (!cfg.desktop || phase !== 'idle' || settingsOpen || localStorage.getItem('met')) return
+    localStorage.setItem('met', 'yes')
+    hub.welcome()
+  }, 650)
+}
+
+// The main process uses another model now, or none.
+function connected(next) {
+  caps = next
+  refreshModels()
+  configure(caps.settings)
+  drawn(() => call('painted'))
+}
+
+// A model gets pictures only if the user has agreed to that before.
+const toPill = () =>
+  call('openPill', {
+    brain: preferredBrain(),
+    vision: localStorage.getItem('brain') !== null && localStorage.getItem('launchPath') !== 'none',
+  })
+async function openWindow(home = false) {
+  caps = await call('openWindow')
+  configure(caps.settings)
+  launch?.show(home)
+  drawn(() => call('painted'))
+}
+function launchProblem(message) {
+  $('launchError').textContent = connectionMessage(message)
+  $('launchError').hidden = false
+}
+
 // Two frames later the page is on the screen. A hidden window has no frames.
 function drawn(done) {
   const timer = setTimeout(finish, 100)
@@ -706,7 +784,7 @@ const pill = createPill({
     compact: compactVoice,
     mic: micOn || opening,
     live: micOn,
-    settings: settingsOpen,
+    settings: settingsOpen || !!hub?.shown,
     caption: captionText(),
   }),
 })
@@ -726,7 +804,8 @@ if (native) {
   document.body.classList.add('native', 'starting')
   document.querySelector('.traffic').hidden = false
   native.listen(event)
-  caps = await call('boot')
+  caps = await call('boot', en ? 'en' : 'zh')
+  if (caps.pillFirst) $('leave').firstChild.textContent = ($('leave').title = t('隐藏')) + ' '
   // Shortcuts can be changed with FREEDIVE_SHORTCUT, so name every modifier.
   const keyNames =
     caps.platform === 'darwin'
@@ -784,9 +863,10 @@ document.addEventListener('keydown', (e) => {
     return
   }
   if (e.key === 'Escape') {
-    if (settingsOpen) {
+    if (settingsOpen || hub?.shown) {
       e.preventDefault()
       closeSettings()
+      hub?.close()
       return
     }
     // The desktop driver owns the emergency stop, even while the panel has focus.
@@ -822,6 +902,7 @@ function resetProbe() {
 
 function refreshVoice() {
   launch?.refresh(caps, voiceState)
+  hub?.refresh()
   const busy = voiceState === 'loading'
   $('voiceLabel').textContent = caps.voice
     ? en
@@ -842,6 +923,23 @@ function refreshVoice() {
     note.textContent = en
       ? 'Download 134 MB from GitHub to recognize Mandarin and English locally. Typing works without it.'
       : '从 GitHub 下载 134 MB，在本机识别中文和英语。只打字可跳过。'
+}
+
+async function installVoice() {
+  voiceState = 'loading'
+  refreshVoice()
+  $('voiceNote').scrollIntoView({ block: 'nearest' })
+  try {
+    const info = await call('installVoice')
+    caps.voice = info.voice
+    voiceState = info.voice ? 'ready' : 'failed'
+  } catch {
+    voiceState = 'failed'
+  } finally {
+    refreshVoice()
+    refresh()
+    if (settingsOpen && !$('voiceNote').hidden) $('voiceNote').scrollIntoView({ block: 'nearest' })
+  }
 }
 
 function refreshModels() {
@@ -942,6 +1040,15 @@ if (native) {
       $('agentsOn').focus()
     },
   })
+  hub = createHub({
+    call,
+    state: () => ({ caps, cfg, voiceState }),
+    changed: () => pill.sync(),
+    connected,
+    install: installVoice,
+    settings: () => showSettings(),
+    practice: (home) => openWindow(home).catch(report),
+  })
   $('home').onclick = async () => {
     if (settingsOpen) closeSettings()
     if (cfg.mode !== 'local' || cfg.guide) await call('configure', { ...defaults })
@@ -950,7 +1057,7 @@ if (native) {
 }
 refreshModels()
 if (native) {
-  launch.show(!caps.settings.desktop)
+  launch.show(!caps.settings.desktop && caps.start !== 'pill')
   if (caps.settings.mode !== 'local' || caps.settings.desktop) configure(caps.settings)
   $('provider').onchange = () => {
     const provider = $('provider').value
@@ -1215,22 +1322,7 @@ if (native) {
   }
   $('refreshDoctor').onclick = loadDoctor
   $('setupVoice').onclick = openSpeechSetup
-  $('launchVoice').onclick = $('downloadVoice').onclick = async () => {
-    voiceState = 'loading'
-    refreshVoice()
-    $('voiceNote').scrollIntoView({ block: 'nearest' })
-    try {
-      const info = await call('installVoice')
-      caps.voice = info.voice
-      voiceState = info.voice ? 'ready' : 'failed'
-    } catch {
-      voiceState = 'failed'
-    } finally {
-      refreshVoice()
-      refresh()
-      if (settingsOpen && !$('voiceNote').hidden) $('voiceNote').scrollIntoView({ block: 'nearest' })
-    }
-  }
+  $('launchVoice').onclick = $('downloadVoice').onclick = installVoice
 }
 setupLab(
   () => {
@@ -1313,7 +1405,8 @@ $('guide').onchange = () => {
   $('continuous').checked = false
   notice()
 }
-for (const id of ['config', 'more']) $(id).onclick = () => showSettings()
+$('config').onclick = () => (settingsOpen || !cfg.desktop || !hub ? showSettings() : hub.toggle())
+$('more').onclick = () => showSettings()
 $('connection').onclick = () => {
   if (!native || cfg.desktop) return showSettings()
   if (!settingsOpen) showSettings()
@@ -1345,7 +1438,7 @@ $('runDemo').onclick = () => {
   // Use the ordinary local planner and practice cursor. Leave any draft in the input intact.
   call('submit', prompt).catch(report)
 }
-$('computer').onclick = () => showSettings(true)
+$('computer').onclick = () => (caps.pillFirst ? toPill().catch(report) : showSettings(true))
 $('crop').onclick = async () => {
   $('crop').disabled = true
   try {
@@ -1373,6 +1466,13 @@ $('dismiss').onclick = () => {
   $('feedback').hidden = true
   pill.sync()
 }
+$('grant').onclick = () => {
+  const { page } = $('grant').dataset
+  if (page === 'model') {
+    $('dismiss').click()
+    hub.open('model')
+  } else call('openSettings', page).catch(report)
+}
 $('allow').onclick = () => call('review', { id: reviewId, accept: true })
 $('deny').onclick = () => call('review', { id: reviewId, accept: false })
 $('pause').onclick = () => call('pause')
@@ -1393,6 +1493,13 @@ document.addEventListener('pointerdown', (e) => {
     !e.target.closest('#settings,#config,#connection,#computer,#more,#launchSettings,#panelBrain')
   )
     closeSettings()
+  if (hub?.shown && !e.target.closest('#hub,#config')) hub.close()
 })
 refresh()
 document.body.dataset.ready = 'yes'
+// No window comes first. The pill is the app.
+if (caps.start === 'pill')
+  toPill().catch((e) => {
+    launch.show(true)
+    launchProblem(e.message)
+  })

@@ -64,6 +64,9 @@ function spokenNumbers(text) {
   return best[words.length]
 }
 
+// The page offers to connect a model when it gets this answer.
+export const NEEDS_MODEL = '这需要 AI 模型。内置指令可以试试「向下滚动」或「新建标签页」。'
+
 export const spokenDigits = (text) =>
   text.replace(numberRun, (words) => spokenNumbers(words)?.join(', ') ?? words)
 
@@ -282,11 +285,7 @@ function single(text, anchors, voice) {
     }
     if (pos && target !== 'swatches') return [{ name: 'click', ...pos }]
   }
-  throw Error(
-    anchors
-      ? '本地模式支持换配色、改标题、收藏和标注。试试下方示例。'
-      : '试试「圈出 500,500 中心」「点击 250,400」或「向下滚动」。自然语言需要视觉模型。',
-  )
+  throw Error(anchors ? '本地模式支持换配色、改标题、收藏和标注。试试下方示例。' : NEEDS_MODEL)
 }
 
 export function planLocal(text, anchors, { voice = false } = {}) {

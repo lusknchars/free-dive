@@ -3,6 +3,36 @@ const requested =
 export const en = !requested.toLowerCase().startsWith('zh')
 
 const translations = {
+  允许: 'Allow',
+  以后再说: 'Not now',
+  隐藏: 'Hide',
+  关闭: 'Close',
+  语音输入: 'Voice',
+  '直接说，不用打字。语音只在本机识别。': 'Just talk. Your voice stays on this computer.',
+  '接入你的 AI 应用': 'Plug into your AI app',
+  '它可以使用这台电脑。每次点击都会先问你。': 'It can use this computer. You approve every click.',
+  其他应用: 'Other app',
+  '已复制。粘贴到任何 AI 应用的 MCP 设置中。': 'Copied. Paste it into the MCP settings of any AI app.',
+  '无法复制，请在全部设置中手动复制。': 'Could not copy. Open All settings and copy it by hand.',
+  '或使用自己的 AI 模型': 'Or use your own AI model',
+  添加: 'Add',
+  '连接 AI': 'Connect an AI',
+  'AI 模型': 'AI model',
+  连接: 'Connect',
+  '这是哪个服务的密钥？': 'Which service is this key from?',
+  'Ollama、LM Studio 或其他服务': 'Ollama, LM Studio or another service',
+  全部设置: 'All settings',
+  '退出 FreeDive': 'Quit FreeDive',
+  密钥已锁定: 'Your key is locked',
+  解锁: 'Unlock',
+  使用: 'Use it',
+  '所有内容都留在本机。': 'Everything stays on this computer.',
+  '密钥加密保存在本机。': 'The key is kept encrypted on this computer.',
+  '密钥仅本次运行有效。': 'The key lasts until you quit FreeDive.',
+  '已连接。点击小条，说出你想做的事。': 'Connected. Click the pill and say what to do.',
+  '点击小条，说出你想做的事，或直接打字。': 'Click the pill and say what to do. Or just type.',
+  'FreeDive 现在就在这个小条里。点击它，然后说话或打字。原来的窗口在“练习画布”里。':
+    'FreeDive now lives in this pill. Click it to talk or type. The big window is still there under Practice canvas.',
   '请提供 1 到 120 个字符的查找内容': 'Enter 1 to 120 characters to find.',
   '文字为空、过长或含有控制字符': 'Text is empty, too long or contains control characters.',
   '尚未执行操作，无法确认结果，请检查屏幕': 'No action was taken. Check the screen to confirm the result.',
@@ -285,8 +315,8 @@ const translations = {
   仅标注模式下不能操作界面: 'Desktop actions are disabled in Guide only mode.',
   '本地模式支持换配色、改标题、收藏和标注。试试下方示例。':
     'Try changing the palette, editing the title or circling Favorite.',
-  '试试「圈出 500,500 中心」「点击 250,400」或「向下滚动」。自然语言需要视觉模型。':
-    'Try “mark 500,500 Center”, “click 250,400” or “scroll down”. For natural language, switch to Vision.',
+  '这需要 AI 模型。内置指令可以试试「向下滚动」或「新建标签页」。':
+    'That needs an AI model. Built-in commands: try “scroll down” or “new tab”.',
   '运行 npm run voice:install 安装中英语音包': 'Install local speech with npm run voice:install',
   '无法确认目标窗口，已取消输入': 'Could not confirm the target window. Input cancelled.',
   '指令不完整，请补充': 'The request is incomplete. Please say the full command.',

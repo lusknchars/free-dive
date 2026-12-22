@@ -21,7 +21,7 @@ export function start(port = 4173) {
     const file = url
     if (
       !['HEAD', 'GET'].includes(req.method) ||
-      !/^\/(?:ui\/(?:index\.html|(?:style|ink|studio|pill)\.css|(?:app|launch|art|icons|language|lab|ink|media|activity|pill|studio|ripple|moon-art|poster-file)\.mjs|fonts\/bricolage-grotesque\.woff2)|src\/(?:actions|canvas-state|local|planning-turn|session|viewport|activity|fast)\.mjs)$/.test(
+      !/^\/(?:ui\/(?:index\.html|(?:style|ink|studio|pill)\.css|(?:app|launch|hub|keys|art|icons|language|lab|ink|media|activity|pill|studio|ripple|moon-art|poster-file)\.mjs|fonts\/bricolage-grotesque\.woff2)|src\/(?:actions|canvas-state|local|planning-turn|session|viewport|activity|fast)\.mjs)$/.test(
         file,
       )
     ) {

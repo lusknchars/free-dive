@@ -103,6 +103,36 @@ test('macOS checks process ownership before restoring focus and rejects its own 
   assert.deepEqual(env.events, [])
 })
 
+test('macOS asks for the permission only when FreeDive wants to click or type', () => {
+  const { env, monitor, api } = fixture()
+  const asked = []
+  let trusted = false
+  api.trusted = (prompt) => {
+    asked.push(prompt)
+    return trusted
+  }
+  const driver = openMac({ screen: monitor }, null, api)
+  // Opening the pill, watching the pointer and going back to an app need nothing.
+  driver.sample()
+  driver.activate(driver.foreground())
+  assert.deepEqual(asked, [])
+  const denied = /辅助功能/
+  assert.throws(() => driver.ready(), denied)
+  assert.deepEqual(asked, [false, true])
+  assert.throws(() => driver.button('left', true, { x: 1, y: 2 }, 1), denied)
+  assert.throws(() => driver.move({ x: 1, y: 2 }), denied)
+  assert.throws(() => driver.wheel(10), denied)
+  assert.throws(() => driver.key('enter'), denied)
+  assert.deepEqual(env.events, [])
+  // No restart is needed once the user has said yes, and nothing asks again.
+  trusted = true
+  asked.length = 0
+  driver.ready()
+  driver.wheel(10)
+  assert.deepEqual(asked, [false])
+  assert.deepEqual(env.events, [['wheel', -10]])
+})
+
 test('macOS shortcuts enforce the allowlist and refuse delivery while modifiers are held', () => {
   const { env, driver } = fixture()
   driver.key('primary+shift+z')
