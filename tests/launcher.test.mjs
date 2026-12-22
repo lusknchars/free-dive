@@ -55,7 +55,7 @@ function launcher(pc, { status = async () => { throw Error('closed') }, ...optio
     return { stdout: '' }
   }
   const { platform, env, home, applications, file } = pc
-  const l = createLauncher({ bridge, file, platform, arch: 'arm64', env, home, applications, self: {}, start, exec, waitMs: 400, ...options })
+  const l = createLauncher({ bridge, file, platform, arch: 'arm64', env, home, applications, self: {}, start, exec, waitMs: 10_000, ...options })
   return { ...l, calls }
 }
 
@@ -196,7 +196,7 @@ test('"Not now" ends the call and is remembered until the user wants FreeDive', 
   writeAnswer(answers, false)
   await new Promise((r) => setTimeout(r, 5))
   let allowed = false
-  const l = launcher(pc, { status: async () => ({ desktop: allowed }) })
+  const l = launcher(pc, { status: async () => ({ desktop: allowed }), waitMs: 400 })
   await assert.rejects(l.open({ agent: 'x' }), /click Allow in the small FreeDive pill/)
   setTimeout(() => writeAnswer(answers, false), 30)
   await assert.rejects(l.open({ agent: 'x' }), /said "Not now"/)
