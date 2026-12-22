@@ -285,8 +285,9 @@ async function buildLinux(dir) {
   const app = extractElectron(payload)
   const binary = join(payload, 'free-dive')
   renameSync(join(payload, 'electron'), binary)
-  for (const f of [binary, join(payload, 'chrome-sandbox'), join(payload, 'chrome_crashpad_handler')])
-    chmodSync(f, 0o755)
+  for (const f of [binary, join(payload, 'chrome_crashpad_handler')]) chmodSync(f, 0o755)
+  // Ubuntu 23.10 and newer only allow Chromium's sandbox through this set-user-ID helper.
+  chmodSync(join(payload, 'chrome-sandbox'), 0o4755)
   smoke(binary, app)
   write(
     join(payload, 'install-voice'),
