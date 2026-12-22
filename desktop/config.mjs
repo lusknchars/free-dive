@@ -149,6 +149,8 @@ export function loadConfig(file, env = process.env) {
     voicePath: opts.FREEDIVE_ASR_DIR,
     shortcuts: shortcutList(opts.FREEDIVE_SHORTCUT, DEFAULT_SHORTCUTS),
     voiceShortcuts: shortcutList(opts.FREEDIVE_VOICE_SHORTCUT, DEFAULT_VOICE_SHORTCUTS),
+    // The floating pill, or the big window of the practice canvas.
+    start: opts.FREEDIVE_START?.trim().toLowerCase() === 'window' ? 'window' : 'pill',
   }
 }
 

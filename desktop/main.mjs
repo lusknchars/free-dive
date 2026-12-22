@@ -71,9 +71,6 @@ const {
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 adoptLegacyEnv(process.env)
 
-// FreeDive lives in its floating pill. Checks, and people who prefer the big
-// window, can start with that one instead.
-const pillFirst = process.env.FREEDIVE_START !== 'window' && !process.argv.includes('--window')
 // A second start only wakes the FreeDive that is already there.
 if (!app.requestSingleInstanceLock({ agent: agentName(process.argv) })) {
   app.exit(0)
@@ -82,6 +79,9 @@ if (!app.requestSingleInstanceLock({ agent: agentName(process.argv) })) {
 const settingsFile = join(app.getPath('userData'), 'settings.env')
 adoptSettingsFile(settingsFile)
 const base = loadConfig(join(root, '.env'))
+// FreeDive lives in its floating pill. Checks, and people who prefer the big
+// window, can start with that one instead.
+const pillFirst = base.start !== 'window' && !process.argv.includes('--window')
 const development = await developmentDecisions(base, app.isPackaged)
 const goalVerifier = createGoalVerifier(base, development)
 const fastProvider = decisionProvider(base, development)
