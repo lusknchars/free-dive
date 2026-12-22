@@ -45,6 +45,9 @@ export const ocrTarget = Symbol('OCR target')
 // Set when the accessibility tree, not OCR, found the label. The check after
 // hovering then asks the same source, so the two readings are comparable.
 export const treeTarget = Symbol('accessibility target')
+// Why this step needs its own yes: a key of `reasons` in risk.mjs. Set when the
+// screen shows a risky question, or when a check of the step found a risk.
+export const caution = Symbol('caution')
 
 export const visibleOnly = new Set(['mark', 'arrow', 'draw', 'clear', 'wait', 'done'])
 const pointerActions = new Set(['move', 'click', 'doubleClick', 'rightClick', 'drag', 'mark', 'arrow'])
@@ -125,6 +128,7 @@ export function action(input) {
   if (input.review) a.review = string(input.review, 160)
   if (input[ocrTarget]) a[ocrTarget] = input[ocrTarget]
   if (input[treeTarget]) a[treeTarget] = true
+  if (input[caution]) a[caution] = input[caution]
   return a
 }
 
