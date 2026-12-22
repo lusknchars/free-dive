@@ -239,12 +239,8 @@
         <p class="agentsText">让 Claude、Cursor、Codex、VS Code 等 AI 应用通过 FreeDive 查看屏幕并操作电脑。每次点击仍需你确认。</p>
         <label class="setting" for="agentsOn">允许 AI 应用使用 FreeDive<input type="checkbox" id="agentsOn"></label>
         <p id="agentsStatus" role="status"></p>
-        <p class="agentsHead">一键添加</p>
-        <div class="agentsButtons">
-          <button type="button" class="outline" data-app="claudeDesktop">Claude Desktop</button>
-          <button type="button" class="outline" data-app="cursor">Cursor</button>
-          <button type="button" class="outline" data-app="codex">Codex</button>
-        </div>
+        <p class="agentsHead" id="agentsHead">一键添加</p>
+        <div class="agentsButtons" id="agentsApps"></div>
         <p class="agentsHead">或复制设置</p>
         <div class="agentsButtons">
           <button type="button" data-copy="claudeCode">Claude Code</button>
@@ -255,7 +251,7 @@
         <pre id="agentSnippet" hidden></pre>
         <ol class="agentsSteps">
           <li>添加后重启那个 AI 应用。</li>
-          <li>在 FreeDive 中点击“控制电脑”。</li>
+          <li>如果小条询问，请点击“允许”。</li>
           <li>在 AI 应用里说：“用 FreeDive 打开下载文件夹”。</li>
         </ol>
       </details>

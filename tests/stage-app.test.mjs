@@ -6,11 +6,11 @@ import { join, normalize } from 'node:path'
 import { build } from 'esbuild'
 import { manifest, root, stageApp } from '../tools/stage-app.mjs'
 
-test('the desktop package includes all local imports of the app, speech worker and accessibility helper', async () => {
+test('the desktop package includes all local imports of the app, its MCP server and its helpers', async () => {
   const files = new Set(stageApp(process.platform + '-' + process.arch))
   const { metafile } = await build({
     absWorkingDir: root,
-    entryPoints: [manifest.main, 'desktop/speech-worker.mjs', 'desktop/accessibility-helper.mjs'],
+    entryPoints: [manifest.main, 'desktop/mcp.mjs', 'desktop/speech-worker.mjs', 'desktop/accessibility-helper.mjs'],
     platform: 'node',
     format: 'esm',
     packages: 'external',

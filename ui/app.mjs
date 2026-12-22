@@ -10,7 +10,7 @@ import { anchors, bounds, canvasControls, perform, setupLab, cancelLab } from '.
 import { createLaunch, preferredBrain, dualDisclosure, DEFAULT_MODELS, LOCAL_URLS, findModels } from './launch.mjs'
 import { openMic, endMic } from './media.mjs'
 import { createPill } from './pill.mjs'
-import { createHub } from './hub.mjs'
+import { agentButtons, agentMessage, createHub } from './hub.mjs'
 
 const $ = (id) => document.getElementById(id)
 const field = $('prompt')
@@ -37,6 +37,7 @@ let acting,
   spokenTimer,
   doing = '',
   countdown = 0,
+  lastSeen = { agent: '', at: -Infinity },
   launch,
   hub,
   desktopFromLaunch = false,
@@ -201,22 +202,23 @@ function render(state) {
   $('feedback').dataset.phase = phase
   $('feedback').hidden = compactVoice || !state.text
   if (state.text) {
-    const prefix =
-      (en
-        ? {
-            done: state.report?.requests.length ? 'Model reply  ·  ' : '',
-            thinking: 'Observing  ·  ',
-            review: state.ask ? '' : 'Review  ·  ',
-            running: 'Acting  ·  ',
-          }
-        : {
-            done: state.report?.requests.length ? '模型回复  ·  ' : '',
-            thinking: '正在观察  ·  ',
-            review: state.ask ? '' : '请确认  ·  ',
-            running: '执行中  ·  ',
-          })[phase] || ''
+    const prefix = en
+      ? {
+          done: state.report?.requests.length ? 'Model reply' : '',
+          thinking: 'Observing',
+          review: state.ask ? '' : 'Review',
+          running: 'Acting',
+        }
+      : {
+          done: state.report?.requests.length ? '模型回复' : '',
+          thinking: '正在观察',
+          review: state.ask ? '' : '请确认',
+          running: '执行中',
+        }
+    // For steps from an AI app its name says more.
+    const first = state.agent || prefix[phase]
     const lead = document.createElement('span')
-    lead.textContent = prefix
+    lead.textContent = first ? first + '  ·  ' : ''
     $('status').replaceChildren(lead, t(state.text))
     $('status').title = state.text
   }
@@ -243,7 +245,7 @@ function render(state) {
       $('why').textContent = t(state.review || '请检查执行目标和内容。')
     }
   }
-  if (!state.report?.requests.length && ['done', 'idle'].includes(phase) && state.text?.length < 28)
+  if (!state.report?.requests.length && ['done', 'idle'].includes(phase) && (state.brief || state.text?.length < 28))
     hideTimer = setTimeout(() => {
       if ($('activity').open) return
       $('feedback').hidden = true
@@ -254,6 +256,16 @@ function render(state) {
 
 function report(e) {
   render({ phase: 'error', text: e.message || String(e) })
+}
+
+// An AI app has looked at the screen. The pill blinks each time, and once in a
+// while it says who it was.
+function looked(agent) {
+  const now = performance.now()
+  const known = agent === lastSeen.agent && now - lastSeen.at < 60000
+  lastSeen = { agent, at: now }
+  if (pill.glance() && !known)
+    render({ phase: 'idle', brief: true, text: en ? `${agent} is looking at your screen` : `${agent} 正在查看你的屏幕` })
 }
 
 function modeChoice(settings) {
@@ -643,6 +655,7 @@ function event(op, data) {
     case 'pill':
       pill.message(data)
       if (data.shown) greet()
+      if (data.seen) looked(data.seen)
       break
     case 'connection':
       connected(data)
@@ -1198,7 +1211,7 @@ if (native) {
     }
   }
   // AI apps (MCP clients) such as Claude, Cursor, Codex and VS Code.
-  const agentApps = { claudeDesktop: 'Claude Desktop', cursor: 'Cursor', codex: 'Codex' }
+  let plugging = false
   function showAgents(status) {
     const on = !!status.enabled
     $('agentsOn').checked = on
@@ -1208,14 +1221,12 @@ if (native) {
     $('agentsStatus').textContent = status.managed
       ? t('由 FREEDIVE_MCP_PORT 环境变量管理。')
       : on
-        ? t('FreeDive 打开时，已添加的 AI 应用可以连接。')
-        : t('AI 应用现在无法使用 FreeDive。')
-    for (const button of document.querySelectorAll('#agentsBox [data-app]')) {
-      const found = !!status.apps?.[button.dataset.app]
-      button.textContent = (en ? 'Add to ' : '添加到 ') + agentApps[button.dataset.app]
-      button.disabled = !found
-      button.title = found ? '' : t('这台电脑上没有找到这个应用')
-    }
+        ? t('已添加的 AI 应用可以使用 FreeDive，需要时会打开它。')
+        : t('AI 应用下次使用前会先问你。')
+    const buttons = agentButtons(status, plugging, plugIn)
+    $('agentsApps').replaceChildren(...buttons)
+    $('agentsHead').hidden = !buttons.length
+    icons($('agentsApps'))
   }
   async function loadAgents() {
     try {
@@ -1242,29 +1253,21 @@ if (native) {
       loadAgents()
     }
   }
-  for (const button of document.querySelectorAll('#agentsBox [data-app]'))
-    button.onclick = async () => {
-      const app = button.dataset.app
-      button.disabled = true
-      $('agentSnippet').hidden = true
-      try {
-        const code = await call('addAgent', app)
-        const name = agentApps[app]
-        const messages = {
-          added: en ? `Added to ${name}. Restart ${name} to use FreeDive.` : `已添加到 ${name}。重启 ${name} 后即可使用 FreeDive。`,
-          updated: en ? `${name} already had FreeDive. Updated it.` : `${name} 已有 FreeDive，已更新。`,
-          missing: en ? `${name} was not found on this computer.` : `这台电脑上没有找到 ${name}。`,
-          unreadable: en
-            ? `Could not safely change the ${name} settings file. Copy the JSON below and add it yourself.`
-            : `无法安全修改 ${name} 的设置文件。请复制下方 JSON 手动添加。`,
-        }
-        agentResult(messages[code] ?? messages.unreadable, code !== 'added' && code !== 'updated')
-      } catch (e) {
-        agentResult(connectionMessage(e.message), true)
-      } finally {
-        await loadAgents()
-      }
+  async function plugIn(app) {
+    if (plugging) return
+    plugging = true
+    for (const button of $('agentsApps').children) button.disabled = true
+    $('agentSnippet').hidden = true
+    try {
+      const { text, error } = agentMessage(app, await call('addAgent', app))
+      agentResult(text, error)
+    } catch (e) {
+      agentResult(connectionMessage(e.message), true)
+    } finally {
+      plugging = false
+      await loadAgents()
     }
+  }
   for (const button of document.querySelectorAll('#agentsBox [data-copy]'))
     button.onclick = async () => {
       const key = button.dataset.copy

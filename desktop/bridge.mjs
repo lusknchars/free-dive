@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { createServer } from 'node:http'
 import { action } from '../src/actions.mjs'
+import { plainName } from './agents.mjs'
 
 const MAX_BODY = 64 * 1024
 export const overlayActions = new Set(['mark', 'arrow', 'draw', 'clear'])
@@ -13,6 +14,15 @@ function authorized(req, expected) {
   const header = req.headers.authorization || ''
   if (!header.startsWith('Bearer ')) return false
   return timingSafeEqual(digest(header.slice(7)), expected)
+}
+
+// The AI app that sends the request. The name is only shown to the user.
+function caller(req) {
+  try {
+    return { agent: plainName(decodeURIComponent(req.headers['x-freedive-agent'] ?? '')) }
+  } catch {
+    return { agent: '' }
+  }
 }
 
 function readJson(req) {
@@ -63,6 +73,7 @@ export function startBridge({
   token,
   host = '127.0.0.1',
   status,
+  start,
   observe,
   annotate,
   act,
@@ -82,11 +93,16 @@ export function startBridge({
     })
     try {
       const path = new URL(req.url || '/', 'http://127.0.0.1').pathname
+      const from = caller(req)
       if (req.method === 'GET' && path === '/v1/status') {
         return send(res, 200, { ok: true, ...(await status?.()) })
       }
+      if (req.method === 'POST' && path === '/v1/start' && start) {
+        await start(from)
+        return send(res, 200, { ok: true })
+      }
       if (req.method === 'GET' && path === '/v1/observe') {
-        const image = await observe(ac.signal)
+        const image = await observe(ac.signal, from)
         return send(res, 200, { ok: true, image })
       }
       if (req.method === 'POST' && path === '/v1/annotate') {
@@ -97,7 +113,7 @@ export function startBridge({
         if (list.some((a) => !overlayActions.has(a.name))) {
           return send(res, 400, { error: 'Only mark, arrow, draw and clear actions are allowed' })
         }
-        for (const item of list) await annotate(item)
+        for (const item of list) await annotate(item, from)
         return send(res, 200, { ok: true, count: list.length })
       }
       if (req.method === 'POST' && path === '/v1/act') {
@@ -106,19 +122,19 @@ export function startBridge({
           return send(res, 400, { error: 'Provide either actions or command, not both' })
         if (typeof body.command === 'string' && body.command.trim()) {
           if (!submit) return send(res, 400, { error: 'Command submission is unavailable on this bridge' })
-          const state = await submit(body.command.trim())
+          const state = await submit(body.command.trim(), from)
           return send(res, 200, { ok: true, command: body.command.trim(), state })
         }
         if (!Array.isArray(body.actions) || !body.actions.length || body.actions.length > 8) {
           return send(res, 400, { error: 'Expected 1 to 8 actions or a command string' })
         }
         const list = body.actions.map(action)
-        const state = await act(list, typeof body.goal === 'string' ? body.goal : 'MCP action')
+        const state = await act(list, typeof body.goal === 'string' ? body.goal : 'MCP action', from)
         return send(res, 200, { ok: true, count: list.length, state })
       }
       if (req.method === 'POST' && path === '/v1/stop') {
         const body = await readJson(req)
-        await stop({ clear: body.clear !== false })
+        await stop({ clear: body.clear !== false, ...(Number.isInteger(body.job) && { job: body.job }) })
         return send(res, 200, { ok: true })
       }
       return send(res, 404, { error: 'Not found' })

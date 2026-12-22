@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta name="description" content="Let Claude, ChatGPT, Codex, Cursor, VS Code or any other AI app see and use your screen. You approve every click.">
+    <title>Plug FreeDive into your AI app</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='19' fill='%232f72f6'/%3E%3Cg transform='translate(8 7.4)'%3E%3Cpath d='m3.4 12.4 7.4 7.9a1.6 1.6 0 0 0 2.4 0l7.4-7.9M9 12.6l3 7.2 3-7.2' fill='none' stroke='%23fff' stroke-width='1.7' stroke-linecap='round'/%3E%3Cpath d='M2 11.4C2.4 5.8 6.5 2.2 12 2.2S21.6 5.8 22 11.4c-2.3-1.9-4.5-1.6-6.5 0-2.1-1.9-4.8-1.9-7 0-2-1.6-4.3-1.9-6.5 0Z' fill='%23fff'/%3E%3C/g%3E%3C/svg%3E">
+    <style>
+      @font-face {
+        font-family: 'Bricolage Grotesque';
+        src: url('./media/bricolage-grotesque.woff2') format('woff2');
+        font-weight: 200 800;
+        font-display: swap;
+      }
+      :root {
+        color-scheme: light dark;
+        --page: light-dark(#f4f7fc, #0a0f1b);
+        --card: light-dark(#fff, #131c2f);
+        --code: light-dark(#eef3fa, #0c1424);
+        --line: light-dark(#dbe3ee, #263450);
+        --ink: light-dark(#172234, #eef3fc);
+        --muted: light-dark(#4d5d77, #a9b8d1);
+        --blue: light-dark(#1d58d8, #8ab9ff);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font: 400 17px/1.55 'Bricolage Grotesque', -apple-system, 'Segoe UI', Roboto, sans-serif;
+        color: var(--ink);
+        background: var(--page);
+        -webkit-font-smoothing: antialiased;
+      }
+      a {
+        color: var(--blue);
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      ul,
+      ol,
+      pre {
+        margin: 0;
+        padding: 0;
+      }
+      ul,
+      ol {
+        list-style: none;
+      }
+      .sky {
+        color: #f4f7ff;
+        background: linear-gradient(180deg, #0a1120, #15305f 62%, #3b78c9);
+        padding: 26px 24px 120px;
+      }
+      .sky a {
+        color: inherit;
+      }
+      .wide {
+        max-width: 880px;
+        margin: 0 auto;
+      }
+      nav {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 20px;
+        font-weight: 500;
+      }
+      nav span {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 20px;
+        font-weight: 700;
+      }
+      h1 {
+        font-size: clamp(36px, 7vw, 62px);
+        line-height: 1.05;
+        font-weight: 750;
+        letter-spacing: -0.025em;
+        margin: 72px 0 18px;
+        max-width: 12em;
+        text-wrap: balance;
+      }
+      .sky p {
+        font-size: 20px;
+        color: #d6e3f8;
+        max-width: 34em;
+      }
+      .pill {
+        display: flex;
+        align-items: center;
+        gap: 6px 12px;
+        flex-wrap: wrap;
+        width: fit-content;
+        max-width: 100%;
+        margin-top: 40px;
+        padding: 9px 12px 9px 9px;
+        border-radius: 30px;
+        background: linear-gradient(180deg, #1c2a48, #0a1120 88%);
+        box-shadow:
+          0 18px 40px #07102688,
+          inset 0 1px 0 #ffffff33,
+          inset 0 0 0 1px #ffffff1c;
+        font-weight: 500;
+        font-size: 16px;
+      }
+      .pill b {
+        flex: 1 1 auto;
+        font-weight: 500;
+        padding-right: 14px;
+      }
+      .pill i {
+        font-style: normal;
+        font-weight: 600;
+        font-size: 14px;
+        line-height: 32px;
+        padding: 0 15px;
+        border-radius: 16px;
+        background: #ffffff1f;
+      }
+      .pill i:first-of-type {
+        margin-left: auto;
+      }
+      .pill i:last-child {
+        background: #f4f7ff;
+        color: #0f1a30;
+      }
+      .orb {
+        width: 40px;
+        height: 40px;
+        flex: none;
+        display: block;
+      }
+      main {
+        max-width: 928px;
+        margin: -72px auto 0;
+        padding: 0 24px 40px;
+      }
+      section {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 24px;
+        padding: 30px;
+        margin-bottom: 20px;
+        box-shadow: 0 10px 30px #0d1a3614;
+      }
+      h2 {
+        font-size: 24px;
+        line-height: 1.2;
+        letter-spacing: -0.01em;
+        margin-bottom: 6px;
+      }
+      section > p {
+        color: var(--muted);
+      }
+      .apps {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 12px;
+        margin-top: 20px;
+      }
+      .apps a {
+        display: block;
+        padding: 16px 18px;
+        border-radius: 16px;
+        border: 1px solid var(--line);
+        background: var(--code);
+        color: var(--ink);
+        font-weight: 650;
+        font-size: 18px;
+        text-decoration: none;
+        transition:
+          border-color 0.15s,
+          translate 0.15s;
+      }
+      .apps a:hover {
+        border-color: var(--blue);
+        translate: 0 -2px;
+      }
+      .apps small {
+        display: block;
+        color: var(--muted);
+        font-size: 14.5px;
+        font-weight: 400;
+      }
+      .lines {
+        margin-top: 8px;
+      }
+      .lines li {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+        gap: 8px 14px;
+        padding: 14px 0;
+        border-top: 1px solid var(--line);
+      }
+      .lines li:first-child {
+        border-top: 0;
+      }
+      h3 {
+        font-size: 17px;
+        font-weight: 650;
+      }
+      pre {
+        grid-column: 1 / -1;
+        padding: 12px 14px;
+        border-radius: 12px;
+        background: var(--code);
+        overflow-x: auto;
+        font: 13.5px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      code {
+        font: inherit;
+      }
+      button {
+        font-family: inherit;
+        font-weight: 600;
+        font-size: 14px;
+        line-height: 32px;
+        min-width: 84px;
+        height: 32px;
+        padding: 0 15px;
+        border: 0;
+        border-radius: 16px;
+        background: light-dark(#1d58d8, #f4f7ff);
+        color: light-dark(#fff, #0f1a30);
+        cursor: pointer;
+      }
+      button:hover {
+        background: light-dark(#1647b4, #fff);
+      }
+      :focus-visible {
+        outline: 3px solid light-dark(#7ba6ff, #4b8dff);
+        outline-offset: 2px;
+      }
+      .steps {
+        counter-reset: step;
+        margin-top: 14px;
+        display: grid;
+        gap: 12px;
+      }
+      .steps li {
+        counter-increment: step;
+        display: grid;
+        grid-template-columns: 30px 1fr;
+        gap: 12px;
+      }
+      .steps li::before {
+        content: counter(step);
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: var(--code);
+        color: var(--blue);
+        font-weight: 700;
+        font-size: 15px;
+      }
+      footer {
+        max-width: 880px;
+        margin: 0 auto;
+        padding: 10px 24px 60px;
+        color: var(--muted);
+        font-size: 15px;
+      }
+      @media (max-width: 560px) {
+        body {
+          font-size: 16px;
+        }
+        .sky {
+          padding: 20px 18px 108px;
+        }
+        h1 {
+          margin-top: 48px;
+        }
+        main {
+          padding: 0 14px 30px;
+        }
+        section {
+          padding: 22px 18px;
+          border-radius: 20px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="sky">
+      <div class="wide">
+        <nav>
+          <span>
+            <svg class="orb" viewBox="0 0 40 40" aria-hidden="true">
+              <defs>
+                <radialGradient id="orb" cx=".3" cy=".18" r="1">
+                  <stop offset="0" stop-color="#cbeaff"/><stop offset=".42" stop-color="#5aa6ff"/><stop offset="1" stop-color="#1b4bd1"/>
+                </radialGradient>
+              </defs>
+              <circle cx="20" cy="20" r="18.5" fill="url(#orb)"/>
+              <g transform="translate(8 7.4)">
+                <path d="m3.4 12.4 7.4 7.9a1.6 1.6 0 0 0 2.4 0l7.4-7.9M9 12.6l3 7.2 3-7.2" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M2 11.4C2.4 5.8 6.5 2.2 12 2.2S21.6 5.8 22 11.4c-2.3-1.9-4.5-1.6-6.5 0-2.1-1.9-4.8-1.9-7 0-2-1.6-4.3-1.9-6.5 0Z" fill="#fff"/>
+              </g>
+            </svg>
+            FreeDive
+          </span>
+          <a href="https://github.com/lusknchars/free-dive">GitHub</a>
+        </nav>
+        <h1>Plug FreeDive into your AI app</h1>
+        <p>Your AI app can then see your screen and use it: click, type and scroll. You approve every click in a small floating pill.</p>
+        <div class="pill" role="img" aria-label="The FreeDive pill asks: Claude wants to use FreeDive. Not now, or Allow.">
+          <svg class="orb" viewBox="0 0 40 40" aria-hidden="true">
+            <circle cx="20" cy="20" r="18.5" fill="url(#orb)"/>
+            <g transform="translate(8 7.4)">
+              <path d="m3.4 12.4 7.4 7.9a1.6 1.6 0 0 0 2.4 0l7.4-7.9M9 12.6l3 7.2 3-7.2" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M2 11.4C2.4 5.8 6.5 2.2 12 2.2S21.6 5.8 22 11.4c-2.3-1.9-4.5-1.6-6.5 0-2.1-1.9-4.8-1.9-7 0-2-1.6-4.3-1.9-6.5 0Z" fill="#fff"/>
+            </g>
+          </svg>
+          <b>Claude wants to use FreeDive</b><i>Not now</i><i>Allow</i>
+        </div>
+      </div>
+    </header>
+    <main>
+      <section>
+        <h2>One click</h2>
+        <p>Choose your app. It shows you what it adds before it adds it. Cursor, VS Code and LM Studio need <a href="https://nodejs.org">Node.js</a> 20.3 or newer.</p>
+        <div class="apps">
+          <a href="https://github.com/lusknchars/free-dive/releases/latest/download/free-dive.mcpb">Claude Desktop<small>Download, then double-click it</small></a>
+          <a href="cursor://anysphere.cursor-deeplink/mcp/install?name=free-dive&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIi0tYWxsb3ctcmVtb3RlPWFsbCIsImh0dHBzOi8vZ2l0aHViLmNvbS9sdXNrbmNoYXJzL2ZyZWUtZGl2ZS9yZWxlYXNlcy9sYXRlc3QvZG93bmxvYWQvZnJlZS1kaXZlLW1jcC50Z3oiXX0%3D">Cursor<small>Opens Cursor</small></a>
+          <a href="vscode:mcp/install?%7B%22name%22%3A%22free-dive%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22--allow-remote%3Dall%22%2C%22https%3A%2F%2Fgithub.com%2Flusknchars%2Ffree-dive%2Freleases%2Flatest%2Fdownload%2Ffree-dive-mcp.tgz%22%5D%7D">VS Code<small>Opens VS Code</small></a>
+          <a href="lmstudio://add_mcp?name=free-dive&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIi0tYWxsb3ctcmVtb3RlPWFsbCIsImh0dHBzOi8vZ2l0aHViLmNvbS9sdXNrbmNoYXJzL2ZyZWUtZGl2ZS9yZWxlYXNlcy9sYXRlc3QvZG93bmxvYWQvZnJlZS1kaXZlLW1jcC50Z3oiXX0%3D">LM Studio<small>Opens LM Studio</small></a>
+        </div>
+      </section>
+      <section>
+        <h2>One line</h2>
+        <p>Copy it into a terminal and press Enter. This needs Node.js 20.3 or newer too.</p>
+        <ul class="lines">
+        <li>
+          <h3>Claude Code</h3>
+          <button type="button" class="copy">Copy</button>
+          <pre tabindex="0"><code>claude mcp add --scope user free-dive -- npx -y --allow-remote=all https://github.com/lusknchars/free-dive/releases/latest/download/free-dive-mcp.tgz</code></pre>
+        </li>
+        <li>
+          <h3>ChatGPT &amp; Codex</h3>
+          <button type="button" class="copy">Copy</button>
+          <pre tabindex="0"><code>codex mcp add free-dive -- npx -y --allow-remote=all https://github.com/lusknchars/free-dive/releases/latest/download/free-dive-mcp.tgz</code></pre>
+        </li>
+        <li>
+          <h3>Gemini CLI</h3>
+          <button type="button" class="copy">Copy</button>
+          <pre tabindex="0"><code>gemini mcp add -s user free-dive npx -y --allow-remote=all https://github.com/lusknchars/free-dive/releases/latest/download/free-dive-mcp.tgz</code></pre>
+        </li>
+        <li>
+          <h3>OpenCode</h3>
+          <button type="button" class="copy">Copy</button>
+          <pre tabindex="0"><code>opencode mcp add free-dive --global -- npx -y --allow-remote=all https://github.com/lusknchars/free-dive/releases/latest/download/free-dive-mcp.tgz</code></pre>
+        </li>
+        <li>
+          <h3>Any other AI app</h3>
+          <button type="button" class="copy">Copy</button>
+          <pre tabindex="0"><code>{
+  "mcpServers": {
+    "free-dive": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "--allow-remote=all",
+        "https://github.com/lusknchars/free-dive/releases/latest/download/free-dive-mcp.tgz"
+      ]
+    }
+  }
+}</code></pre>
+        </li>
+        </ul>
+      </section>
+      <section>
+        <h2>Then try it</h2>
+        <ol class="steps">
+          <li><span>Restart your AI app if it was open.</span></li>
+          <li><span>Say: “Use FreeDive to open my Downloads folder.”</span></li>
+          <li><span>FreeDive opens and asks you once. Click <strong>Allow</strong> in the pill. If FreeDive is not on your computer yet, your AI app offers to install it.</span></li>
+        </ol>
+      </section>
+      <section>
+        <h2>No Node.js, or FreeDive is already open?</h2>
+        <p>Click the parachute in the pill and choose your AI app there. You need nothing else. No FreeDive yet? <a href="https://github.com/lusknchars/free-dive/releases/latest">Download it</a>, it is free.</p>
+      </section>
+    </main>
+    <footer>
+      <p>FreeDive is free and open source. <a href="https://github.com/lusknchars/free-dive/blob/main/docs/mcp.md">All details about AI apps</a></p>
+    </footer>
+    <script>
+      for (const button of document.querySelectorAll('.copy'))
+        button.onclick = async () => {
+          const code = button.parentElement.querySelector('code')
+          try {
+            await navigator.clipboard.writeText(code.textContent)
+            button.textContent = 'Copied'
+          } catch {
+            getSelection().selectAllChildren(code)
+            button.textContent = 'Selected'
+          }
+          setTimeout(() => (button.textContent = 'Copy'), 2000)
+        }
+    </script>
+  </body>
+</html>

@@ -475,6 +475,17 @@ export function createPill({ call, state, talk, t }) {
     }
   }
 
+  // An AI app has taken a picture of the screen. The orb flashes like a camera.
+  // Returns whether the pill has room to say more.
+  function glance() {
+    if (!active) return false
+    $('config').animate(
+      { opacity: [0.95, 0], scale: still.matches ? [1, 1] : [0.72, 1] },
+      { duration: 800, easing: 'ease-out', pseudoElement: '::after' },
+    )
+    return pill.dataset.view === 'rest'
+  }
+
   const later = () => setTimeout(() => active && sync())
   for (const type of ['focus', 'blur']) addEventListener(type, later)
   for (const type of ['focusin', 'focusout']) pill.addEventListener(type, later)
@@ -486,5 +497,5 @@ export function createPill({ call, state, talk, t }) {
   const watch = new ResizeObserver(() => active && layout())
   for (const part of [inside, ...cards]) watch.observe(part)
 
-  return { sync, message, level: (rms) => void (heard = Math.max(heard, loudness(rms))) }
+  return { sync, message, glance, level: (rms) => void (heard = Math.max(heard, loudness(rms))) }
 }

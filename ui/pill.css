@@ -239,6 +239,17 @@
   opacity: 1;
 }
 
+/* The flash when an AI app takes a picture of the screen. */
+.orb::after {
+  content: '';
+  position: absolute;
+  inset: 1.5px;
+  border-radius: 50%;
+  background: radial-gradient(#fff 25%, #dcebff 60%, #82b8ff);
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* It listens: the sky glows with the voice. */
 [data-mood='listen'] .orb::before {
   content: '';
@@ -874,8 +885,7 @@ kbd {
   background: #ffffff2e;
   color: white;
 }
-.hubChips,
-#hubApps {
+.hubChips {
   flex-wrap: wrap;
 }
 #hubApps {

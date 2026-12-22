@@ -12,8 +12,49 @@ export const AGENT_NAMES = {
   claudeCode: 'Claude Code',
   claudeDesktop: 'Claude Desktop',
   cursor: 'Cursor',
-  codex: 'Codex',
+  codex: 'ChatGPT & Codex',
   vscode: 'VS Code',
+  gemini: 'Gemini CLI',
+  lmstudio: 'LM Studio',
+}
+
+/** One button for every AI app on this computer. A tick shows where FreeDive is in it. */
+export const agentButtons = ({ apps = {}, added = {} }, busy, plug) =>
+  Object.keys(AGENT_NAMES)
+    .filter((app) => apps[app])
+    .map((app) => {
+      const button = document.createElement('button')
+      const icon = document.createElement('i')
+      icon.dataset.icon = added[app] ? 'check' : 'plus'
+      button.type = 'button'
+      button.dataset.app = app
+      button.disabled = busy
+      button.setAttribute('aria-pressed', String(!!added[app]))
+      button.append(icon, AGENT_NAMES[app])
+      button.onclick = () => plug(app)
+      return button
+    })
+
+/** What a click on one of them has done. */
+export function agentMessage(app, code) {
+  const name = AGENT_NAMES[app]
+  const done = en
+    ? `${name} can use FreeDive now. Restart it if it is open.`
+    : `${name} 现在可以使用 FreeDive。如果它已打开，请重启它。`
+  const messages = {
+    added: done,
+    updated: done,
+    opened: en ? `Confirm in ${name}. Then it can use FreeDive.` : `请在 ${name} 中确认，然后就能使用 FreeDive。`,
+    copied: en ? 'Copied. Paste it into a terminal and press Enter.' : t('已复制。粘贴到终端并按回车。'),
+    missing: en ? `${name} was not found on this computer.` : `这台电脑上没有找到 ${name}。`,
+    unreadable: en
+      ? `The settings of ${name} could not be read, so nothing was changed. Use “Other app” and paste it there.`
+      : `无法读取 ${name} 的设置，没有做任何更改。请点“其他应用”后手动粘贴。`,
+  }
+  return {
+    text: messages[code] ?? messages.unreadable,
+    error: !['added', 'updated', 'opened', 'copied'].includes(code),
+  }
 }
 
 function say(id, text, error = false) {
@@ -54,24 +95,8 @@ export function createHub({ call, state, changed, connected, install, settings, 
   // --- AI apps ---
 
   function showApps() {
-    const { apps = {}, added = {} } = agents ?? {}
-    $('hubApps').replaceChildren(
-      ...Object.keys(AGENT_NAMES)
-        .filter((app) => apps[app])
-        .map((app) => {
-          const button = document.createElement('button')
-          const icon = document.createElement('i')
-          icon.dataset.icon = added[app] ? 'check' : 'plus'
-          button.type = 'button'
-          button.dataset.app = app
-          button.disabled = busy
-          button.setAttribute('aria-pressed', String(!!added[app]))
-          button.append(icon, AGENT_NAMES[app])
-          button.onclick = () => plug(app)
-          return button
-        }),
-    )
-    icons()
+    $('hubApps').replaceChildren(...agentButtons(agents ?? {}, busy, plug))
+    icons($('hubApps'))
   }
   async function loadApps() {
     try {
@@ -85,23 +110,9 @@ export function createHub({ call, state, changed, connected, install, settings, 
     if (busy) return
     busy = true
     showApps()
-    const name = AGENT_NAMES[app]
     try {
-      const code = await call('addAgent', app)
-      const done = en
-        ? `${name} can use FreeDive now. Restart it if it is open.`
-        : `${name} 现在可以使用 FreeDive。如果它已打开，请重启它。`
-      const messages = {
-        added: done,
-        updated: done,
-        opened: en ? `Confirm in ${name}. Then it can use FreeDive.` : `请在 ${name} 中确认，然后就能使用 FreeDive。`,
-        copied: en ? 'Copied. Paste it into a terminal and press Enter.' : t('已复制。粘贴到终端并按回车。'),
-        missing: en ? `${name} was not found on this computer.` : `这台电脑上没有找到 ${name}。`,
-        unreadable: en
-          ? `The settings of ${name} could not be read, so nothing was changed. Use “Other app” and paste it there.`
-          : `无法读取 ${name} 的设置，没有做任何更改。请点“其他应用”后手动粘贴。`,
-      }
-      say('hubAppNote', messages[code] ?? messages.unreadable, code === 'missing' || code === 'unreadable')
+      const { text, error } = agentMessage(app, await call('addAgent', app))
+      say('hubAppNote', text, error)
     } catch (e) {
       say('hubAppNote', connectionMessage(e.message), true)
     } finally {

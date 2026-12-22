@@ -1525,9 +1525,15 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
   font-size: 12px;
   padding: 6px 10px;
   border-radius: 8px;
-}
-.agentsButtons button:not(.outline) {
+  gap: 5px;
   background: #f2f5f9;
+}
+.agentsButtons i {
+  width: 14px;
+  height: 14px;
+}
+.agentsButtons [aria-pressed='true'] i {
+  color: #057559;
 }
 #agentsResult {
   margin-top: 8px;

@@ -7,6 +7,7 @@ import { speechEvidence, SpeechTurns } from './duplex.mjs'
 import { IncrementalPlan, speechRoute, VoiceOnset } from './incremental.mjs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { join, dirname } from 'node:path'
+import { accessSync, constants } from 'node:fs'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { createSetup } from './setup.mjs'
@@ -36,13 +37,15 @@ import { createGoalVerifier, nativeGoalVerifier, planWithGoalCheck, requiresSave
 import { MAC_SETTINGS_URLS, runDoctor } from './doctor.mjs'
 import { modelFiles } from './speech.mjs'
 import { startBridge } from './bridge.mjs'
+import { createJobs } from './jobs.mjs'
 import {
   AGENT_APPS,
-  addAgentApp,
+  addedAgentApps,
   agentName,
   agentSnippets,
   answerFile,
   bridgeFile,
+  connectAgentApp,
   installedAgentApps,
   newToken,
   readBridgeRecord,
@@ -153,6 +156,7 @@ let pillSettings = null // The last settings of the pill, for the next time.
 let away = '' // The pill left by itself: 'sleep', 'lock' or 'display'.
 let wanted = null // What to do as soon as the pill can be seen.
 let ask = null // An AI app that waits for a yes.
+const jobs = createJobs() // What AI apps have sent.
 let pageLang = 'en'
 let comeback, tray
 let win,
@@ -910,6 +914,7 @@ const host = {
 }
 
 const session = new Session(host, (state) => {
+  const agent = jobs.follow(state, session.task)
   // A question from an AI app waits until FreeDive has nothing else to do.
   if (ask && control && restful(state.phase)) return showAsk()
   if (state.checkingTarget || !['thinking', 'running'].includes(state.phase)) stream.stop()
@@ -921,7 +926,9 @@ const session = new Session(host, (state) => {
     'state',
     draft?.route === 'vision' && (draft.job?.scene || session.task.flow?.lookup)
       ? { ...state, compactVoice: true }
-      : state,
+      : agent
+        ? { ...state, agent }
+        : state,
   )
 })
 
@@ -1355,7 +1362,7 @@ function showAsk() {
     id: ask.id,
     ask: true,
     countdownMs: 0,
-    text: zh ? `${ask.name} 想使用 FreeDive` : `${ask.name} wants to use FreeDive`,
+    text: zh ? `${callAgent(ask.name)} 想使用 FreeDive` : `${ask.name} wants to use FreeDive`,
     review: zh
       ? '它可以查看你的主屏并提出操作。每次点击都会先问你。'
       : 'It can see your main screen and suggest steps. You approve every click.',
@@ -1368,8 +1375,11 @@ async function answerAsk(yes) {
   try {
     writeAnswer(answerFile(app.getPath('userData')), yes)
   } catch {} // The app then waits a little longer.
-  if (yes) session.update('done', pageLang === 'zh' ? `${name} 现在可以使用 FreeDive` : `${name} can use FreeDive now`)
+  if (yes)
+    session.update('done', pageLang === 'zh' ? `${callAgent(name)} 现在可以使用 FreeDive` : `${name} can use FreeDive now`)
 }
+// Not every AI app tells its name.
+const callAgent = (name) => (name === 'An AI app' && pageLang === 'zh' ? 'AI 应用' : name)
 
 // While the pill is on the screen macOS shows no Dock icon. This one stays.
 function makeTray() {
@@ -1551,6 +1561,12 @@ function mayAct() {
   if (ask) throw Error(notAnswered)
   if (!control) throw Error(controlOff)
 }
+function carryOut(agent, goal, submit) {
+  mayAct()
+  supersedeSpeech()
+  const job = jobs.begin(agent, goal, submit)
+  return { ...session.state, job }
+}
 
 async function openBridge(port, token) {
   await bridge?.close()
@@ -1563,29 +1579,28 @@ async function openBridge(port, token) {
       guide: session.config.guide,
       phase: session.state.phase,
       waiting: !!ask,
+      job: jobs.view(),
     }),
-    observe: (signal) => {
+    start({ agent }) {
+      if (!control) askAgent(agent || 'An AI app')
+    },
+    async observe(signal, { agent }) {
       mayAct()
-      return snapshot(electron, control, pill, session.config.region, signal)
+      const image = await snapshot(electron, control, pill, session.config.region, signal)
+      // The user sees in the pill who has looked.
+      send('pill', { seen: callAgent(agent || 'An AI app') })
+      return image
     },
     annotate: (a) => {
       mayAct()
       if (!overlay || overlay.isDestroyed()) throw Error(controlOff)
       mark(a)
     },
-    act: (actions, goal) => {
-      mayAct()
-      supersedeSpeech()
-      session.submitActions(actions, goal)
-      return session.state
-    },
-    submit: (command) => {
-      mayAct()
-      supersedeSpeech()
-      session.submitLocalCommand(command)
-      return session.state
-    },
-    stop: ({ clear }) => {
+    act: (actions, goal, { agent }) => carryOut(agent, goal, () => session.submitActions(actions, goal)),
+    submit: (command, { agent }) => carryOut(agent, command, () => session.submitLocalCommand(command)),
+    stop: ({ clear, job }) => {
+      // An AI app can take back its own steps. By then others may run.
+      if (job !== undefined && !jobs.unfinished(job)) return
       stopMic()
       session.stop()
       if (clear) mark({ name: 'clear' })
@@ -1595,6 +1610,7 @@ async function openBridge(port, token) {
 }
 
 // Keep the port and token across restarts so agent configs stay valid.
+let bridgeRecord = null
 async function enableAgents() {
   const saved = readBridgeRecord(agentFile)
   const token = saved?.token || newToken()
@@ -1605,12 +1621,13 @@ async function enableAgents() {
     // The saved port is taken. Any free port works: agents read the file on every call.
     opened = await openBridge(0, token)
   }
-  writeBridgeRecord(agentFile, { port: opened.port, token })
+  bridgeRecord = { port: opened.port, token }
+  writeBridgeRecord(agentFile, bridgeRecord)
 }
 
 async function disableAgents() {
   await bridge?.close()
-  bridge = null
+  bridge = bridgeRecord = null
   removeBridgeRecord(agentFile)
 }
 
@@ -1628,13 +1645,26 @@ const HELP_PAGES = {
   lmstudio: 'https://lmstudio.ai',
 }
 
+const agentServer = () => serverCommand({ execPath: process.execPath, root, file: agentFile })
+
 function agentStatus() {
-  const server = serverCommand({ execPath: process.execPath, root, file: agentFile })
   return {
     enabled: !!bridge,
     managed: envBridge,
     apps: installedAgentApps(agentDirs()),
-    snippets: agentSnippets(server),
+    added: addedAgentApps(agentDirs()),
+    snippets: agentSnippets(agentServer()),
+  }
+}
+
+// macOS runs an app from its disk image, or from Downloads, on a read-only path
+// that is gone later. No AI app could start FreeDive from there.
+function mustStay() {
+  if (process.platform !== 'darwin') return
+  try {
+    accessSync(process.execPath, constants.W_OK)
+  } catch (e) {
+    if (e.code === 'EROFS') throw Error('请先把 FreeDive 拖到“应用程序”文件夹，再从那里打开它。')
   }
 }
 
@@ -1728,15 +1758,21 @@ function register() {
           else await disableAgents()
           return agentStatus()
         case 'copyAgent': {
-          const text = agentStatus().snippets[data]
+          const text = agentSnippets(agentServer())[data]
           if (!['claudeCode', 'codex', 'vscode', 'json'].includes(data) || typeof text !== 'string') return false
+          mustStay()
           clipboard.writeText(text)
           return true
         }
         case 'addAgent':
           if (!AGENT_APPS.includes(data)) return 'missing'
+          mustStay()
           if (!bridge && !envBridge) await enableAgents()
-          return addAgentApp(data, agentDirs(), serverCommand({ execPath: process.execPath, root, file: agentFile }))
+          return await connectAgentApp(data, agentDirs(), agentServer(), {
+            run: promisify(execFile),
+            open: (link) => shell.openExternal(link),
+            copy: (text) => clipboard.writeText(text),
+          })
         case 'openHelp':
           if (typeof data === 'string' && Object.hasOwn(HELP_PAGES, data)) await shell.openExternal(HELP_PAGES[data])
           break
@@ -1953,8 +1989,10 @@ app.whenReady().then(async () => {
   app.on('activate', wake)
   app.on('second-instance', (_event, argv, _directory, extra) => {
     const agent = extra?.agent ? agentName(['--agent=' + extra.agent]) : agentName(argv)
-    if (!agent) wake()
-    else if (!control || (!bridge && !envBridge)) askAgent(agent)
+    if (!agent) return wake()
+    if (!control || (!bridge && !envBridge)) return askAgent(agent)
+    // The AI app cannot find a bridge that is open. Tell it again where it is.
+    if (bridgeRecord) writeBridgeRecord(agentFile, bridgeRecord)
   })
   if (pillFirst) {
     try {
