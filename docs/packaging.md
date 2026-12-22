@@ -62,14 +62,17 @@ Install the new version over the old one. Your model connection, settings file, 
 
 The release workflow builds all six targets on GitHub Actions and checks the native modules against `package-lock.json`. Where the build machine has the same system and CPU, it also runs the packaged runtime.
 
-Then it [installs three of them](../tools/check-installed.mjs) on fresh machines, Windows x64, a Mac with Apple silicon and Ubuntu 24.04 on x64, and uses them with real mouse clicks:
+Then it [installs five of them](../tools/check-installed.mjs) on fresh machines and uses them with real mouse clicks. For 0.6.0 these were Windows Server 2025 on x64, Windows 11 on Arm, macOS 15 on an Intel Mac, and Ubuntu 24.04 on x64 and Arm64.
 
 - FreeDive starts as the pill, and the first card closes with a click.
 - An AI app is started with the one line from the README. **Not now** keeps it out and **Allow** lets it in.
-- On Windows and Ubuntu the AI app then writes a note in a text editor and saves it, with a click on **Approve** for each step.
+- On Windows and Ubuntu the AI app then writes a note in a text editor and saves it, with a click on **Approve** for each step. Every letter of the saved note has to be right.
 - On Windows the new installer replaces a FreeDive that is still open.
+- On a Mac without the Screen Recording permission, the pill and the AI app say what is missing.
 
-**Not checked on real hardware:** the Intel Mac, Windows on Arm and Linux on Arm packages, and a microphone on Windows. Only a person can turn on the permissions of a Mac, so clicking and typing there was last checked with 0.5.0, in the Figma demo. Treat Mac and Windows control as experimental.
+**Macs with Apple silicon:** GitHub often has no free machine of this kind, so a release does not wait for this try. For 0.6.0 we installed the finished file on a Mac with macOS 26 and went through the first start, the card, **Not now** and **Allow** there, with simulated clicks.
+
+**Not checked:** a microphone on Windows. Only a person can turn on the permissions of a Mac, so clicking and typing there was last checked with 0.5.0, in the Figma demo. Treat Mac and Windows control as experimental.
 
 ## Portable Linux
 
@@ -182,7 +185,7 @@ The portable builder checks the installed Electron version against the manifest 
 
 The MCP server has two small packages of its own, `free-dive-mcp.tgz` for `npx` and `free-dive.mcpb` for Claude Desktop. `node tools/build-mcp.mjs` writes both to `out/` in under a second.
 
-**Releases.** Pushing a tag such as `v0.6.0` runs the [release workflow](../.github/workflows/release.yml). It builds all six targets on GitHub Actions, [tries three of them](#what-we-checked-for-060) on fresh machines, writes `SHA256SUMS.txt` and opens a draft release for review. Nothing is published until you publish the draft. To build and check without a release, start the workflow by hand. Its **pictures** files show what the machines had on their screens.
+**Releases.** Pushing a tag such as `v0.6.0` runs the [release workflow](../.github/workflows/release.yml). It builds all six targets on GitHub Actions, [tries five of them](#what-we-checked-for-060) on fresh machines, writes `SHA256SUMS.txt` and opens a draft release for review. **Try darwin-arm64** runs on its own, because GitHub often has no free Mac with Apple silicon. If it has not finished, try that installer on a Mac of your own. Nothing is published until you publish the draft. To build and check without a release, start the workflow by hand. Its **pictures** files show what the machines had on their screens.
 
 The public package excludes `tools/internal-decisions.mjs`, test profiles and project `.env` files. To use Jev with the current source build of the app, start it with `FREEDIVE_DUAL_DECIDER=jev` and a personal `TYPESAFE_API_KEY` or `JEV_API_KEY`. Use `FREEDIVE_GOAL_DECIDER=jev` separately for OCR verification. Both use [TypeSafe System One](https://docs.typesafe.ai/introduction/quickstart) directly. The installed app never uses the planner's proxy token for Jev. Do not embed a key in a package.
 

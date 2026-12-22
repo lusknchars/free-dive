@@ -7,6 +7,7 @@ import { join } from 'node:path'
 Object.defineProperty(globalThis, 'location', { value: { search: '?lang=en' }, configurable: true })
 Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => 'en' }, configurable: true })
 const { en, t } = await import('../ui/language.mjs')
+const { keyCap } = await import('../ui/words.mjs')
 
 const root = join(import.meta.dirname, '..')
 const han = /[\u4e00-\u9fff]/
@@ -66,4 +67,11 @@ test('HTTP failures keep their status code in English', () => {
   assert.match(t('模型请求失败 (HTTP 429)，请检查模型名称、权限和额度'), /HTTP 429/)
   assert.match(t('TypeSafe Jev 请求失败 (HTTP 503)'), /HTTP 503/)
   assert.match(t('DeepSeek 请求失败 (HTTP 401)，请检查密钥、权限和额度'), /HTTP 401/)
+})
+
+test('keys are named as on the keyboard of the user', () => {
+  const names = ['primary+s', 'primary+shift+z', 'primary+shift+tab', 'shift+tab', 'enter', 'pagedown', 'left', 'f', '5']
+  const on = (mac) => names.map((name) => keyCap(name, mac)).join(' ')
+  assert.equal(on(false), 'Ctrl+S Ctrl+Shift+Z Ctrl+Shift+Tab Shift+Tab Enter Page Down ← F 5')
+  assert.equal(on(true), '⌘S ⇧⌘Z ⌃⇧Tab ⇧Tab Enter Page Down ← F 5')
 })

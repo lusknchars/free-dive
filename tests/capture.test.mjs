@@ -257,6 +257,12 @@ test('scaled screens give the real pixels as far as the finished picture has roo
   }
 })
 
+test('a refused picture says which permission is missing', async () => {
+  // Electron rejects with this text, not with an Error.
+  const { take } = screens(monitor(1, 1, 640, 480), [], () => Promise.reject('Failed to get sources.'))
+  await assert.rejects(take(), { message: '无法获取主屏画面，请检查录屏权限', cause: 'Failed to get sources.' })
+})
+
 test('a screen without a name is used only when every other screen has its own', async () => {
   const main = monitor(42, 1, 1280, 720)
   const second = monitor(7, 1, 1920, 1080, 1280)

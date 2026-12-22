@@ -38,7 +38,7 @@ Enabling `FREEDIVE_TEST_MODEL=1` for that test additionally sends the **entire v
 
 ## Try the installers
 
-[tools/check-installed.mjs](../tools/check-installed.mjs) installs a finished build the way a person does and then uses it with real mouse clicks. It closes the first card, starts the MCP server with the one line from the README and clicks **Not now** and **Allow** when FreeDive asks about the AI app. On Windows and Linux the AI app then writes a note in a text editor and saves it. On Windows the installer also has to replace a FreeDive that is still open. On Linux the check also makes sure that a Wayland session gets a clear answer.
+[tools/check-installed.mjs](../tools/check-installed.mjs) installs a finished build the way a person does and then uses it with real mouse clicks. It closes the first card, starts the MCP server with the one line from the README and clicks **Not now** and **Allow** when FreeDive asks about the AI app. On Windows and Linux the AI app then writes a note in a text editor and saves it. On Windows the installer also has to replace a FreeDive that is still open. On Linux the check also makes sure that a Wayland session gets a clear answer, and on a Mac that a missing permission does.
 
 **Never run it on a computer that someone uses.** It installs FreeDive, moves the real pointer and types, so it only starts with `CI=1`. The release workflow runs it on machines that are thrown away afterwards. Start that by hand to try a branch without publishing anything:
 

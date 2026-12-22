@@ -135,6 +135,26 @@ async function open(program, folder, args = [], more = {}) {
   return { page, place, middle, close }
 }
 
+async function clearScreen() {
+  const end = (name) => exec('taskkill', ['/F', '/IM', name]).then(Boolean, () => false)
+  // GitHub's Windows 11 machines start wsl.exe again and again, and its question
+  // about an update takes the front. systray.exe does nothing and ends at once.
+  // https://github.com/actions/runner-images/issues/14264
+  const options = 'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\wsl.exe'
+  for (const view of ['/reg:64', '/reg:32'])
+    await exec('reg', ['add', options, '/v', 'Debugger', '/d', 'systray.exe', '/f', view])
+  // Its window closes with it. Never end Windows Terminal itself: on Windows Server the
+  // machine's own agent runs in one, and the whole job would end with it.
+  await end('wsl.exe')
+  // A fresh Windows 11 also asks its own questions over every other window. Without
+  // them it opens the Start menu, once, which covers the pill as well.
+  if (!(await end('WWAHost.exe'))) return
+  await pause(5000)
+  for (const name of ['StartMenuExperienceHost.exe', 'SearchHost.exe']) await end(name)
+  await pause(3000)
+  await picture('empty-screen')
+}
+
 // --- Install it from a copy of the release page ---
 
 async function install() {
@@ -286,10 +306,17 @@ async function allow(place) {
   const { data } = await call('freedive_status')
   assert.deepEqual([data.connected, data.desktop], [true, true])
   const seen = await call('freedive_observe')
-  if (seen.image) writeFileSync(join(pictures, 'what-the-ai-app-sees.png'), Buffer.from(seen.image.data, 'base64'))
-  // Only a person can turn on Screen Recording on a Mac.
-  assert.ok(seen.image || mac, seen.error)
-  say(seen.error ?? 'the AI app has a picture of the screen')
+  if (seen.image) {
+    writeFileSync(join(pictures, 'what-the-ai-app-sees.png'), Buffer.from(seen.image.data, 'base64'))
+    say('the AI app has a picture of the screen')
+  } else {
+    // Only a person can turn on Screen Recording on a Mac.
+    assert.ok(mac, seen.error)
+    assert.match(seen.error, /screen recording permission/)
+    await pause(800)
+    await picture('a-missing-permission')
+    say('the AI app and the pill say which permission is missing')
+  }
   assert.equal((await call('freedive_stop')).error, null)
   assert.equal(await leave(), 0)
 }
@@ -299,6 +326,7 @@ async function allow(place) {
 async function write(program) {
   const folder = join(work, 'write')
   const note = join(work, 'note.txt')
+  const text = 'Written by an AI app through FreeDive: 3 cafés (100 %) ✓'
   writeFileSync(note, '')
   const { page, place, close } = await open(program, folder, ['--agent=Claude Code'])
   await page.waitForSelector('#pill[data-view=review]')
@@ -320,12 +348,18 @@ async function write(program) {
     assert.deepEqual([error, data?.outcome], [null, 'done'])
   }
   try {
-    await pause(5000)
-    await step('Write a note', { name: 'type', text: 'Written by an AI app through FreeDive' })
+    if (windows) {
+      const title = () => exec('powershell', ['-NoProfile', '-Command', '(Get-Process notepad).MainWindowTitle'])
+      const ready = async () => (await title().catch(() => ({ stdout: '' }))).stdout.includes('note.txt')
+      await until('the editor', ready, 60_000)
+    }
+    await pause(windows ? 2000 : 5000)
+    await step('Write a note', { name: 'type', text })
     await step('Save the note', { name: 'key', key: 'primary+s' })
-    await until('the saved note', () => readFileSync(note, 'utf8').includes('through FreeDive'))
+    await until('the saved note', () => readFileSync(note, 'utf8').trim())
+    assert.equal(readFileSync(note, 'utf8').trim(), text)
     await picture('written')
-    say('an AI app has written and saved a note, with a real click for each step')
+    say('an AI app has written and saved a note without a wrong letter, with a real click for each step')
     assert.equal(await leave(), 0)
   } finally {
     editor.kill()
@@ -380,6 +414,7 @@ const quit = () =>
   ).catch(() => {})
 
 try {
+  if (windows) await clearScreen()
   const program = await install()
   await publish()
   await firstStart(program)

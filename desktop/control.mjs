@@ -90,9 +90,15 @@ export class Control {
       this.panel.blur()
       this.driver.activate(target)
     }
+    // Windows gives the keyboard to the text field a moment after the window
+    // comes to the front. The other systems have no focus() and need no wait.
+    let field
     for (let i = 0; i < 20; i++) {
       await delay(25, signal)
-      if (!this.panel.isFocused() && this.driver.foreground() === target) return
+      if (this.panel.isFocused() || this.driver.foreground() !== target) continue
+      const now = this.driver.focus?.()
+      if (now === field) return
+      field = now
     }
     throw Error('无法确认目标窗口，已取消输入')
   }

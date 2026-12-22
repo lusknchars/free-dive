@@ -1,8 +1,8 @@
 name: Release
 
 # Push a tag such as v0.6.0 to build installers for all six targets, install
-# three of them on real machines and open a draft GitHub release. Run manually to
-# build and check without publishing anything.
+# each of them on a fresh machine of its kind and open a draft GitHub release. Run
+# manually to build and check without publishing anything.
 on:
   push:
     tags: ['v*']
@@ -24,8 +24,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { target: darwin-arm64, runner: macos-latest }
-          - { target: darwin-x64, runner: macos-latest }
+          # GitHub often has no free machine with Apple silicon, and an Intel Mac builds for both.
+          - { target: darwin-arm64, runner: macos-15-intel }
+          - { target: darwin-x64, runner: macos-15-intel }
           - { target: win32-x64, runner: ubuntu-24.04 }
           - { target: win32-arm64, runner: ubuntu-24.04 }
           - { target: linux-x64, runner: ubuntu-24.04 }
@@ -79,10 +80,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { target: darwin-arm64, runner: macos-latest }
+          - { target: darwin-x64, runner: macos-15-intel }
           - { target: win32-x64, runner: windows-latest }
+          - { target: win32-arm64, runner: windows-11-arm }
           - { target: linux-x64, runner: ubuntu-24.04 }
-    steps:
+          - { target: linux-arm64, runner: ubuntu-24.04-arm }
+    steps: &try
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -97,7 +100,7 @@ jobs:
           name: free-dive-${{ matrix.target }}
           path: built
       - name: Start a small Linux desktop
-        if: matrix.target == 'linux-x64'
+        if: startsWith(matrix.target, 'linux-')
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb openbox picom imagemagick x11-xserver-utils mousepad
@@ -120,6 +123,19 @@ jobs:
         with:
           name: pictures-${{ matrix.target }}
           path: pictures
+
+  # The same on Apple silicon. The draft does not wait for it, because GitHub can
+  # take hours to have such a machine. Look at its result before you publish.
+  check-apple-silicon:
+    name: Try ${{ matrix.target }}
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        include:
+          - { target: darwin-arm64, runner: macos-latest }
+    steps: *try
 
   publish:
     name: Draft GitHub release
