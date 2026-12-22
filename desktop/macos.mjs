@@ -276,7 +276,9 @@ export function openMac(platform, _display, api = macApi(platform)) {
       }
       if (code == null) throw Error('不支持的 Mac 按键')
       guardFocus(foreground())
-      const flags = (name.includes('primary+') ? 1 << 20 : 0) | (name.includes('shift+') ? 1 << 17 : 0)
+      // Tabs change with Control. Command+Tab would switch to another app.
+      const primary = last === 'tab' ? 1 << 18 : 1 << 20
+      const flags = (name.includes('primary+') ? primary : 0) | (name.includes('shift+') ? 1 << 17 : 0)
       try {
         api.key(code, true, flags)
       } finally {

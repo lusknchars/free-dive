@@ -29,7 +29,7 @@ import { AccessibilityTree, confirmControl, pickControl } from './accessibility.
 import { adoptLegacyEnv, adoptSettingsFile, defaultVisionSlot, loadConfig, modelMenu, registerShortcut, selectModel } from './config.mjs'
 import { createOcrReader, matchingLabels, readNear, resolveLabel } from './ocr.mjs'
 import { screenRows, textPlan } from './text-model.mjs'
-import { executionSettings, nativePlanner, visualReviewer } from './native-route.mjs'
+import { executionSettings, nativePlanner as createNativePlanner, visualReviewer } from './native-route.mjs'
 import { landmarks } from './landmarks.mjs'
 import { indexDeepSeek } from './deepseek-vision.mjs'
 import { ControlIndex } from './control-index.mjs'
@@ -37,6 +37,7 @@ import { createGoalVerifier, nativeGoalVerifier, planWithGoalCheck, requiresSave
 import { MAC_SETTINGS_URLS, runDoctor } from './doctor.mjs'
 import { modelFiles } from './speech.mjs'
 import { startBridge } from './bridge.mjs'
+import { sameWindowUrl } from './window-policy.mjs'
 import { createJobs } from './jobs.mjs'
 import {
   AGENT_APPS,
@@ -325,13 +326,15 @@ const stream = new VisualStream({
 })
 function recentImage(signal, compact = false, after = -Infinity) {
   return stream.active
-    ? stream.read(signal, { after, maxAge: after === -Infinity ? 110 : 360 })
+    ? stream.read(signal, { after, maxAge: after === -Infinity ? 110 : 360, slowMaxAge: 3000 })
     : image(signal, compact)
 }
 function startStream(turn) {
   if (control && session.config.continuous) stream.start(turn, !session.config.localOcr)
 }
 const fingerprint = (value) => digest(JSON.stringify(value))
+const screenshotSize = (frame) => nativeImage.createFromDataURL(frame).getSize()
+const nativePlanner = (slot, provider) => createNativePlanner(slot, provider, screenshotSize)
 
 // Reuse only a first-turn proposal belonging to this very speech activity.
 // A typed command, a resumed task and a subsequent observation cannot claim it.
@@ -1674,7 +1677,7 @@ function register() {
     !win.isDestroyed() &&
     e.sender === win.webContents &&
     e.senderFrame === win.webContents.mainFrame &&
-    e.senderFrame.url === winURL
+    sameWindowUrl(e.senderFrame.url, winURL)
   ipcMain.on('reply', (e, id, value) => {
     if (valid(e)) requests.get(id)?.(value)
   })

@@ -141,16 +141,40 @@ test('a DeepSeek reviewer uses a buffered independent mark, without forwarding t
     const content = JSON.stringify({ actions: [mark] })
     return Response.json({ choices: [{ finish_reason: 'stop', message: { content } }] })
   })
-  const planner = nativePlanner('deepseek', selectModel(config, 'deepseek'))
+  const planner = nativePlanner('deepseek', selectModel(config, 'deepseek'), () => ({ width: 1146, height: 553 }))
   const check = visualReviewer(planner, { ...task, config: { ...desktop, brain: 'dual' } }, image, signal)
   await check(click, signal)
   assert.equal(payload.stream, undefined)
   assert.equal(payload.thinking.type, 'disabled')
   assert(payload.max_tokens < 256)
+  assert.match(payload.messages[0].content, /1146 pixels wide and 553 pixels tall/)
   const [prompt, frame] = payload.messages.at(-1).content
   assert.equal(frame.image_url.url, image)
   assert.equal(JSON.parse(prompt.text).currentRequest, 'Mark Settings')
   assert.doesNotMatch(prompt.text, /431|729/)
+})
+
+test('Chat uses the dimensions of each submitted screenshot and preserves the normalized response', async (t) => {
+  const frames = new Map([
+    [image, { width: 1146, height: 553 }],
+    ['data:image/jpeg;base64,AAAA', { width: 1196, height: 658 }],
+  ])
+  t.mock.method(globalThis, 'fetch', async (_url, request) => {
+    const { messages } = JSON.parse(request.body)
+    const [text, frame] = messages[1].content
+    const { width, height } = frames.get(frame.image_url.url)
+    assert.ok(messages[0].content.includes(`${width} pixels wide and ${height} pixels tall`))
+    assert.match(messages[0].content, /Do not return raw pixel coordinates/)
+    assert.equal(JSON.parse(text.text).userPreferences, 'Use English')
+    return Response.json({ choices: [{
+      finish_reason: 'stop', message: { content: JSON.stringify({ actions: [click] }) },
+    }] })
+  })
+  const planner = nativePlanner('chat', selectModel(config, 'chat'), (frame) => frames.get(frame))
+  for (const frame of frames.keys()) {
+    const request = { ...task, config: { ...desktop, instructions: 'Use English' } }
+    assert.deepEqual(await planner(request, frame, signal), [click])
+  }
 })
 
 test('an explicit step starts its independent visual read before the proposed click exists', async () => {

@@ -1,6 +1,6 @@
 import { parseResult } from '../src/actions.mjs'
 import { requestPlan } from './action-stream.mjs'
-import { instructions, requestText, reviewerInstructions } from './vision.mjs'
+import { instructions, requestText, reviewerInstructions, withScreenshotCoordinates } from './vision.mjs'
 import { enforceVerification, verifyOnly, verifyPrompt, voiceDraft, voiceIntent } from './voice-intent.mjs'
 
 // Use a smaller action vocabulary only for a complete, bounded one-step
@@ -108,7 +108,7 @@ async function requestImage(config, task, image, signal, send, indexing) {
     max_tokens: limit,
     response_format: { type: 'json_object' },
     messages: [
-      { role: 'system', content: prompt },
+      { role: 'system', content: withScreenshotCoordinates(prompt, task.screenshotSize) },
       {
         role: 'user',
         content: [

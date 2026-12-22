@@ -200,5 +200,8 @@ test('OCR TSV parser ignores malformed rows with non-finite or negative coordina
     '\n5\t1\t4\t1\t3\t1\t10\t10\tNaN\t12\t95\tBadWidth' +
     '\n5\t1\t4\t1\t3\t1\t10\t10\t20\t12\tNaN\tUnknownConfidence'
   assert.throws(() => readBoxes(sample.replace('800', 'Infinity')), /image dimensions/)
-  assert.deepEqual(readBoxes(malformed), [{ text: 'Save note', x: 259, y: 658, width: 99, height: 23 }])
+  const good = [{ text: 'Save note', x: 259, y: 658, width: 99, height: 23 }]
+  assert.deepEqual(readBoxes(malformed), good)
+  // The line ends of Windows.
+  assert.deepEqual(readBoxes(sample.replaceAll('\n', '\r\n')), good)
 })

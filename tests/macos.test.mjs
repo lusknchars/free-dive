@@ -140,6 +140,16 @@ test('macOS shortcuts enforce the allowlist and refuse delivery while modifiers 
     ['key', 6, true, (1 << 20) | (1 << 17)],
     ['key', 6, false, (1 << 20) | (1 << 17)],
   ])
+  // Control changes the tab. Command+Tab would open the app switcher.
+  driver.key('primary+tab')
+  driver.key('primary+shift+tab')
+  assert.deepEqual(
+    env.events.splice(2).filter(([, , down]) => down),
+    [
+      ['key', 48, true, 1 << 18],
+      ['key', 48, true, (1 << 18) | (1 << 17)],
+    ],
+  )
   assert.throws(() => driver.key('primary+v'))
   assert.throws(() => driver.key('alt+f'))
   env.pressed.add(55)

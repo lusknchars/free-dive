@@ -24,6 +24,17 @@ export const reviewerInstructions = [
   'For an absent, ambiguous or unsafe target, return {"actions":[{"name":"done","text":"uncertain"}]}. Never perform an action. Do not locate targets for secrets, purchases, destructive actions, downloads or messages.',
 ].join(' ')
 
+export function withScreenshotCoordinates(prompt, size) {
+  if (!size) return prompt
+  const { width, height } = size
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 2 || height < 2) return prompt
+  return prompt +
+    `\nThe screenshot is ${width} pixels wide and ${height} pixels tall. ` +
+    'Find the center of the control on the latest screenshot. Express its x and y in thousandths of the image width ' +
+    'and height separately, using the top-left of the image as the origin. Do not return raw pixel coordinates. ' +
+    'Recheck that the point lies inside the control.'
+}
+
 export function requestText(task) {
   if (task.reviewing)
     return JSON.stringify({
