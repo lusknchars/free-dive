@@ -1,0 +1,358 @@
+// Usage: node tools/check-installed.mjs <folder with the built files> <folder for pictures>
+// Installs FreeDive as an AI app does, lets an AI app open it, presses the
+// buttons in the pill with the real pointer, types into a real editor and saves
+// pictures of the screen. All of that changes the computer, so it only runs on a
+// throwaway one, such as a CI runner.
+import assert from 'node:assert/strict'
+import { execFile, spawn } from 'node:child_process'
+import { appendFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync } from 'node:fs'
+import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
+import { promisify } from 'node:util'
+import { _electron } from 'playwright-core'
+import { answerFile, bridgeFile, readAnswer } from '../desktop/agents.mjs'
+import { createLauncher, pause, userData } from '../desktop/launcher.mjs'
+import { openMac } from '../desktop/macos.mjs'
+import { openWindows } from '../desktop/windows.mjs'
+import { openX11 } from '../desktop/x11.mjs'
+import { mcpFiles, unpack } from './build-mcp.mjs'
+import { manifest, sha256 } from './stage-app.mjs'
+
+if (!process.env.CI)
+  throw Error('This installs FreeDive and moves the pointer. Only run it on a throwaway computer, with CI=1.')
+const [files, pictures] = process.argv.slice(2).map((path) => resolve(path))
+if (!pictures) throw Error('Expected the folder with the built files and a folder for the pictures')
+mkdirSync(pictures, { recursive: true })
+const mac = process.platform === 'darwin'
+const windows = process.platform === 'win32'
+const exec = promisify(execFile)
+const { version } = manifest
+const installer = mac
+  ? `FreeDive-${version}-mac-${process.arch}.dmg`
+  : windows
+    ? `FreeDive-${version}-windows-${process.arch}.exe`
+    : `free-dive_${version}_${{ x64: 'amd64', arm64: 'arm64' }[process.arch]}.deb`
+const work = mkdtempSync(join(tmpdir(), 'free-dive-check-'))
+const began = Date.now()
+const say = (text) => console.log(`${((Date.now() - began) / 1000).toFixed(1).padStart(6)} s  ${text}`)
+
+async function until(what, test, ms = 20_000) {
+  for (const end = Date.now() + ms; ; await pause(100)) {
+    const value = await test()
+    if (value) return value
+    if (Date.now() > end) throw Error('Timed out: ' + what)
+  }
+}
+
+// The whole screen, with see-through windows such as the pill.
+const SHOT = `param($path)
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @"
+using System; using System.Drawing; using System.Runtime.InteropServices;
+public static class Shot {
+  [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr window);
+  [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+  [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr to, int x, int y, int w, int h, IntPtr from, int fx, int fy, int how);
+  public static void Save(string path) {
+    int w = GetSystemMetrics(0), h = GetSystemMetrics(1);
+    using (var image = new Bitmap(w, h)) {
+      using (var g = Graphics.FromImage(image)) {
+        IntPtr to = g.GetHdc();
+        BitBlt(to, 0, 0, w, h, GetDC(IntPtr.Zero), 0, 0, 0x40CC0020);
+        g.ReleaseHdc(to);
+      }
+      image.Save(path);
+    }
+  }
+}
+"@
+[Shot]::Save($path)
+`
+let count = 0
+async function picture(name) {
+  const path = join(pictures, `${String(++count).padStart(2, '0')}-${name}.png`)
+  const script = join(work, 'shot.ps1')
+  try {
+    if (mac) await exec('/usr/sbin/screencapture', ['-x', path])
+    else if (windows) {
+      writeFileSync(script, SHOT)
+      await exec('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, path])
+    } else await exec('import', ['-window', 'root', path])
+    say(`picture ${name}`)
+  } catch (error) {
+    say(`no picture ${name}: ${error.message}`) // Only for people to look at.
+  }
+}
+
+// Moves and presses with the code FreeDive uses for its own clicks. The pill
+// takes them for the user's, because they come from another program.
+let scale = 1
+function pointer() {
+  const physical = ({ x, y }) => ({ x: Math.round(x * scale), y: Math.round(y * scale) })
+  if (windows) return openWindows({ screen: { getCursorScreenPoint: () => ({ x: 0, y: 0 }), dipToScreenPoint: physical } })
+  if (mac) return openMac({ systemPreferences: { isTrustedAccessibilityClient: () => true }, screen: null })
+  return openX11({ clipboard: null }, { scaleFactor: scale })
+}
+async function point({ x, y }, press = false) {
+  const hand = pointer()
+  try {
+    hand.move({ x: x - 30, y })
+    await pause(150)
+    hand.move({ x, y })
+    await pause(500)
+    if (!press) return
+    hand.button('left', true, { x, y })
+    await pause(70)
+    hand.button('left', false, { x, y })
+  } finally {
+    hand.close()
+  }
+}
+
+async function open(program, folder, args = []) {
+  const options = [`--user-data-dir=${folder}`, ...(mac ? ['--use-mock-keychain'] : []), ...args]
+  const app = await _electron.launch({ executablePath: program, args: options, timeout: 60_000 })
+  const page = await app.firstWindow()
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  scale = await app.evaluate(({ screen }) => screen.getPrimaryDisplay().scaleFactor)
+  const place = async (selector) => {
+    const box = await page.locator(selector).boundingBox()
+    const { x, y } = await (await app.browserWindow(page)).evaluate((win) => win.getBounds())
+    return { x: Math.round(x + box.x + box.width / 2), y: Math.round(y + box.y + box.height / 2) }
+  }
+  const middle = await app.evaluate(({ screen }) => {
+    const { x, y, width, height } = screen.getPrimaryDisplay().workArea
+    return { x: x + Math.round(width / 2), y: y + Math.round(height / 4) }
+  })
+  const close = async () => {
+    await app.close()
+    assert.deepEqual(errors, [])
+  }
+  return { page, place, middle, close }
+}
+
+// --- Install it from a copy of the release page ---
+
+async function install() {
+  const path = join(files, installer)
+  if (!mac && !windows) {
+    await exec('sudo', ['apt-get', 'install', '-y', path], { maxBuffer: 1e8 })
+  } else {
+    const sums = `${await sha256(path)}  ${installer}\n`
+    const server = createServer((req, res) => {
+      const name = req.url.split('/').at(-1)
+      if (name === 'SHA256SUMS.txt') return res.end(sums)
+      if (name !== installer) return res.writeHead(404).end()
+      res.writeHead(200, { 'content-length': statSync(path).size })
+      createReadStream(path).pipe(res)
+    })
+    await new Promise((done) => server.listen(0, '127.0.0.1', done))
+    const releases = `http://127.0.0.1:${server.address().port}/releases/latest`
+    const launcher = createLauncher({ bridge: null, file: bridgeFile(userData()), releases })
+    try {
+      assert.equal(launcher.find(), null, 'FreeDive is already on this computer')
+      let last
+      const notify = (text) => text !== last && say((last = text))
+      await until('the installation', async () => (await launcher.install({ notify })).installed, 300_000)
+    } finally {
+      server.close()
+      server.closeAllConnections()
+    }
+  }
+  const found = createLauncher({ bridge: null, file: bridgeFile(userData()) }).find()
+  assert.equal(found?.version, version)
+  say(`installed ${found.app}`)
+  const program = mac ? join(found.app, 'Contents', 'MacOS', 'Electron') : found.app
+  // The other checks of this job also use the installed app.
+  if (process.env.GITHUB_ENV) appendFileSync(process.env.GITHUB_ENV, `FREEDIVE_TEST_EXECUTABLE=${program}\n`)
+  return program
+}
+
+// --- The first start of a new user ---
+
+async function firstStart(program) {
+  const { page, place, middle, close } = await open(program, join(work, 'first'))
+  await page.waitForSelector('body.desktop #hub:not([hidden])')
+  await point(middle)
+  await picture('first-start')
+  await point(await place('#hubClose'), true)
+  await page.waitForSelector('#hub', { state: 'hidden' })
+  say('a real click closes the card')
+  await point(middle)
+  await pause(800)
+  await picture('pill')
+  await point(await place('#config'))
+  await pause(800)
+  await picture('pill-under-the-pointer')
+  await close()
+}
+
+// --- An AI app opens it and the user says no ---
+
+async function refuse(program) {
+  const folder = join(work, 'refuse')
+  const { page, place, close } = await open(program, folder, ['--agent=Claude Code'])
+  await page.waitForSelector('#pill[data-view=review]')
+  await pause(800)
+  const allow = await place('#allow')
+  await point(await place('#deny'), true)
+  const answer = await until('the answer', () => readAnswer(answerFile(folder)))
+  assert.equal(answer.allowed, false)
+  assert.equal(existsSync(bridgeFile(folder)), false)
+  say('a real click on "Not now" keeps AI apps out')
+  await close()
+  return allow
+}
+
+// --- An AI app opens it and the user says yes ---
+
+// The MCP server as an AI app starts it. AI apps pass on only a few variables.
+async function connect(more = {}) {
+  const names = windows
+    ? ['APPDATA', 'HOMEDRIVE', 'HOMEPATH', 'LOCALAPPDATA', 'PATH', 'PROCESSOR_ARCHITECTURE', 'SYSTEMDRIVE', 'SYSTEMROOT']
+        .concat(['TEMP', 'USERNAME', 'USERPROFILE'])
+    : ['HOME', 'LOGNAME', 'PATH', 'SHELL', 'TERM', 'USER']
+  const env = Object.fromEntries(names.filter((name) => process.env[name]).map((name) => [name, process.env[name]]))
+  const server = join(work, 'mcp', 'server', 'index.js')
+  const child = spawn(process.execPath, [server], { env: { ...env, ...more }, stdio: ['pipe', 'pipe', 'inherit'] })
+  const waiting = new Map()
+  createInterface({ input: child.stdout }).on('line', (line) => {
+    const message = JSON.parse(line)
+    waiting.get(message.id)?.(message)
+  })
+  let id = 0
+  const ask = (method, params) =>
+    new Promise((done) => {
+      waiting.set(++id, done)
+      child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n')
+    })
+  const call = async (name, args = {}) => {
+    const { result } = await ask('tools/call', { name, arguments: args })
+    const text = result.content.find((c) => c.type === 'text')?.text ?? ''
+    const image = result.content.find((c) => c.type === 'image')
+    return { error: result.isError ? text : null, data: result.isError ? null : JSON.parse(text), image }
+  }
+  const leave = () =>
+    new Promise((done) => {
+      child.once('close', done)
+      child.stdin.end()
+    })
+  const clientInfo = { name: 'claude-code', version: '1' }
+  await ask('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo })
+  return { call, leave }
+}
+
+async function allow(place) {
+  const record = bridgeFile(userData())
+  const { call, leave } = await connect()
+  const before = await call('freedive_status')
+  assert.deepEqual([before.error, before.data.installed, before.data.connected], [null, true, false])
+  let started
+  const answer = call('freedive_start').then((result) => (started = result))
+  await pause(9000)
+  await picture('an-ai-app-asks')
+  assert.equal(existsSync(record), false, 'AI apps must stay out before a yes')
+  for (let press = 1; press < 6 && !started; press++) {
+    say(`press Allow${press > 1 ? ' again' : ''}`)
+    await point(place, true)
+    await Promise.race([answer, pause(4000)])
+  }
+  await answer
+  assert.equal(started.error, null)
+  assert.equal(started.data.ready, true)
+  say('a real click on "Allow" lets the AI app in')
+  await picture('allowed')
+  const { data } = await call('freedive_status')
+  assert.deepEqual([data.connected, data.desktop], [true, true])
+  const seen = await call('freedive_observe')
+  if (seen.image) writeFileSync(join(pictures, 'what-the-ai-app-sees.png'), Buffer.from(seen.image.data, 'base64'))
+  // Only a person can turn on Screen Recording on a Mac.
+  assert.ok(seen.image || mac, seen.error)
+  say(seen.error ?? 'the AI app has a picture of the screen')
+  assert.equal((await call('freedive_stop')).error, null)
+  assert.equal(await leave(), 0)
+}
+
+// --- The AI app writes and saves a note, and the user approves each step ---
+
+async function write(program) {
+  const folder = join(work, 'write')
+  const note = join(work, 'note.txt')
+  writeFileSync(note, '')
+  const { page, place, close } = await open(program, folder, ['--agent=Claude Code'])
+  await page.waitForSelector('#pill[data-view=review]')
+  await pause(800)
+  await point(await place('#allow'), true)
+  await until('the yes', () => existsSync(bridgeFile(folder)))
+  const { call, leave } = await connect({ FREEDIVE_BRIDGE_FILE: bridgeFile(folder) })
+  const editor = spawn(windows ? 'notepad.exe' : 'mousepad', [note], { stdio: 'ignore' })
+  async function step(goal, action) {
+    let ended = null
+    const result = call('freedive_act', { live: true, goal, actions: [action] }).then((value) => (ended = value))
+    await until(goal, async () => ended || (await page.locator('#pill[data-view=review]').count()))
+    if (!ended) {
+      await pause(900)
+      await picture(goal.toLowerCase().replaceAll(' ', '-'))
+      await point(await place('#allow'), true)
+    }
+    const { error, data } = await result
+    assert.deepEqual([error, data?.outcome], [null, 'done'])
+  }
+  try {
+    await pause(5000)
+    await step('Write a note', { name: 'type', text: 'Written by an AI app through FreeDive' })
+    await step('Save the note', { name: 'key', key: 'primary+s' })
+    await until('the saved note', () => readFileSync(note, 'utf8').includes('through FreeDive'))
+    await picture('written')
+    say('an AI app has written and saved a note, with a real click for each step')
+    assert.equal(await leave(), 0)
+  } finally {
+    editor.kill()
+  }
+  await close()
+}
+
+// --- An update while FreeDive is still open ---
+
+async function update(program) {
+  const app = join(program, '..', 'resources', 'app')
+  const file = join(app, 'package.json')
+  writeFileSync(file, readFileSync(file, 'utf8').replace(version, '0.0.1'))
+  // The app, and its MCP server as the settings of AI apps start it.
+  spawn(program, [], { stdio: 'ignore' })
+  const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
+  spawn(program, [join(app, 'desktop', 'mcp.mjs')], { env, stdio: ['pipe', 'ignore', 'ignore'] })
+  await pause(6000)
+  await exec(join(files, installer), ['/S'], { timeout: 300_000 })
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).version, version)
+  const { stdout } = await exec('tasklist', ['/FI', 'IMAGENAME eq FreeDive.exe'])
+  assert.ok(!stdout.includes('FreeDive.exe'), 'The installer has not closed FreeDive')
+  say('the installer replaces an open FreeDive')
+}
+
+const quit = () =>
+  (windows
+    ? exec('taskkill', ['/F', '/IM', 'FreeDive.exe'])
+    : exec('pkill', ['-f', mac ? '/Applications/FreeDive.app/' : '/opt/free-dive/'])
+  ).catch(() => {})
+
+try {
+  const program = await install()
+  unpack((await mcpFiles()).npm, join(work, 'mcp'))
+  await firstStart(program)
+  await allow(await refuse(program))
+  await quit()
+  // Only a person can turn on Accessibility on a Mac.
+  if (!mac) await write(program)
+  if (windows) await update(program)
+  say('FreeDive works on this computer')
+} catch (error) {
+  await picture('failed')
+  throw error
+} finally {
+  await quit()
+  rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
+}
