@@ -35,9 +35,11 @@
   --halo: #8ab9ff33;
   --glass: 0 10px 35px #00000073, 0 2px 7px #0000004d;
   color: var(--ink);
+  scrollbar-color: var(--rim) transparent;
 }
 * {
   box-sizing: border-box;
+  scrollbar-width: thin;
 }
 body,
 h1,
@@ -1311,7 +1313,12 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
   overflow-wrap: anywhere;
 }
 #launchError {
+  font-size: 13px;
+  line-height: 1.5;
   color: var(--bad);
+  background: #ff9b8f1a;
+  border-radius: 10px;
+  padding: 9px 13px;
 }
 #launchStart {
   width: 100%;
@@ -1320,7 +1327,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
   font-size: 15px;
   white-space: normal;
 }
-/* Keep the main action in view when the form is taller than the window. */
+/* Keep the main action and its problems in view when the form is taller than the window. */
 .launchAction {
   position: sticky;
   bottom: 0;

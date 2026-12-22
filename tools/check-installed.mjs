@@ -335,10 +335,17 @@ async function write(program) {
 
 // --- Linux on Wayland, where no app may see or control the others ---
 
+const inView = (element) => {
+  const { x, y, width, height } = element.getBoundingClientRect()
+  return element.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+}
+
 async function wayland(program) {
   const session = { XDG_SESSION_TYPE: 'wayland' }
   const { page, close } = await open(program, join(work, 'wayland'), ['--ozone-platform=x11'], session)
-  await page.getByText('Desktop control requires an X11 session').first().waitFor({ state: 'visible' })
+  const reason = page.locator('#launchError')
+  await reason.filter({ hasText: 'Desktop control requires an X11 session' }).waitFor()
+  assert.ok(await reason.evaluate(inView), 'The reason is not in view')
   await pause(800)
   await picture('wayland')
   await close()
