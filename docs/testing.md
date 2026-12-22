@@ -80,7 +80,7 @@ Compare `ms.click - ms.endpoint` separately for delay after endpoint detection. 
 
 [`tools/demo/record-writer.sh`](../tools/demo/README.md) records FreeDive driving LibreOffice Writer by voice inside Docker, with local speech, local OCR and no API key. It is also an end-to-end check: it fails unless every spoken command finishes and the saved `rooftop party.odt` has the heading in the Title style and all three lines. Make the voice with `tools/demo/voice.sh`. The log in `freedive-writer.json` shows what was heard, each reviewed step and when it finished.
 
-The demo says “press backspace” in its last command, to clear the suggested file name. Up to 0.5.0 that was needed: typing did not replace highlighted text in GTK apps, but added to it.
+The last command types over the file name that the Save dialog suggests, so the demo also checks that new text replaces highlighted text in a GTK app.
 
 ## Continuous voice on a private X11 desktop
 

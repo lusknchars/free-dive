@@ -63,8 +63,8 @@ claude mcp add --scope user free-dive -- npx -y --allow-remote=all https://githu
 <p align="center">
   <a href="docs/media/freedive-writer.mp4?raw=true"><img src="docs/media/freedive-writer.gif" width="720" alt="FreeDive 用语音在 LibreOffice Writer 中写一份聚会邀请，设置标题样式并保存文件"></a>
   <br><strong>用语音在 LibreOffice Writer 里写文档、设样式、存文件</strong>
-  <br><a href="docs/media/freedive-writer.mp4?raw=true"><b>▶ 有声视频 · 55 秒</b></a>
-  <br><sub>用 0.5.0 录制，当时还没有小条和深色界面 · Linux X11 原速实录，一次连续完成 · 开源合成语音 · 由脚本点击确认</sub>
+  <br><a href="docs/media/freedive-writer.mp4?raw=true"><b>▶ 有声视频 · 51 秒</b></a>
+  <br><sub>用 0.6.0 录制 · Linux X11 原速实录，一次连续完成 · 开源合成语音 · 由脚本点击确认</sub>
 </p>
 
 <p align="center">
@@ -83,9 +83,9 @@ FreeDive 能操作普通桌面软件，不需要专门的画布或插件。视�
 | “Type Friday rooftop party, then click styles, then click title.” | 输入标题，打开 **Styles（样式）** 菜单并选 **Title（标题）**。 |
 | “Press enter, then type June twentieth at seven, on the roof deck.” | 换行并输入日期。 |
 | “Press enter, then type bring a snack and a friend.” | 输入最后一行。 |
-| “Press control S, then press backspace, then type rooftop party, then press enter.” | 打开 **保存** 对话框，删掉默认文件名，输入新文件名并保存。 |
+| “Press control S, then type rooftop party, then press enter.” | 打开 **保存** 对话框，直接输入新文件名替换默认的，然后保存。 |
 
-**真实的部分**：本地语音模型通过麦克风听每句话，本地指令解析器把它拆成步骤，本地 OCR（读取屏幕文字）找到 **Styles** 和 **Title**，再用真实的键盘和鼠标输入完成操作。录完后脚本打开保存的 `rooftop party.odt`，核对了标题样式和三行文字。**安排好的部分**：语音是合成的（开源 [Piper](https://github.com/rhasspy/piper) 语音，基于公有领域的 [LJSpeech](https://keithito.com/LJ-Speech-Dataset/) 录音训练），每一步由脚本点 **确认执行**，录制用的桌面把菜单项间距调宽了一点，方便 OCR 逐个识别。我们录了几遍，选了一遍干净的。全程没有用 API 密钥，语音识别和 OCR 都在本机运行。[自己录一遍](tools/demo/README.md)
+**真实的部分**：本地语音模型通过麦克风听每句话，本地指令解析器把它拆成步骤，再通过无障碍树（软件提供给屏幕阅读器的控件列表）找到 **Styles** 和 **Title**，最后用真实的键盘和鼠标输入完成操作。录完后脚本打开保存的 `rooftop party.odt`，核对了标题样式和三行文字。**安排好的部分**：语音是合成的（开源 [Piper](https://github.com/rhasspy/piper) 语音，基于公有领域的 [LJSpeech](https://keithito.com/LJ-Speech-Dataset/) 录音训练），每一步由脚本点 **确认执行**，录制用的桌面把菜单项间距调宽了一点。我们录了几遍，选了一遍干净的。全程没有用 API 密钥，语音识别和 OCR 都在本机运行。[自己录一遍](tools/demo/README.md)
 
 **在 Mac 上的 Figma 里**，它用 Figma 桌面版做了一个手机页面。FreeDive 用千分比表示屏幕位置，“click five hundred, seven hundred”就是横向一半、纵向 70% 的位置。录制使用英文语音和英文界面：
 
