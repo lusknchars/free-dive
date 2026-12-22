@@ -64,14 +64,14 @@ claude mcp add --scope user free-dive -- npx -y --allow-remote=all https://githu
   <a href="docs/media/freedive-writer.mp4?raw=true"><img src="docs/media/freedive-writer.gif" width="720" alt="FreeDive 用语音在 LibreOffice Writer 中写一份聚会邀请，设置标题样式并保存文件"></a>
   <br><strong>用语音在 LibreOffice Writer 里写文档、设样式、存文件</strong>
   <br><a href="docs/media/freedive-writer.mp4?raw=true"><b>▶ 有声视频 · 55 秒</b></a>
-  <br><sub>用 0.5.0 录制，当时还没有小条 · Linux X11 原速实录，一次连续完成 · 开源合成语音 · 由脚本点击确认</sub>
+  <br><sub>用 0.5.0 录制，当时还没有小条和深色界面 · Linux X11 原速实录，一次连续完成 · 开源合成语音 · 由脚本点击确认</sub>
 </p>
 
 <p align="center">
   <a href="docs/media/freedive-figma.mp4?raw=true"><img src="docs/media/freedive-figma.gif" width="720" alt="FreeDive 用语音在 Figma 桌面版里做一个手机页面：带自动布局的安卓画框、粗体标题和副标题"></a>
   <br><strong>在 Mac 上用语音在 Figma 桌面版里做一个手机页面</strong>
   <br><a href="docs/media/freedive-figma.mp4?raw=true"><b>▶ 有声视频 · 90 秒</b></a>
-  <br><sub>用 0.5.0 录制，当时还没有小条 · macOS 原速实录，一次连续完成 · 开源合成语音 · 由脚本点击确认</sub>
+  <br><sub>用 0.5.0 录制，当时还没有小条和深色界面 · macOS 原速实录，一次连续完成 · 开源合成语音 · 由脚本点击确认</sub>
 </p>
 
 ## 直接操作你常用的软件

@@ -64,14 +64,14 @@ Then restart the app and ask: “Use FreeDive to open my Downloads folder.”
   <a href="docs/media/freedive-writer.mp4?raw=true"><img src="docs/media/freedive-writer.gif" width="720" alt="FreeDive writes a party invite in LibreOffice Writer by voice, styles the title and saves the file"></a>
   <br><strong>Write, style and save a document in LibreOffice Writer, by voice</strong>
   <br><a href="docs/media/freedive-writer.mp4?raw=true"><b>▶ Watch with sound · 55 s</b></a>
-  <br><sub>Recorded with 0.5.0, before the pill · One continuous run on Linux X11 at original speed · Synthetic open voice · A script clicks Approve</sub>
+  <br><sub>Recorded with 0.5.0, before the pill and the dark look · One continuous run on Linux X11 at original speed · Synthetic open voice · A script clicks Approve</sub>
 </p>
 
 <p align="center">
   <a href="docs/media/freedive-figma.mp4?raw=true"><img src="docs/media/freedive-figma.gif" width="720" alt="FreeDive builds a phone screen in the Figma desktop app by voice: an Android frame with auto layout, a bold title and a subtitle"></a>
   <br><strong>Build a phone screen in the Figma desktop app on a Mac, by voice</strong>
   <br><a href="docs/media/freedive-figma.mp4?raw=true"><b>▶ Watch with sound · 90 s</b></a>
-  <br><sub>Recorded with 0.5.0, before the pill · One continuous run on macOS at original speed · Synthetic open voice · A script clicks Approve</sub>
+  <br><sub>Recorded with 0.5.0, before the pill and the dark look · One continuous run on macOS at original speed · Synthetic open voice · A script clicks Approve</sub>
 </p>
 
 ## Use the apps you already have
