@@ -104,6 +104,7 @@ With a model connected, scrolling can start while you are still finishing “Scr
 ## Troubleshooting
 
 - **A window won't respond.** macOS requires Accessibility and Screen Recording under Privacy & Security. Use a non-elevated window on Windows. Linux needs an X11 session, libX11 and libXtst. On Wayland, use the practice canvas or [switch to X11](packaging.md#linux-on-wayland).
+- **On Linux, FreeDive says that typing would lose what you copied.** It types through the clipboard there and puts copied text back afterwards. A picture, files or part of a document would be lost, so it stops first. Copy some plain text, then try again.
 - **A shortcut does nothing.** Another app or input method may own it. Click the parachute, then **All settings → System & permission check** to see the active keys, and [choose your own](packaging.md#shortcuts).
 - **The connection fails.** Check network access, key, quota and model permissions. A successful test only verifies a text response.
 - **It picks the wrong target.** Select a smaller area and keep nearby labels visible.

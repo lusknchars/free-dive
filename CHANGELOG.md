@@ -43,6 +43,10 @@ FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive)
 - **Windows:** the installer closes an open FreeDive first. 0.5.0 could not replace a running copy.
 - **Windows:** typing, clicking and dragging are more reliable, and pressing **Allow** gives the keyboard back to the app you were in.
 - **Notepad on Windows 11:** text now arrives exactly as written. Before, FreeDive could mix up many of the letters.
+- **“You took over” only when you did.** A hand that still moves the mouse a little after a click on **Approve** no longer stops a step. On Windows, FreeDive sometimes took the click itself for typing.
+- **Linux:** a step could stop by itself right after a click on **Approve**, because FreeDive took its own window for the one to work in.
+- **Linux:** FreeDive types after you copied something, too. Before, it refused as soon as any text was on the clipboard. Your copied text is back afterwards, with its format if it came from a web page. With a picture, files or part of a document on the clipboard, FreeDive stops and tells you, so you don't lose them.
+- **Linux:** new text replaces highlighted text in every app. In many simple editors and Save dialogs it was added in front of the old text instead.
 - **Voice in one click.** The download needs no other programs any more. Windows 10 and small Linux systems could not open the speech pack before. If a download was interrupted, press the button again and it repairs itself.
 - **Sharper pictures on scaled screens**, for example a laptop set to 150 %, so small buttons and texts are read more reliably. A second screen that does not report its name no longer stops FreeDive.
 - **More exact clicks and fewer lost answers** with OpenAI-compatible models.
