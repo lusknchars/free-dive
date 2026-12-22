@@ -6,10 +6,10 @@ FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive)
 
 **Updating?** Install the new version over the old one. All your settings stay. On a Mac, quit FreeDive first. macOS may ask for its permissions again. [Steps for each system](https://github.com/lusknchars/free-dive/blob/main/docs/packaging.md#update)
 
-- **Clicks by name are up to twice as fast.** From one click to the next, FreeDive now needs 0.29 seconds on a Mac, and 0.40 seconds with Tesseract, the reader for Windows and Linux. In 0.6.0 it was 0.65 seconds. We measured all three on the same Mac. They count FreeDive's own time only, without your approval and without taking the pictures of the screen. [How we measured](https://github.com/lusknchars/free-dive/blob/main/docs/performance.md#faster-clicks)
-- **A Mac reads the screen by itself.** FreeDive uses the text recognition that is part of macOS. It works on your computer, without the internet, and you need no Tesseract for it any more. Windows and Linux still need Tesseract for clicks by name.
+- **Clicks by name are up to twice as fast.** From one click to the next, FreeDive now needs 0.29 seconds on a Mac with Apple silicon, and 0.40 seconds with Tesseract, the reader for Windows and Linux. In 0.6.0 it was 0.65 seconds. We measured all three on the same Mac. They count FreeDive's own time only, without your approval and without taking the pictures of the screen. [How we measured](https://github.com/lusknchars/free-dive/blob/main/docs/performance.md#faster-clicks)
+- **A Mac reads the screen by itself.** FreeDive uses the text recognition that is part of macOS. It works on your computer, without the internet, and you need no Tesseract for it any more. It is fast on Apple silicon. On an Intel Mac it can take seconds, so there FreeDive uses Tesseract first, if it is installed. Windows and Linux still need Tesseract for clicks by name.
 - **Less waiting at each click.** FreeDive presses as soon as the pointer has arrived. On a Mac and on Windows its own part of a click takes 26 instead of 59 milliseconds.
-- **A quicker last look.** Right before a click, FreeDive reads only the spot under the pointer to see that the name is still there. Before, it read the whole screen a second time.
+- **A quicker last look.** Right before a click, FreeDive reads only the spot under the pointer to see that the name is still there. Before, it read the whole screen a second time when anything on it had changed.
 - **Menus that open slowly.** FreeDive looks for a name up to three times before it says that it cannot find it.
 - **AI apps on a Mac** get the words on the screen from FreeDive, too. Before, `include_ocr` needed Tesseract.
 

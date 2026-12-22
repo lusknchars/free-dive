@@ -1,7 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ocrTarget, treeTarget } from '../src/actions.mjs'
-import { grayscale, labelRuns, nearRect, nearZoom, readNear, verifyOcrClick } from '../desktop/ocr.mjs'
+import {
+  confirmLabel,
+  createOcrReader,
+  grayscale,
+  labelRuns,
+  labelsFor,
+  nearRect,
+  nearZoom,
+  readNear,
+  verifyOcrClick,
+} from '../desktop/ocr.mjs'
 
 const signal = new AbortController().signal
 const row = (text, x, y, w, h, confidence = 92, line = 1) =>
@@ -103,6 +113,74 @@ test('a label that became a part of a longer name is not confirmed', async () =>
   // The next menu name is further away than a space, and an icon has no letters.
   assert.deepEqual(await read(row('Edit', 60, 30, 60, 22), save, row('View', 290, 30, 70, 22)), near)
   assert.deepEqual(await read(row('»', 150, 30, 10, 22), save), near)
+})
+
+// A screen with one name on it, and everything that was read from it.
+function screenWith(first, others = first) {
+  const read = []
+  const box = (text, x) => ({ text, x, y: 238, width: 40, height: 20 })
+  const boxes = (names) => Object.entries(names).map(([text, x]) => box(text, x))
+  const ocr = createOcrReader(async (frame) => (read.push('screen ' + frame), boxes(first)))
+  const more = async (frame) => (read.push('other ' + frame), boxes(others))
+  const strip = (name) => async () => (read.push('strip'), [tsv(row(name, 263, 41, 90, 40))])
+  const near = { x: 263, y: 238 }
+  const confirm = (frame, { inStrip = 'Title', label = 'Title', ...rest } = {}) =>
+    confirmLabel({ label, gesture: 'click' }, near, frame, signal, 'eng', {
+      ocr,
+      more,
+      strip: strip(inStrip),
+      nativeImage: fakeImages(),
+      ...rest,
+    })
+  return { ocr, more, confirm, read, taken: () => read.splice(0) }
+}
+const seen = ({ name, x, y, [ocrTarget]: text }) => [name, x, y, text]
+
+test('a screen that has not changed is not read again before the click, a changed one only near the pointer', async () => {
+  const { ocr, confirm, taken } = screenWith({ Title: 263, Subtitle: 600 })
+  await ocr.scan('one', signal, 'eng')
+  assert.deepEqual(taken(), ['screen one'])
+  assert.deepEqual(seen(await confirm('one')), ['click', 263, 238, 'Title'])
+  assert.deepEqual(taken(), [])
+  assert.deepEqual(seen(await confirm('two')), ['click', 263, 238, 'Title'])
+  assert.deepEqual(taken(), ['strip'])
+  // The strip does not show it: read the whole screen.
+  assert.deepEqual(seen(await confirm('two', { inStrip: 'Styles' })), ['click', 263, 238, 'Title'])
+  assert.deepEqual(taken(), ['strip', 'screen two'])
+})
+
+test('a name that is gone, or is there twice, is not confirmed', async () => {
+  const gone = screenWith({ Styles: 263 })
+  await assert.rejects(gone.confirm('one', { inStrip: 'Styles' }), /未找到/)
+  assert.deepEqual(gone.taken(), ['strip', 'screen one', 'other one'])
+  await assert.rejects(gone.confirm('two', { inStrip: 'Styles', more: null }), /未找到/)
+  assert.deepEqual(gone.taken(), ['strip', 'screen two'])
+
+  const twice = screenWith({ Title: 263, title: 700 })
+  await twice.ocr.scan('one', signal, 'eng')
+  await assert.rejects(twice.confirm('one'), /多个/)
+})
+
+test('a name that only the other reader has seen is confirmed too', async () => {
+  const { ocr, more, confirm, taken } = screenWith({ Styles: 100 }, { Styles: 100, Title: 263 })
+  const find = (label, options) => labelsFor(label, 'one', signal, 'eng', { ocr, ...options })
+  assert.equal((await find('Title')).length, 1)
+  assert.equal((await find('Styles', { more })).length, 1)
+  assert.deepEqual(taken(), ['screen one'])
+  assert.equal((await find('Title', { more })).length, 2)
+  assert.deepEqual(taken(), ['other one'])
+  // The screen is the same, but its reading lacks the name. Look at the strip.
+  assert.deepEqual(seen(await confirm('one')), ['click', 263, 238, 'Title'])
+  assert.deepEqual(taken(), ['strip'])
+  assert.deepEqual(seen(await confirm('one', { inStrip: 'x' })), ['click', 263, 238, 'Title'])
+  assert.deepEqual(taken(), ['strip', 'other one'])
+
+  // No Tesseract on this Mac: what the first reader has seen counts.
+  const none = async () => Promise.reject(Error('no Tesseract'))
+  assert.deepEqual(await find('Title', { more: none }), await find('Title'))
+  const stop = new AbortController()
+  const stopped = async () => (stop.abort(), Promise.reject(Error('killed')))
+  await assert.rejects(labelsFor('Title', 'one', stop.signal, 'eng', { ocr, more: stopped }), { name: 'AbortError' })
 })
 
 test('the post-hover check hands the host the approved point and still rejects a move', async () => {

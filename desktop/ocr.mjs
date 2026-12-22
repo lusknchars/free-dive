@@ -129,11 +129,15 @@ export function createOcrReader(read = recognize, ttl = 3500) {
     last = null
     clearTimeout(timer)
   }
+  const digestOf = (image) => createHash('sha256').update(image).digest('hex')
+  const fresh = (digest, language) =>
+    last?.digest === digest && last.language === language && performance.now() < last.until
+  // The words in this very picture, if it was the last one and read a moment ago.
+  const recall = (image, language = 'eng') => (last && fresh(digestOf(image), language) ? last.boxes : null)
   async function scan(image, signal, language = 'eng') {
     signal.throwIfAborted()
-    const digest = createHash('sha256').update(image).digest('hex')
-    if (last?.digest === digest && last.language === language && performance.now() < last.until)
-      return last.boxes
+    const digest = digestOf(image)
+    if (fresh(digest, language)) return last.boxes
     clear()
     const turn = generation
     const boxes = await read(image, signal, language)
@@ -145,7 +149,7 @@ export function createOcrReader(read = recognize, ttl = 3500) {
     }
     return boxes
   }
-  return { scan, clear }
+  return { scan, recall, clear }
 }
 
 async function scan(image, signal, language, mode) {
@@ -309,6 +313,30 @@ export function resolveLabel({ label, gesture }, labels) {
     }
   // Never bypass approval when acting on text inferred by OCR.
   return { name: gesture, x, y, review: 'OCR · ' + text, [ocrTarget]: text }
+}
+
+// The words in one frame, for someone who looks for one name. `more` is another
+// reader. It is only asked when the first one has missed that name.
+export async function labelsFor(label, frame, signal, language, { ocr, more }) {
+  const labels = await ocr.scan(frame, signal, language)
+  if (!more || matchingLabels(label, labels).length) return labels
+  const others = await more(frame, signal, language).catch(() => labels)
+  signal.throwIfAborted()
+  return others
+}
+
+// Right before a click: is the approved name still in its place? A screen that
+// has not changed since the name was found needs no second reading. Otherwise
+// read the strip under the pointer, and the whole screen only when the name is
+// not in it. A highlighted name is confirmed in place, never searched for
+// elsewhere.
+export async function confirmLabel(command, near, frame, signal, language, { ocr, more, strip, zoom, nativeImage }) {
+  const { label, gesture } = command
+  const seen = ocr.recall(frame, language)
+  if (seen && matchingLabels(label, seen).length) return resolveLabel(command, seen)
+  const found = await readNear(frame, label, near, signal, language, nativeImage, strip, zoom)
+  if (found) return { name: gesture, ...found, review: 'OCR · ' + label, [ocrTarget]: label }
+  return resolveLabel(command, await labelsFor(label, frame, signal, language, { ocr, more }))
 }
 
 export function bindTextClick(a, labels) {

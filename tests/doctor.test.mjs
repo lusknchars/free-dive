@@ -10,6 +10,7 @@ test('runDoctor reports macOS permissions, Tesseract languages, voice pack and m
   })
   const report = await runDoctor({
     platform: 'darwin',
+    arch: 'arm64',
     nodeVersion: '22.14.0',
     env: { PATH: '/usr/bin' },
     config,
@@ -33,6 +34,30 @@ test('runDoctor reports macOS permissions, Tesseract languages, voice pack and m
   assert.equal(byId.speech.status, 'ok')
   assert.equal(byId.models.status, 'ok')
   assert.doesNotMatch(JSON.stringify(report), /top-secret/)
+})
+
+test('an Intel Mac uses Tesseract if it is there, and says that it would be faster if not', async () => {
+  const reading = async (langs, env = {}) => {
+    const exec = async () => {
+      if (!langs) throw Error('ENOENT')
+      return { stdout: 'List of available languages (1):\n' + langs + '\n' }
+    }
+    const report = await runDoctor({ platform: 'darwin', arch: 'x64', env, exec, checkVoice: () => false })
+    const { label, status, detail } = report.checks.find((c) => c.id === 'tesseract')
+    return [label, status, detail]
+  }
+  assert.deepEqual(await reading('eng'), ['Local OCR (Tesseract)', 'ok', 'langs: eng'])
+  assert.deepEqual(await reading(null), [
+    'Reading the screen',
+    'ok',
+    'built into macOS, faster with Tesseract on an Intel Mac',
+  ])
+  // Whoever names a Tesseract gets to know that it is not there.
+  assert.deepEqual(await reading(null, { FREEDIVE_TESSERACT: '/no/tesseract' }), [
+    'Local OCR (Tesseract)',
+    'warn',
+    'not found (optional)',
+  ])
 })
 
 test('runDoctor detects Linux Wayland-only sessions and missing Tesseract gracefully', async () => {

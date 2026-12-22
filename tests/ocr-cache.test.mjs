@@ -20,6 +20,26 @@ test('reuse only the latest identical frame in the same language until expiry or
   await delay(10)
   assert.equal(await short.scan('same', signal), 7)
 })
+test('the words of the last picture can be recalled for a moment, without a new reading', async () => {
+  const signal = new AbortController().signal
+  const read = async (image) => [image]
+  const reader = createOcrReader(read, 1000)
+  assert.equal(reader.recall('frame'), null)
+  await reader.scan('frame', signal)
+  assert.deepEqual(reader.recall('frame'), ['frame'])
+  assert.equal(reader.recall('frame', 'eng+chi_sim'), null)
+  assert.equal(reader.recall('Frame'), null)
+  // Asking about another picture does not forget the last one.
+  assert.deepEqual(reader.recall('frame'), ['frame'])
+  await reader.scan('Frame', signal)
+  assert.equal(reader.recall('frame'), null)
+  reader.clear()
+  assert.equal(reader.recall('Frame'), null)
+  const short = createOcrReader(read, 3)
+  await short.scan('same', signal)
+  await delay(10)
+  assert.equal(short.recall('same'), null)
+})
 test('aborted, failed and stale OCR reads never seed another task', async () => {
   const gate = Promise.withResolvers()
   const c = new AbortController()
