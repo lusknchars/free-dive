@@ -119,6 +119,8 @@ FreeDive works in ordinary desktop apps. It does not need a special canvas or pl
 | Tests run on Linux x64, Linux Arm64, macOS and Windows | — | ✓ |
 | Installers tried on real Windows, Mac and Linux machines before a release | — | ✓ |
 
+FreeDive started from version 0.4.0. Open Skydive has published newer versions since then.
+
 - **A pill instead of windows.** FreeDive sits at the bottom of the screen and grows only while you use it. It shows your voice, each step and the question before a click. The first start needs no choices.
 - **Dark look.** The pill, its card and the practice window are always dark, whatever your computer is set to. The pill stands out on any wallpaper.
 
