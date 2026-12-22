@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Control } from '../desktop/control.mjs'
 import { column, dropped, EDGE, held, HOME, Pill, pillAt, readPlace, WIDEST } from '../desktop/pill.mjs'
+import { clock } from './clock.mjs'
 
 const area = { x: 0, y: 38, width: 1440, height: 862 }
 const small = { width: 104, height: 46 }
@@ -286,6 +287,7 @@ test('a damaged saved place is ignored', () => {
 })
 
 test('the AI pointer can cross and click beside the pill, but never on it', async (t) => {
+  const pass = clock(t)
   const display = { id: 1, scaleFactor: 1, bounds: { x: 0, y: 0, width: 1440, height: 900 }, workArea: area }
   const { pill, state } = setup(t, { displays: [display] })
   const spot = at(pill)
@@ -309,9 +311,10 @@ test('the AI pointer can cross and click beside the pill, but never on it', asyn
   t.after(() => control.close())
   pill.track(sample, { moved: true })
   assert.equal(state.ignore.at(-1), false)
-  const cfg = { speed: 'fast' }
+  const click = (step) =>
+    Promise.all([control.perform(step, { speed: 'fast' }, new AbortController().signal), pass(1000)])
   const to = (x, y) => ({ name: 'click', x: Math.round((x / 1440) * 1000), y: Math.round((y / 900) * 1000) })
-  await control.perform(to(spot.x + 50, spot.y - 60), cfg, AbortSignal.timeout(2000))
+  await click(to(spot.x + 50, spot.y - 60))
   assert.deepEqual(
     presses,
     [
@@ -320,7 +323,7 @@ test('the AI pointer can cross and click beside the pill, but never on it', asyn
     ],
     'the window must let the click through before the button goes down',
   )
-  await assert.rejects(control.perform(to(spot.x + 50, spot.y + 20), cfg, AbortSignal.timeout(2000)), /控制条遮挡/)
+  await assert.rejects(click(to(spot.x + 50, spot.y + 20)), /控制条遮挡/)
   assert.equal(presses.length, 2)
   assert.deepEqual(taken, [])
 })

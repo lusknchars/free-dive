@@ -236,6 +236,8 @@ test('a focus switch during motion, OCR or focus restoration blocks the native e
           focus = 2
           return action
         },
+        user() {},
+        fault: (message) => assert.fail(message),
       },
       () => driver,
     )
