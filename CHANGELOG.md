@@ -2,6 +2,19 @@
 
 FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive) 0.4.0 (commit `cc2df15`). This file lists what FreeDive changes. For earlier history, see the Open Skydive repository.
 
+## 0.6.1 · faster clicks
+
+**Updating?** Install the new version over the old one. All your settings stay. On a Mac, quit FreeDive first. macOS may ask for its permissions again. [Steps for each system](https://github.com/lusknchars/free-dive/blob/main/docs/packaging.md#update)
+
+- **Clicks by name are up to twice as fast.** From one click to the next, FreeDive now needs 0.29 seconds on a Mac, and 0.40 seconds with Tesseract, the reader for Windows and Linux. In 0.6.0 it was 0.65 seconds. We measured all three on the same Mac. They count FreeDive's own time only, without your approval and without taking the pictures of the screen. [How we measured](https://github.com/lusknchars/free-dive/blob/main/docs/performance.md#faster-clicks)
+- **A Mac reads the screen by itself.** FreeDive uses the text recognition that is part of macOS. It works on your computer, without the internet, and you need no Tesseract for it any more. Windows and Linux still need Tesseract for clicks by name.
+- **Less waiting at each click.** FreeDive presses as soon as the pointer has arrived. On a Mac and on Windows its own part of a click takes 26 instead of 59 milliseconds.
+- **A quicker last look.** Right before a click, FreeDive reads only the spot under the pointer to see that the name is still there. Before, it read the whole screen a second time.
+- **Menus that open slowly.** FreeDive looks for a name up to three times before it says that it cannot find it.
+- **AI apps on a Mac** get the words on the screen from FreeDive, too. Before, `include_ocr` needed Tesseract.
+
+Every click still waits for your approval. Pressing sooner follows a later version of [Open Skydive](https://github.com/Valen-Team/open-skydive). Thank you to its authors.
+
 ## 0.6.0 · the floating pill
 
 **Updating from 0.5.0?** Install the new version over the old one. Your model connection, language, settings file and speech pack stay, and AI apps you have set up keep working after a restart. On a Mac, quit FreeDive first. macOS may ask for its permissions again. [Steps for each system](https://github.com/lusknchars/free-dive/blob/main/docs/packaging.md#update)

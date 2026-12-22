@@ -84,7 +84,7 @@ Claude Code、Cursor、ChatGPT & Codex 等 AI 应用可以通过 FreeDive 看屏
 
 ## 7. 跟着实录用语音操作
 
-[按时间查看两段视频的全部口令和动作数](examples/voice-commands.md)。视频录制于小条推出之前，画面中的控制条和现在不同。前两段需要英文菜单，以及带英文数据的 Tesseract（识别屏幕文字的免费程序）。小条里 **本地文字定位** 已默认开启。把小条拖到不挡内容的角落，点击它开始说话。每次说一条，核对目标并确认，等动作完成再继续。
+[按时间查看两段视频的全部口令和动作数](examples/voice-commands.md)。视频录制于小条推出之前，画面中的控制条和现在不同。前两段需要英文菜单。Windows 和 Linux 还需要带英文数据的 Tesseract（识别屏幕文字的免费程序），Mac 自带这项功能。小条里 **本地文字定位** 已默认开启。把小条拖到不挡内容的角落，点击它开始说话。每次说一条，核对目标并确认，等动作完成再继续。
 
 **[编辑 PPTX](media/impress-voice.mp4?raw=true)**　用 LibreOffice Impress 打开[原稿副本](examples/Studio.pptx?raw=true)，让第一页的画布获得焦点。
 

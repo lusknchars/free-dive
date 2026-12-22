@@ -18,7 +18,7 @@
   <br><sub>The real pill on a plain background. The request is an example, made up to show each step.</sub>
 </p>
 
-> **New in 0.6.0:** no setup window any more, just the pill. It plugs into [any AI agent](#agents) with one line, and the whole app is dark now. [What changed](CHANGELOG.md) · [Updating from 0.5.0](docs/packaging.md#update)
+> **New in 0.6.1:** clicks by name are up to twice as fast, and a Mac reads the screen without an extra program. 0.6.0 brought the pill, [one line for any AI agent](#agents) and the dark look. [What changed](CHANGELOG.md) · [Updating](docs/packaging.md#update)
 >
 > **Installers for every common desktop:** Intel and Apple silicon Macs, Windows on x64 and Arm, and Linux on x64 and Arm64.
 
@@ -103,11 +103,12 @@ FreeDive works in ordinary desktop apps. It does not need a special canvas or pl
 
 ## What's different from Open Skydive
 
-| | Open Skydive 0.4.0 | FreeDive 0.6.0 |
+| | Open Skydive 0.4.0 | FreeDive 0.6.1 |
 | --- | --- | --- |
 | Starts as a small floating pill, without a setup window | — | ✓ |
 | Plugs into AI agents with one line, without a source checkout | — | ✓ |
 | Dark look | — | ✓ |
+| Reads the screen on a Mac without an extra program | — | ✓ |
 | Mac · Apple silicon installer | ✓ | ✓ |
 | Mac · Intel installer | — | ✓ |
 | Windows · x64 installer | ✓ | ✓ |
@@ -145,7 +146,7 @@ FreeDive started from version 0.4.0. Open Skydive has published newer versions s
 
 ## First task · write a note in Writer
 
-You need the [desktop app](#download), the free [LibreOffice](https://www.libreoffice.org/download/), [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html) with English data for OCR, and English menus. No API key is needed. This works best on Linux with X11; on macOS and Windows desktop control is still experimental.
+You need the [desktop app](#download), the free [LibreOffice](https://www.libreoffice.org/download/) and English menus. Windows and Linux also need [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html) with English data to read the screen. A Mac does that by itself. No API key is needed. This works best on Linux with X11; on macOS and Windows desktop control is still experimental.
 
 1. Open FreeDive. The pill appears at the bottom of the screen with a small card above it. Under **Voice**, click **Download · 134 MB** to get the offline speech pack.
 2. Open a new Writer document and click inside the page.
@@ -226,7 +227,7 @@ FreeDive starts in **Single** mode, where one model plans each step. By default,
 
 FreeDive is maintained by [lusknchars](https://github.com/lusknchars). It is a modified version of Open Skydive, used under the Apache 2.0 license, and is not affiliated with OpenAI. Details are in [NOTICE](NOTICE).
 
-**Built with** [Electron](https://www.electronjs.org/) · [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) for offline speech · [Tesseract](https://github.com/tesseract-ocr/tesseract) for OCR · [Koffi](https://koffi.dev/) for native input.
+**Built with** [Electron](https://www.electronjs.org/) · [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) for offline speech · [Tesseract](https://github.com/tesseract-ocr/tesseract) for OCR on Windows and Linux · [Koffi](https://koffi.dev/) for native input.
 
 **Writer demo** recorded with [LibreOffice](https://www.libreoffice.org/) and a voice from [Piper](https://github.com/rhasspy/piper) (`en_US-ljspeech-high`), trained on the public-domain [LJ Speech Dataset](https://keithito.com/LJ-Speech-Dataset/).
 

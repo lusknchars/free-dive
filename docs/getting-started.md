@@ -84,7 +84,7 @@ With a model connected, scrolling can start while you are still finishing “Scr
 
 ## 7. Repeat the voice demos
 
-[View the timestamped commands and action counts](examples/voice-commands.md). The videos were recorded before the pill, so the bar in them looks different. The first two need English menus and Tesseract, a free program that reads text on the screen, with English data. **Click buttons by name (offline)** is already on in the pill. Drag the pill to a corner where it covers nothing, and click it to talk. Check each target before approval and let each command finish.
+[View the timestamped commands and action counts](examples/voice-commands.md). The videos were recorded before the pill, so the bar in them looks different. The first two need English menus. Windows and Linux also need Tesseract, a free program that reads text on the screen, with English data. A Mac does that by itself. **Click buttons by name (offline)** is already on in the pill. Drag the pill to a corner where it covers nothing, and click it to talk. Check each target before approval and let each command finish.
 
 **[Edit a PPTX](media/impress-voice.mp4?raw=true)**　Open a copy of the [original deck](examples/Studio.pptx?raw=true) in LibreOffice Impress. Focus the first slide.
 
