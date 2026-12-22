@@ -9,6 +9,8 @@ function contains(rect, p) {
   return p.x >= rect.x && p.x < rect.x + rect.width && p.y >= rect.y && p.y < rect.y + rect.height
 }
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+// What only a person does in a window. It also gets moves that nobody made.
+const personal = /^(mouse(Down|Up|Wheel)|pointer(Down|Up)|touch|rawKeyDown|key(Down|Up))/
 
 export class Control {
   constructor(platform, panel, callbacks, adapter, os = process.platform) {
@@ -18,6 +20,7 @@ export class Control {
     this.display = platform.screen.getPrimaryDisplay()
     this.screen = platform.screen
     this.area = viewport(this.display.bounds, callbacks.region)
+    this.pressed = -Infinity // when a key went down in FreeDive's own window
     const open = adapter ?? { darwin: openMac, linux: openX11, win32: openWindows }[os]
     if (!open) throw Error('此系统暂不支持控制桌面')
     this.driver = open(platform, this.display)
@@ -63,6 +66,15 @@ export class Control {
     if (unexpected || (down && !onPanel) || typing) {
       this.events.user({ onPanel, changedFocus: (down && !onPanel) || typing })
     }
+  }
+
+  // A click, tap, scroll or key that went to FreeDive's own window, such as on
+  // Approve. The driver may see the same input, and must not take it for typing.
+  own(type) {
+    if (this.closed || !personal.test(type)) return
+    if (/keyDown/i.test(type)) this.pressed = performance.now()
+    else if (type === 'keyUp') this.pressed = -Infinity
+    this.driver.own?.()
   }
 
   assertDisplay() {
@@ -119,8 +131,11 @@ export class Control {
       return
     }
     if (cfg.guide) throw Error('仅标注模式不能控制鼠标和键盘')
+    // A key that pressed Approve comes up here first, not in the other app.
+    while (performance.now() - this.pressed < 1000) await delay(10, signal)
     if (a.name === 'key' || a.name === 'type') {
       await this.restore(signal)
+      await this.driver.settle?.(signal)
       signal.throwIfAborted()
       if (this.panel.isFocused() || !this.driver.foreground()) throw Error('无法确认输入焦点')
       assertFocus?.()

@@ -39,17 +39,23 @@ function fixture({
     pid: process.pid + 1,
     held: new Set(),
     tick: 7,
+    tiny: new Set(), // times when the mouse moved by less than a pixel
+    pixel: 0, // moves that the scaled position does not show
+    own: '', // where FreeDive has moved the pointer
     clock: 1000,
+    step: 0, // how far every look at the clock moves it
     accepts: [],
   }
   const api = {
     current: () => env.active,
     focus: () => env.focused,
     kind: () => env.kind,
-    post(...message) {
+    insert(...message) {
       env.posted.push(message)
-      return env.accepts.shift() ?? 1
+      return env.accepts.shift() ?? true
     },
+    pointer: () => [monitor.point.x, monitor.point.y, env.pixel, env.own].join(),
+    moved: (tick) => env.tiny.has(tick),
     owner: () => env.pid,
     activate(hwnd) {
       env.active = hwnd
@@ -83,6 +89,7 @@ function fixture({
           const flags = packet.readUInt32LE(20)
           if (flags & 1) {
             assert.equal(packet.readInt32LE(16), 0)
+            env.own = [packet.readInt32LE(8), packet.readInt32LE(12)].join()
             return [flags, packet.readInt32LE(8), packet.readInt32LE(12)]
           }
           assert.equal(packet.readInt32LE(8), 0)
@@ -94,9 +101,23 @@ function fixture({
       return env.accepts.shift() ?? n
     },
   }
-  const driver = openWindows({ screen: monitor }, null, api, () => env.clock)
-  return { env, monitor, driver, api }
+  const driver = openWindows({ screen: monitor }, null, api, () => (env.clock += env.step))
+  // What the regular looks tell about typing, every 16 ms
+  const typing = (count) =>
+    Array.from({ length: count }, () => {
+      env.clock += 16
+      return driver.sample().typing
+    })
+  typing(3)
+  return { env, monitor, driver, api, typing }
 }
+
+const signal = () => new AbortController().signal
+const begun = async (env) => {
+  while (!env.batches.length) await new Promise(setImmediate)
+}
+const KEY = [false, false, true, false] // told once, when nothing else explains it
+const NOTHING = [false, false, false, false, false]
 
 test('Win64 mouse coordinates use the Electron display conversion, including during drags', () => {
   const { env, driver } = fixture()
@@ -183,26 +204,35 @@ test('Windows encodes UTF-16 without splitting a surrogate pair across batches',
   ])
 })
 
-test('Windows gives the text field of the new Notepad each character as a message', async () => {
-  const { env, driver } = fixture()
+test('Windows gives the text field of the new Notepad the whole text at once', async () => {
+  const { env, driver, typing } = fixture()
   env.kind = 'RichEditD2DPT'
-  await driver.type('Round 1: 🌊中', new AbortController().signal)
+  const text = 'Round 1: 🌊中 '.repeat(4)
+  await driver.type(text, signal())
   assert.deepEqual(env.batches, [])
-  assert.ok(env.posted.every(([field, message, , count]) => field === 101n && message === 0x102 && count === 1))
-  assert.equal(String.fromCharCode(...env.posted.map(([, , unit]) => unit)), 'Round 1: 🌊中')
+  assert.deepEqual(env.posted, [[101n, text]])
 
   // The same rules as for keys: stop on a key of the user, a new focus or a refusal.
-  const pending = driver.type('x'.repeat(40), new AbortController().signal)
+  env.step = 5
   env.tick++
-  await assert.rejects(pending, /检测到手动按键/)
-  driver.sample()
-  const moved = driver.type('x'.repeat(40), new AbortController().signal)
+  await assert.rejects(driver.type(text, signal()), /检测到手动按键/)
+  typing(2)
+  await assert.rejects(
+    driver.type(text, signal(), () => env.tick++),
+    /检测到手动按键/,
+  )
+  typing(4)
+  const pending = driver.type(text, signal())
   env.focused++
-  await assert.rejects(moved, /无法确认目标窗口/)
-  assert.equal(env.posted.length, 12 + 24)
-  env.accepts.push(1, 0)
-  await assert.rejects(driver.type('abc', new AbortController().signal))
-  assert.equal(env.posted.length, 12 + 24 + 2)
+  await assert.rejects(pending, /无法确认目标窗口/)
+  const stopped = new AbortController()
+  const late = driver.type(text, stopped.signal)
+  stopped.abort()
+  await assert.rejects(late)
+  assert.equal(env.posted.length, 1)
+  env.accepts.push(false)
+  await assert.rejects(driver.type(text, signal()), /Windows/)
+  assert.equal(env.posted.length, 2)
 })
 
 test('Windows interrupts pending text on abort, foreground change or lost child focus', async () => {
@@ -210,6 +240,7 @@ test('Windows interrupts pending text on abort, foreground change or lost child 
     const { env, driver } = fixture()
     const controller = new AbortController()
     const pending = driver.type('x'.repeat(40), controller.signal)
+    await begun(env)
     if (change === 'abort') controller.abort()
     else env[change]++
     await assert.rejects(pending)
@@ -235,11 +266,10 @@ test('Windows refuses partial delivery without retrying the action or leaving a 
 })
 
 test('Windows reports Esc, buttons and activity without retaining typed keys', () => {
-  const { driver, env, monitor } = fixture()
+  const { driver, env, monitor, typing } = fixture()
   assert.deepEqual(driver.sample(), { x: 20, y: 42, esc: false, buttons: 0, typing: false })
   env.tick++
-  assert.equal(driver.sample().typing, true)
-  assert.equal(driver.sample().typing, false)
+  assert.deepEqual(typing(4), KEY)
   env.held.add(0x1b)
   assert.equal(driver.sample().esc, true)
   env.held.clear()
@@ -249,9 +279,120 @@ test('Windows reports Esc, buttons and activity without retaining typed keys', (
   env.held.clear()
   monitor.point.x++
   env.tick++
-  assert.equal(driver.sample().typing, false)
+  assert.deepEqual(typing(5), NOTHING)
   driver.key('enter')
-  assert.equal(driver.sample().typing, false)
+  assert.deepEqual(typing(5), NOTHING)
+  // Somebody who types fast does not hide a key behind the next one.
+  const fast = Array.from({ length: 12 }, () => (env.tick++, typing(1)[0]))
+  assert.ok(fast.indexOf(true) === 2 && fast.filter(Boolean).length > 2)
+})
+
+test('Windows does not take a click, a tap or a resting hand for typing', () => {
+  const { driver, env, monitor, typing } = fixture()
+  // The time of an input changes a moment before the button shows as down or up.
+  for (const change of [() => env.held.add(1), () => env.held.clear()]) {
+    env.tick++
+    assert.deepEqual(typing(1), [false])
+    change()
+    assert.deepEqual(typing(5), NOTHING)
+  }
+  // A button can also show first.
+  env.held.add(2)
+  assert.deepEqual(typing(1), [false])
+  env.tick++
+  assert.deepEqual(typing(5), NOTHING)
+  env.held.clear()
+  env.tick++
+  typing(3)
+  // On a scaled screen a move by one pixel can leave the position as it was,
+  // and a hand on the mouse moves it by less than that.
+  env.pixel++
+  env.tick++
+  assert.deepEqual(typing(5), NOTHING)
+  for (let i = 0; i < 40; i++) {
+    env.tiny.add(++env.tick)
+    assert.deepEqual(typing(1), [false])
+  }
+  // Windows may note such a move a moment after its time.
+  env.tick++
+  assert.deepEqual(typing(1), [false])
+  env.tiny.add(env.tick)
+  assert.deepEqual(typing(5), NOTHING)
+  // A quick tap on FreeDive's own window is over before a look. The window tells.
+  env.tick += 2
+  assert.deepEqual(typing(1), [false])
+  driver.own()
+  assert.deepEqual(typing(5), NOTHING)
+  env.tick += 2
+  driver.own()
+  assert.deepEqual(typing(5), NOTHING)
+  // Anywhere else it means that the person has taken over, as every key does.
+  env.tick += 2
+  assert.deepEqual(typing(4), KEY)
+  env.tiny.add(++env.tick)
+  typing(1)
+  env.tick++
+  assert.deepEqual(typing(4), KEY)
+  assert.deepEqual(monitor.point, { x: 20, y: 42 })
+})
+
+test('Windows types on while the mouse is let go or rests, but never over a key', async () => {
+  const text = 'x'.repeat(40)
+  const during = async (change) => {
+    const { env, driver, typing } = fixture()
+    env.step = 3
+    env.held.add(1)
+    env.tick++
+    typing(3)
+    const pending = driver.type(text, signal())
+    env.tick++
+    change(env)
+    return { env, driver, typing, pending }
+  }
+  const letters = (env) => env.batches.flat().length / 2
+  for (const change of [
+    (env) => env.held.clear(),
+    (env) => setTimeout(() => env.held.clear(), 12),
+    (env) => env.pixel++,
+    (env) => env.tiny.add(env.tick),
+  ]) {
+    const { env, typing, pending } = await during(change)
+    await pending
+    assert.equal(letters(env), text.length)
+    env.held.clear()
+    assert.deepEqual(typing(5), NOTHING)
+  }
+  const { env, typing, pending } = await during(() => {})
+  await assert.rejects(pending, /检测到手动按键/)
+  assert.ok(letters(env) <= 12)
+  assert.equal(typing(4).filter(Boolean).length, 1)
+})
+
+test('Windows waits for the last input to be explained before it types', async () => {
+  const { env, driver, typing } = fixture()
+  env.step = 3
+  await driver.settle(signal())
+  env.tick++
+  setTimeout(() => env.held.add(1), 12)
+  await driver.settle(signal())
+  driver.key('enter')
+  assert.equal(env.batches.length, 1)
+  typing(3)
+  env.tick++
+  await assert.rejects(driver.settle(signal()), /检测到手动按键/)
+  assert.throws(() => driver.key('enter'), /检测到手动按键/)
+  assert.equal(driver.sample().typing, true)
+  await driver.settle(signal())
+  // A regular look may tell about the key while the text still waits.
+  env.tick++
+  const waiting = driver.settle(signal())
+  assert.deepEqual(typing(4), [false, true, false, false])
+  await assert.rejects(waiting, /检测到手动按键/)
+  const stopped = new AbortController()
+  env.tick++
+  const aborted = driver.settle(stopped.signal)
+  stopped.abort()
+  await assert.rejects(aborted)
 })
 
 test('Windows checks external approval callback before each text batch even when focus stays unchanged', async () => {
@@ -263,6 +404,7 @@ test('Windows checks external approval callback before each text batch even when
     if (revoked) throw Error('voice takeover')
   }
   const pending = driver.type('123456789012rest', new AbortController().signal, assertFocus)
+  await begun(env)
   revoked = true
   await assert.rejects(pending, /voice takeover/)
   assert.equal(checks, 2)
@@ -289,6 +431,7 @@ test('Windows allows zero hwndFocus for key and type while still aborting focus 
     const { env: e, driver: d } = fixture()
     e.focused = 0n
     const pending = d.type('x'.repeat(40), new AbortController().signal)
+    await begun(e)
     e.focused = next
     await assert.rejects(pending, /无法确认目标窗口，已取消输入/)
     assert.equal(e.batches.length, 1)
@@ -297,12 +440,14 @@ test('Windows allows zero hwndFocus for key and type while still aborting focus 
   const { env: e2, driver: d2 } = fixture()
   e2.focused = 0n
   const pendingFg = d2.type('x'.repeat(40), new AbortController().signal)
+  await begun(e2)
   e2.active++
   await assert.rejects(pendingFg, /无法确认目标窗口，已取消输入/)
   assert.equal(e2.batches.length, 1)
 
   const { env: e3, driver: d3 } = fixture()
   const pendingLost = d3.type('x'.repeat(40), new AbortController().signal)
+  await begun(e3)
   e3.focused = 0n
   await assert.rejects(pendingLost, /无法确认目标窗口，已取消输入/)
   assert.equal(e3.batches.length, 1)
@@ -348,27 +493,39 @@ test('readGuiFocus resets the reused GUITHREADINFO buffer and cbSize before each
 })
 
 test('Windows does not consume unobserved hardware input when sending a shortcut', () => {
-  const { driver, env } = fixture()
-  driver.sample()
+  const { driver, env, typing } = fixture()
   env.tick++
   assert.throws(() => driver.key('enter'), /检测到手动按键/)
   assert.equal(env.batches.length, 0)
-  assert.equal(driver.sample().typing, true)
-  assert.equal(driver.sample().typing, false)
+  assert.deepEqual(typing(4), [false, true, false, false])
 })
 
 test('Windows cancels text if manual input arrives during the final focus check', async () => {
   const { driver, env } = fixture()
-  driver.sample()
-  await assert.rejects(driver.type('draft', new AbortController().signal, () => env.tick++), /检测到手动按键/)
+  env.step = 3
+  await assert.rejects(
+    driver.type('draft', signal(), () => env.tick++),
+    /检测到手动按键/,
+  )
   assert.equal(env.batches.length, 0)
   assert.equal(driver.sample().typing, true)
+
+  // It only waits when that input turns out to be a move of the mouse.
+  let checks = 0
+  await driver.type('draft', signal(), () => {
+    if (checks++) return
+    const tick = ++env.tick
+    setTimeout(() => env.tiny.add(tick), 5)
+  })
+  assert.equal(checks, 2)
+  assert.equal(env.batches.flat().length, 10)
 })
 
 test('Windows stops before the next text batch on hardware input between samples', async () => {
   const { driver, env } = fixture()
-  driver.sample()
-  const typing = driver.type('123456789012second', new AbortController().signal)
+  env.step = 3
+  const typing = driver.type('123456789012second', signal())
+  await begun(env)
   env.tick++
   await assert.rejects(typing, /检测到手动按键/)
   assert.equal(env.batches.length, 1)
@@ -376,22 +533,39 @@ test('Windows stops before the next text batch on hardware input between samples
 })
 
 test('Windows preserves unobserved user input across move and wheel', () => {
-  const { driver, env } = fixture()
-  driver.sample()
+  const { driver, env, typing } = fixture()
   env.tick++
   driver.move({ x: 30, y: 40 })
-  assert.equal(driver.sample().typing, true)
-  assert.equal(driver.sample().typing, false)
+  assert.deepEqual(typing(4), [false, true, false, false])
 
   env.tick++
   driver.wheel(180)
-  assert.equal(driver.sample().typing, true)
-  assert.equal(driver.sample().typing, false)
+  assert.deepEqual(typing(4), [false, true, false, false])
+})
+
+test('Windows notices a key while it moves the pointer itself', () => {
+  const { driver, env } = fixture()
+  const glide = (key) =>
+    Array.from({ length: 12 }, (_, i) => {
+      env.clock += 9
+      if (key && i === 2) env.tick++
+      driver.move({ x: 30 + i, y: 40 })
+      env.tiny.add(env.tick) // Windows notes FreeDive's moves as well.
+      return driver.sample().typing
+    }).filter(Boolean).length
+  assert.equal(glide(false), 0)
+  assert.equal(glide(true), 1)
+
+  // The next move of FreeDive can have the same time as the key.
+  const same = fixture({ asyncTick: true })
+  same.env.tick++
+  same.driver.move({ x: 30, y: 40 })
+  same.env.tiny.add(same.env.tick)
+  assert.deepEqual(same.typing(4), [false, true, false, false])
 })
 
 test('Windows absorbs a delayed SendInput tick without masking later user input', async () => {
-  const { driver, env } = fixture({ asyncTick: true })
-  driver.sample()
+  const { driver, env, typing } = fixture({ asyncTick: true })
 
   // wheel() returns before the kernel RIT updates GetLastInputInfo.
   driver.wheel(180)
@@ -399,26 +573,26 @@ test('Windows absorbs a delayed SendInput tick without masking later user input'
   assert.equal(driver.sample().typing, false)
   env.clock += 12
   env.tick++
-  assert.equal(driver.sample().typing, false)
+  assert.deepEqual(typing(5), NOTHING)
 
-  // A subsequent real keystroke is still reported immediately.
-  env.clock += 8
+  // A subsequent real keystroke is still reported.
   env.tick++
-  assert.equal(driver.sample().typing, true)
-  assert.equal(driver.sample().typing, false)
+  assert.deepEqual(typing(4), KEY)
 
   // If the grace window expires without a delayed tick, later user input is reported.
   driver.wheel(-180)
   env.clock += 80
   env.tick++
-  assert.equal(driver.sample().typing, true)
+  assert.deepEqual(typing(4), KEY)
 
   // Multi-batch typing tolerates a delayed RIT tick between chunks.
-  const pending = driver.type('123456789012ok', new AbortController().signal)
+  const pending = driver.type('123456789012ok', signal())
+  while (env.batches.length < 3) await new Promise(setImmediate)
   env.clock += 10
   env.tick++
   await pending
   assert.equal(env.batches.length, 4)
+  assert.deepEqual(typing(5), NOTHING)
 })
 
 test('Windows close is idempotent and suppresses release failures under UIPI', () => {
@@ -498,29 +672,26 @@ test('Windows moves and drags across monitors of different scale with real move 
 })
 
 test('Windows does not take its own delayed pointer moves for the user', () => {
-  const { driver, env } = fixture({ asyncTick: true })
-  driver.sample()
+  const { driver, env, typing } = fixture({ asyncTick: true })
   // The system counts the move a little later, even when the pointer stays where it was.
   driver.move({ x: 20, y: 42 }, false)
   env.clock += 5
   assert.equal(driver.sample().typing, false)
   env.clock += 10
   env.tick++
-  assert.equal(driver.sample().typing, false)
+  assert.deepEqual(typing(5), NOTHING)
   driver.button('left', true)
   driver.move({ x: 50, y: 80 }, true)
   env.clock += 12
   env.tick++
-  assert.equal(driver.sample().typing, false)
+  assert.deepEqual(typing(5), NOTHING)
   driver.button('left', false)
   env.clock += 10
   env.tick++
-  assert.equal(driver.sample().typing, false)
-  // A real key press right after it still counts.
-  env.clock += 8
+  assert.deepEqual(typing(5), NOTHING)
+  // A real key press after it still counts.
   env.tick++
-  assert.equal(driver.sample().typing, true)
-  assert.equal(driver.sample().typing, false)
+  assert.deepEqual(typing(4), KEY)
 })
 
 test('Windows falls back to SetCursorPos only when the size of the monitors is unknown', () => {

@@ -1993,6 +1993,7 @@ app.whenReady().then(async () => {
     if (input.type === 'keyDown' && (input.meta || input.control) && input.key.toLowerCase() === 'q')
       app.quit()
   })
+  win.webContents.on('input-event', (_event, { type }) => control?.own(type))
   win.webContents.on('render-process-gone', () => app.quit())
   win.on('close', () => {
     selecting?.destroy()
