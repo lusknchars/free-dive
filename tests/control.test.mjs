@@ -114,6 +114,54 @@ test('Control closes the driver if constructor sampling fails or release throws 
   assert.equal(closed2, 1)
 })
 
+test('A fast click is pressed as soon as the pointer has arrived, and not before', async (t) => {
+  const pass = clock(t)
+  const { state, control, driver } = harness(t)
+  const times = []
+  driver.button = (_which, down) => times.push([down, performance.now(), state.sample.x])
+  let lag = 0
+  driver.move = (p) => setTimeout(() => (state.sample = { ...state.sample, ...p }), lag)
+  const click = (name, speed, x) => {
+    times.length = 0
+    const started = performance.now()
+    const done = control
+      .perform({ name, x, y: 500 }, { guide: false, speed }, signal)
+      .then(() => times.map(([down, at, where]) => [down, at - started, where]))
+    done.catch(() => {})
+    return done
+  }
+  const { signal } = new AbortController()
+
+  const usual = click('click', 'fast', 300)
+  await pass(100)
+  assert.deepEqual(await usual, [
+    [true, 8, 300],
+    [false, 24, 300],
+  ])
+  // A busy computer moves the pointer later. The click waits for it.
+  lag = 30
+  const late = click('click', 'fast', 600)
+  await pass(100)
+  assert.deepEqual(await late, [
+    [true, 32, 599],
+    [false, 48, 599],
+  ])
+  // Apps can miss a short press of the other button, so that one stays as it was.
+  lag = 0
+  const other = click('rightClick', 'fast', 300)
+  await pass(100)
+  assert.deepEqual(await other, [
+    [true, 8, 300],
+    [false, 46, 300],
+  ])
+  // A pointer that never arrives presses nothing.
+  driver.move = () => {}
+  const lost = click('click', 'fast', 600)
+  await pass(120)
+  await assert.rejects(lost, /指针偏离目标/)
+  assert.deepEqual(times, [])
+})
+
 test('Control lets the driver explain the last input before keys and text', async (t) => {
   const { state, control, driver } = harness(t, {
     driver: {

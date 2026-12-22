@@ -26,6 +26,9 @@ function checkNode(version = process.versions.node) {
 }
 
 async function checkTesseract(exec, env, platform, exists) {
+  // A Mac reads the screen by itself, unless the settings name a Tesseract.
+  if (platform === 'darwin' && !env.FREEDIVE_TESSERACT)
+    return { id: 'tesseract', label: 'Reading the screen', status: 'ok', detail: 'built into macOS', fix: '' }
   try {
     const { stdout } = await exec(findTesseract({ env, platform, exists }), ['--list-langs'], {
       timeout: 3000,

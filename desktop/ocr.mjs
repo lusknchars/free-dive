@@ -152,7 +152,7 @@ async function scan(image, signal, language, mode) {
   return readBoxes(await readTsv(Buffer.from(image.slice(image.indexOf(',') + 1), 'base64'), signal, language, mode))
 }
 
-function readTsv(bytes, signal, language, mode) {
+export function readTsv(bytes, signal, language, mode) {
   signal.throwIfAborted()
   if (!/^[a-zA-Z0-9_+]{2,60}$/.test(language)) throw Error('Invalid OCR language')
   return new Promise((resolve, reject) => {
@@ -198,9 +198,13 @@ export function nearRect({ x, y }, label, width, height) {
   return { x: Math.round(left), y: Math.round(top), width: Math.round(w), height: Math.round(h) }
 }
 
-// Word runs on one OCR line whose text equals the label, in strip pixels.
+// Word runs on one OCR line whose text equals the label, in strip pixels. A run
+// with another word right beside it is a part of a longer name: the “Save” in
+// “Don’t Save” does not count. Signs beside it are only icons.
 export function labelRuns(tsv, label) {
   const name = cleanText(label)
+  const joined = (a, b, space) =>
+    a && b && [a, b].every((o) => /[\p{L}\p{N}]/u.test(o.text)) && b.x - a.x - a.w < space
   const lines = new Map()
   for (const row of tsv.split('\n')) {
     const fields = row.split('\t')
@@ -217,6 +221,8 @@ export function labelRuns(tsv, label) {
       for (let end = start + 1; end <= words.length; end++) {
         const run = words.slice(start, end)
         if (cleanText(run.map((o) => o.text).join(' ')) !== name) continue
+        const space = Math.max(...run.map((o) => o.h)) * 1.5
+        if (joined(words[start - 1], run[0], space) || joined(run.at(-1), words[end], space)) continue
         const left = Math.min(...run.map((o) => o.x)),
           top = Math.min(...run.map((o) => o.y))
         runs.push({
@@ -242,10 +248,16 @@ export function grayscale(pixels) {
   return pixels
 }
 
-// Re-read one approved label in place, in the very same frame as the
-// full-frame pass. Returns its center in thousandths only when exactly one
-// run sits within the usual rounding tolerance of the approved point.
-export async function readNear(frame, label, near, signal, language, nativeImage, read = readTsv) {
+// Tesseract reads a strip in two ways at the same time: as a single line, and
+// as a small block in case a part of the line above or below is in it too.
+export const readStrip = (png, signal, language) =>
+  Promise.all(['7', '6'].map((mode) => readTsv(png, signal, language, mode)))
+
+// Re-read one approved label in place, in a new frame, right before the click.
+// This strip takes a fraction of the time of a full-frame pass. Returns the
+// approved point, never another one, and only when exactly one run of the
+// label is still under it, give or take the usual rounding.
+export async function readNear(frame, label, near, signal, language, nativeImage, read = readStrip, zoom = nearZoom) {
   if (![near?.x, near?.y].every((n) => Number.isFinite(n) && n >= 0 && n <= 1000)) return null
   signal.throwIfAborted()
   const source = nativeImage.createFromDataURL(frame)
@@ -253,8 +265,8 @@ export async function readNear(frame, label, near, signal, language, nativeImage
   if (!width || !height) return null
   const rect = nearRect(near, label, width, height)
   const zoomed = source.crop(rect).resize({
-    width: rect.width * nearZoom,
-    height: rect.height * nearZoom,
+    width: rect.width * zoom,
+    height: rect.height * zoom,
     quality: 'best',
   })
   const size = zoomed.getSize()
@@ -263,18 +275,20 @@ export async function readNear(frame, label, near, signal, language, nativeImage
   const png = nativeImage.createFromBitmap(pixels, size).toPNG()
   const sx = size.width / rect.width,
     sy = size.height / rect.height
-  // A single text line first, then a small block for a strip that clips a neighbour.
-  for (const mode of ['7', '6']) {
-    const tsv = await read(png, signal, language, mode)
-    signal.throwIfAborted()
-    const hits = labelRuns(tsv, label)
-      .map((r) => ({
-        x: Math.round(((rect.x + (r.left + r.right) / (2 * sx)) * 1000) / width),
-        y: Math.round(((rect.y + (r.top + r.bottom) / (2 * sy)) * 1000) / height),
-      }))
-      .filter((p) => Math.abs(p.x - near.x) <= 2 && Math.abs(p.y - near.y) <= 2)
+  const across = (n) => ((rect.x + n / sx) * 1000) / width
+  const down = (n) => ((rect.y + n / sy) * 1000) / height
+  const tables = await read(png, signal, language)
+  signal.throwIfAborted()
+  for (const tsv of tables) {
+    const hits = labelRuns(tsv, label).filter(
+      (r) =>
+        near.x >= across(r.left) - 2 &&
+        near.x <= across(r.right) + 2 &&
+        near.y >= down(r.top) - 2 &&
+        near.y <= down(r.bottom) + 2,
+    )
     if (hits.length > 1) throw Error('找到多个相同的控件')
-    if (hits.length === 1) return hits[0]
+    if (hits.length === 1) return { x: near.x, y: near.y }
   }
   return null
 }

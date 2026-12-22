@@ -18,7 +18,7 @@
   <br><sub>真实的小条，背景为纯色。其中的指令是为展示每一步而编的示例。</sub>
 </p>
 
-> **0.6.0 新功能：** 不再有设置窗口，打开就是小条。一行命令即可接入[任意 AI 智能体](#agents)，整个应用改为深色。[更新内容](CHANGELOG.md) · [从 0.5.0 升级](docs/packaging.md#update)
+> **0.6.1 新功能：** 按名称点击最快提速到两倍，Mac 读取屏幕文字不再需要额外安装程序。0.6.0 带来了悬浮小条、[一行命令接入任意 AI 智能体](#agents)和深色界面。[更新内容](CHANGELOG.md) · [升级方法](docs/packaging.md#update)
 >
 > **覆盖常见桌面系统的安装包：** Intel 与 Apple 芯片 Mac、x64 与 Arm 版 Windows、x64 与 Arm64 版 Linux。
 
@@ -103,11 +103,12 @@ FreeDive 能操作普通桌面软件，不需要专门的画布或插件。视�
 
 ## 与 Open Skydive 的区别
 
-| | Open Skydive 0.4.0 | FreeDive 0.6.0 |
+| | Open Skydive 0.4.0 | FreeDive 0.6.1 |
 | --- | --- | --- |
 | 打开就是悬浮小条，没有设置窗口 | — | ✓ |
 | 一行命令接入 AI 智能体，无需下载源码 | — | ✓ |
 | 深色界面 | — | ✓ |
+| Mac 上读取屏幕文字无需额外程序 | — | ✓ |
 | Mac · Apple 芯片安装包 | ✓ | ✓ |
 | Mac · Intel 安装包 | — | ✓ |
 | Windows · x64 安装包 | ✓ | ✓ |
@@ -145,7 +146,7 @@ FreeDive 以 0.4.0 版为起点，Open Skydive 此后又发布了更新的版本
 
 ## 第一次使用，在 Writer 里写一段文字
 
-需要[桌面版](#download)、免费的 [LibreOffice](https://zh-cn.libreoffice.org/download/)、带英文数据的 [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html)（用于 OCR）和英文菜单。无需 API 密钥。在 Linux X11 上效果最好，macOS 和 Windows 的桌面控制仍在实验阶段。
+需要[桌面版](#download)、免费的 [LibreOffice](https://zh-cn.libreoffice.org/download/) 和英文菜单。Windows 和 Linux 还需要带英文数据的 [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html) 来读取屏幕文字，Mac 自带这项功能。无需 API 密钥。在 Linux X11 上效果最好，macOS 和 Windows 的桌面控制仍在实验阶段。
 
 1. 打开 FreeDive。屏幕底部会出现小条，上方有一张小卡片。在 **语音输入** 处点 **下载 · 134 MB**，获取离线语音包。
 2. 在 Writer 新建文档，点一下页面。
@@ -226,7 +227,7 @@ FreeDive 默认使用 **单脑**，由一个模型规划每一步。**双脑** �
 
 FreeDive 由 [lusknchars](https://github.com/lusknchars) 维护。它是 Open Skydive 的修改版本，依据 Apache 2.0 许可证使用，与 OpenAI 无隶属关系。详见 [NOTICE](NOTICE)。
 
-**使用的开源项目**　[Electron](https://www.electronjs.org/) · 离线语音识别 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) · OCR [Tesseract](https://github.com/tesseract-ocr/tesseract) · 原生输入 [Koffi](https://koffi.dev/)。
+**使用的开源项目**　[Electron](https://www.electronjs.org/) · 离线语音识别 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) · Windows 和 Linux 上的 OCR [Tesseract](https://github.com/tesseract-ocr/tesseract) · 原生输入 [Koffi](https://koffi.dev/)。
 
 **Writer 演示**使用 [LibreOffice](https://www.libreoffice.org/) 录制，语音来自 [Piper](https://github.com/rhasspy/piper)（`en_US-ljspeech-high`），基于公有领域的 [LJ Speech Dataset](https://keithito.com/LJ-Speech-Dataset/) 训练。
 

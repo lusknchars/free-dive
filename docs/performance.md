@@ -11,7 +11,29 @@ Speech recognition, image capture and action planning run concurrently. Both **S
 5. **Takeover.** In decision mode, sustained voice activity can hold an old approval before the first transcript arrives. A new utterance transfers the hold to the classifier. A background verdict releases it. A missing verdict or stalled recognizer can pause work. The driver rechecks any target validated across a hold and blocks a mouse-down interrupted in flight. A correction cannot undo input already delivered.
 6. **Feedback.** The planner observes each interaction. A click and one field edit may stay together while the window remains unchanged. After input, observation starts immediately, with retries after 50 and 150 ms if needed. An unchanged screen blocks a new input or completion claim. An unrelated animation can still change the image digest.
 
-Set `FREEDIVE_TIMINGS=1` to log stage names and milliseconds. `firstPartial` and `speechEndpoint` are relative to the application's speech turn. `approval` includes operator decision time. `visualReviewer` measures a planner location check. `decisionSpeech`, `decisionTarget`, `decisionRisk` and `decisionReplan` measure decision calls. `locateTree` and `locateOcr` measure finding a named control in local mode; `locateOcr` includes a tree lookup that found no single match. Count `riskReused` events to see how often an early risk check matched. Avoid adding overlapping durations. Use the [replay meter](testing.md#single-model-voice-replay) for timing relative to the last audible packet.
+Set `FREEDIVE_TIMINGS=1` to log stage names and milliseconds. `firstPartial` and `speechEndpoint` are relative to the application's speech turn. `approval` includes operator decision time. `visualReviewer` measures a planner location check. `decisionSpeech`, `decisionTarget`, `decisionRisk` and `decisionReplan` measure decision calls. `locateTree` and `locateOcr` measure finding a named control in local mode; `locateOcr` includes a tree lookup that found no single match. `locateNear` measures the check of that name right before the click. Count `riskReused` events to see how often an early risk check matched. Avoid adding overlapping durations. Use the [replay meter](testing.md#single-model-voice-replay) for timing relative to the last audible packet.
+
+<a id="faster-clicks"></a>
+
+## Faster clicks in 0.6.1
+
+A click by name, such as “click Edit”, used to read the whole screen twice: once to find the name, and once more right before the click to see that it is still there. 0.6.1 changes three things.
+
+- **Less to read before the click.** The last check reads only the strip under the pointer. The name has to be there still, exactly once and under the approved point. If the strip does not show it, FreeDive reads the whole screen as before.
+- **A Mac reads by itself.** FreeDive uses the text recognition that is part of macOS. It reads a 1440 × 900 screen in 118 to 147 ms, Tesseract in 207 ms, and it needs no installation. It runs on your computer, in its own process. Languages that macOS cannot read still go to Tesseract, if it is installed.
+- **No fixed waits for the slowest computer.** With the pointer speed **Fast**, which is the default of the pill, FreeDive looks after 8 ms whether the system shows the pointer on the target, then every 8 ms, and presses as soon as it does. If the pointer is not there after about 72 ms, the step stops. Before a click by name it waits at least 18 ms, so that the app can show its hover color first. A click is held for 16 ms, a double or right click still for 38 ms. After a click it waits 80 ms before it looks at the screen again. A name that is not there yet, for example in a menu that is still opening, is looked for three times, a tenth of a second apart.
+
+**Measurement, 2026-12-22.** A Mac with Apple silicon, 14 cores and macOS 26.5. The command was “click File, then click Edit, then click View, then click Insert”, on a 1440 × 900 picture of LibreOffice Writer that was a little different in every frame. The text recognition is real. The pointer is a stand-in that arrives at once, and each approval comes at once. Not counted: taking the two pictures of the screen for each click, a person's time to approve, and a model's time to think. Medians of 16 clicks.
+
+| Clicks by name | Command to first click | Click to click | Finding the name | Check before the click |
+| --- | ---: | ---: | ---: | ---: |
+| 0.6.0 | 445 ms | 654 ms | 210 ms | 204 ms |
+| 0.6.1 with Tesseract, as on Windows and Linux | 296 ms | 396 ms | 207 ms | 70 ms |
+| 0.6.1 on a Mac | 196 ms | 292 ms | 152 ms | 23 ms |
+
+A click at a known place takes FreeDive 26 ms of its own time, on all three systems. In 0.6.0 it was 59 ms on a Mac and on Windows and 26 ms on Linux. These are FreeDive's own waits, measured with the same stand-in, not the time an app needs to react.
+
+The strip check found 177 of 206 names on eight screens at the first look. For the others FreeDive read the whole screen.
 
 <a id="named-controls-and-step-gaps"></a>
 
@@ -19,7 +41,7 @@ Set `FREEDIVE_TIMINGS=1` to log stage names and milliseconds. `firstPartial` and
 
 Local mode now finds a spoken control name such as “Styles” in the accessibility tree before it tries OCR, and waits less between steps.
 
-**How the tree lookup works.** On Linux, a helper process reads the active window through AT-SPI and keeps only showing, visible elements whose name matches the spoken label the same way OCR text does. It skips containers such as toolbars, elements inside a zero-size parent, and anything outside the window or the selected area. Entries that mostly overlap count as one control. Only a single match is used; two matches, no match, a window over 4000 elements or no answer within 600 ms all fall back to OCR. A helper that misses three answers in a row is restarted, and one that cannot start is left alone for a minute. On a wide row the point sits near the start, where the words are, and never under the control bar. The check after hovering asks the same source again and cancels the click if the point moved. The macOS reader (AX) uses the same rules and is opt-in with `FREEDIVE_ACCESSIBILITY=1`; Windows uses OCR.
+**How the tree lookup works.** On Linux, a helper process reads the active window through AT-SPI and keeps only showing, visible elements whose name matches the spoken label the same way OCR text does. It skips containers such as toolbars, elements inside a zero-size parent, and anything outside the window or the selected area. Entries that mostly overlap count as one control. Only a single match is used; two matches, no match, a window over 4000 elements or no answer within 600 ms all fall back to OCR. A helper that misses three answers in a row is restarted, and one that cannot start is left alone for a minute. On a wide row the point sits near the start, where the words are, and never under the control bar. The check after hovering asks the same source again and cancels the click if the point moved. The macOS reader of this tree (AX) uses the same rules and is opt-in with `FREEDIVE_ACCESSIBILITY=1`. Without it a Mac reads the words in a picture of the screen, and so does Windows.
 
 **Waits between steps.** After a key that keeps focus in the same window (Backspace, Delete, arrows, Tab, Home, End, Page Up/Down, select all, copy), the next step starts at once. After other keys, such as Enter or Ctrl+S, FreeDive still waits for focus to stay unchanged for 500 ms, but only 250 ms once focus has moved, for example to a Save dialog. At normal speed the pointer glide is capped at 600 ms (1.4 s in slow mode).
 

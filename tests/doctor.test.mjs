@@ -29,6 +29,7 @@ test('runDoctor reports macOS permissions, Tesseract languages, voice pack and m
   assert.equal(byId.screen.status, 'ok')
   assert.equal(byId.microphone.status, 'warn')
   assert.equal(byId.tesseract.status, 'ok')
+  assert.equal(byId.tesseract.detail, 'built into macOS')
   assert.equal(byId.speech.status, 'ok')
   assert.equal(byId.models.status, 'ok')
   assert.doesNotMatch(JSON.stringify(report), /top-secret/)

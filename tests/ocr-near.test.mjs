@@ -57,21 +57,22 @@ test('gray conversion keeps alpha opaque and channels equal', () => {
 
 test('a hover-highlighted label is confirmed only where it was approved', async () => {
   const images = fakeImages()
-  const modes = []
-  const found = await readNear('data:image/jpeg;base64,', 'Title', { x: 263, y: 238 }, signal, 'eng', images, async (png, _s, lang, mode) => {
-    modes.push(mode)
+  let reads = 0
+  const read = async (_png, _s, lang) => {
+    reads++
     assert.equal(lang, 'eng')
-    return tsv(row('an', 20, 40, 30, 40), row('Title', 263, 41, 90, 40))
-  })
+    return [tsv(row('an', 20, 40, 30, 40), row('Title', 263, 41, 90, 40))]
+  }
+  const found = await readNear('data:image/jpeg;base64,', 'Title', { x: 263, y: 238 }, signal, 'eng', images, read)
   assert.deepEqual(found, { x: 263, y: 238 })
-  assert.deepEqual(modes, ['7'])
+  assert.equal(reads, 1)
   assert.deepEqual(images.seen.crop, { x: 276, y: 194, width: 206, height: 40 })
   assert.deepEqual(images.seen.resize, { width: 206 * nearZoom, height: 40 * nearZoom, quality: 'best' })
   assert.equal(images.seen.bitmap.gray, true)
 })
 
 test('the in-place read never redirects, guesses or accepts duplicates', async () => {
-  const at = (...rows) => async () => tsv(...rows)
+  const at = (...rows) => async () => [tsv(...rows)]
   const near = { x: 263, y: 238 }
   // Same word, but well away from the approved point.
   assert.equal(await readNear('', 'Title', near, signal, 'eng', fakeImages(), at(row('Title', 323, 41, 90, 40))), null)
@@ -80,14 +81,28 @@ test('the in-place read never redirects, guesses or accepts duplicates', async (
     assert.equal(await readNear('', 'Title', bad, signal, 'eng', fakeImages(), at(row('Title', 263, 41, 90, 40))), null)
   const twice = at(row('Title', 263, 41, 90, 40), row('Title', 264, 41, 90, 40, 92, 2))
   await assert.rejects(readNear('', 'Title', near, signal, 'eng', fakeImages(), twice), /多个/)
-  // A miss on the single-line pass falls back to one block pass, then gives up.
-  const modes = []
-  const miss = async (_png, _s, _l, mode) => (modes.push(mode), tsv())
+  // The strip read as a block counts when the strip read as one line has no label.
+  const miss = async () => [tsv(), tsv()]
+  const block = async () => [tsv(), tsv(row('Title', 263, 41, 90, 40))]
   assert.equal(await readNear('', 'Title', near, signal, 'eng', fakeImages(), miss), null)
-  assert.deepEqual(modes, ['7', '6'])
+  assert.deepEqual(await readNear('', 'Title', near, signal, 'eng', fakeImages(), block), near)
   const stopped = new AbortController()
   stopped.abort()
   await assert.rejects(readNear('', 'Title', near, stopped.signal, 'eng', fakeImages(), miss))
+})
+
+test('a label that became a part of a longer name is not confirmed', async () => {
+  const near = { x: 263, y: 238 }
+  const read = (...rows) =>
+    readNear('', 'Save', near, signal, 'eng', fakeImages(), async () => [tsv(...rows)], 2)
+  // At twice the size, 206 × 40 pixels around the point are 412 × 80.
+  const save = row('Save', 170, 30, 72, 22)
+  assert.deepEqual(await read(save), near)
+  assert.equal(await read(row('Don’t', 85, 30, 74, 22), save), null)
+  assert.equal(await read(save, row('as…', 252, 30, 50, 22)), null)
+  // The next menu name is further away than a space, and an icon has no letters.
+  assert.deepEqual(await read(row('Edit', 60, 30, 60, 22), save, row('View', 290, 30, 70, 22)), near)
+  assert.deepEqual(await read(row('»', 150, 30, 10, 22), save), near)
 })
 
 test('the post-hover check hands the host the approved point and still rejects a move', async () => {

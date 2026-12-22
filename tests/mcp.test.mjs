@@ -50,6 +50,42 @@ test('Valen-Decision client builds /v1/decisions URLs and maps bbox to 0..1000 c
   assert.equal(multi.answers[0].probability, 0.99)
 })
 
+test('the words on the screen come from FreeDive, and from Tesseract when it has none', async (t) => {
+  const asked = []
+  let words = [{ text: 'Save', x: 320, y: 410, width: 60, height: 24 }]
+  const bridge = await startBridge({
+    port: 0,
+    token: 'test-token-123456',
+    status: () => ({ desktop: true }),
+    observe: async () => SAMPLE_IMG,
+    read: async (image, _signal, language) => {
+      asked.push([image === SAMPLE_IMG, language])
+      if (!words) throw Error('no text reader')
+      return words
+    },
+  })
+  t.after(() => bridge.close())
+  const server = createMcpServer({
+    bridge: createBridgeClient({ url: 'http://127.0.0.1:' + bridge.port, token: 'test-token-123456' }),
+    ocr: { scan: async () => [{ text: 'by Tesseract' }], clear() {} },
+  })
+  const observe = async (args) => {
+    const params = { name: 'freedive_observe', arguments: args }
+    const { result } = await server.handleMessage({ jsonrpc: '2.0', id: 1, method: 'tools/call', params })
+    assert.equal(result.content[0].type, 'image', JSON.stringify(result))
+    return JSON.parse(result.content[1].text).ocr
+  }
+  assert.deepEqual(await observe({ include_ocr: true }), words)
+  assert.deepEqual(await observe({ include_ocr: true, ocr_lang: 'eng+chi_sim' }), words)
+  assert.equal(await observe({}), undefined)
+  assert.deepEqual(asked, [
+    [true, 'eng'],
+    [true, 'eng+chi_sim'],
+  ])
+  words = null
+  assert.deepEqual(await observe({ include_ocr: true }), [{ text: 'by Tesseract' }])
+})
+
 test('MCP server handles initialize, tools/list, observe, locate, decide and safe dry-run act/annotate', async () => {
   const server = createMcpServer({
     capture: async () => SAMPLE_IMG,
