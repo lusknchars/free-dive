@@ -209,15 +209,30 @@ async function refuse(program) {
 
 // --- An AI app opens it and the user says yes ---
 
-// The MCP server as an AI app starts it. AI apps pass on only a few variables.
+// The packed MCP server behind a web address, as on the release page.
+let address
+const release = createServer((req, res) => createReadStream(join(work, `free-dive-mcp-${version}.tgz`)).pipe(res))
+async function publish() {
+  const folder = join(work, 'mcp')
+  unpack((await mcpFiles()).npm, folder)
+  await exec('npm', ['pack', folder, '--pack-destination', work], { shell: windows })
+  await new Promise((done) => release.listen(0, '127.0.0.1', done))
+  address = `http://127.0.0.1:${release.address().port}/free-dive-mcp.tgz`
+}
+
+// Starts it with the one line of the README, as an AI app does. AI apps pass on
+// only a few variables.
 async function connect(more = {}) {
   const names = windows
     ? ['APPDATA', 'HOMEDRIVE', 'HOMEPATH', 'LOCALAPPDATA', 'PATH', 'PROCESSOR_ARCHITECTURE', 'SYSTEMDRIVE', 'SYSTEMROOT']
         .concat(['TEMP', 'USERNAME', 'USERPROFILE'])
     : ['HOME', 'LOGNAME', 'PATH', 'SHELL', 'TERM', 'USER']
   const env = Object.fromEntries(names.filter((name) => process.env[name]).map((name) => [name, process.env[name]]))
-  const server = join(work, 'mcp', 'server', 'index.js')
-  const child = spawn(process.execPath, [server], { env: { ...env, ...more }, stdio: ['pipe', 'pipe', 'inherit'] })
+  const child = spawn('npx', ['-y', '--allow-remote=all', address], {
+    env: { ...env, ...more },
+    stdio: ['pipe', 'pipe', 'inherit'],
+    shell: windows,
+  })
   const waiting = new Map()
   createInterface({ input: child.stdout }).on('line', (line) => {
     const message = JSON.parse(line)
@@ -241,7 +256,9 @@ async function connect(more = {}) {
       child.stdin.end()
     })
   const clientInfo = { name: 'claude-code', version: '1' }
-  await ask('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo })
+  const { result } = await ask('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo })
+  assert.equal(result.serverInfo.version, version)
+  say('npx has started the MCP server')
   return { call, leave }
 }
 
@@ -341,7 +358,7 @@ const quit = () =>
 
 try {
   const program = await install()
-  unpack((await mcpFiles()).npm, join(work, 'mcp'))
+  await publish()
   await firstStart(program)
   await allow(await refuse(program))
   await quit()
@@ -354,5 +371,7 @@ try {
   throw error
 } finally {
   await quit()
+  release.close()
+  release.closeAllConnections()
   rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
 }
