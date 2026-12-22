@@ -1,6 +1,7 @@
 import { installStudio } from './studio.mjs'
 import { downloadPoster } from './poster-file.mjs'
 import { en, t, localize, connectionMessage } from './language.mjs'
+import { keyCap } from './words.mjs'
 import { NEEDS_MODEL } from '../src/local.mjs'
 import { defaults, Session } from '../src/session.mjs'
 import { showReport } from './activity.mjs'
@@ -185,7 +186,8 @@ function render(state) {
   ) {
     compactVoice = true
   } else if (compactVoice) clearVoiceHints()
-  doing = state.text ? t(state.text) : ''
+  const says = state.text ? t(withKeyCap(state.text)) : ''
+  doing = says
   if (!compactVoice && phase !== 'idle') spoken = ''
   showReport(state.report)
   // Some problems have one button that solves them.
@@ -219,8 +221,8 @@ function render(state) {
     const first = state.agent || prefix[phase]
     const lead = document.createElement('span')
     lead.textContent = first ? first + '  ·  ' : ''
-    $('status').replaceChildren(lead, t(state.text))
-    $('status').title = state.text
+    $('status').replaceChildren(lead, says)
+    $('status').title = says
   }
   reviewId = state.id
   $('review').hidden = !review
@@ -253,6 +255,10 @@ function render(state) {
     }, 5000)
   refresh()
 }
+
+// People approve keys by the name on their keyboard.
+const withKeyCap = (text) =>
+  text.replace(/^(按下 )(\S+)$/, (_, press, key) => press + keyCap(key, caps.platform === 'darwin'))
 
 function report(e) {
   render({ phase: 'error', text: e.message || String(e) })

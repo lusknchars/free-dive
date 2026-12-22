@@ -485,6 +485,19 @@ const translations = {
     'The clipboard holds more than plain text. Typing was canceled so it is not overwritten.',
 }
 
+// The name of a key as it is printed on the keyboard: Ctrl+S, on a Mac ⌘S.
+const keyCaps = { escape: 'Esc', pageup: 'Page Up', pagedown: 'Page Down', left: '←', right: '→', up: '↑', down: '↓' }
+export function keyCap(name, mac) {
+  const held = name.split('+')
+  const key = held.pop()
+  const cap = keyCaps[key] ?? key.slice(0, 1).toUpperCase() + key.slice(1)
+  const [primary, shift] = ['primary', 'shift'].map((part) => held.includes(part))
+  if (!mac) return (primary ? 'Ctrl+' : '') + (shift ? 'Shift+' : '') + cap
+  // Tabs change with Control on a Mac, too.
+  const tab = key === 'tab'
+  return (primary && tab ? '⌃' : '') + (shift ? '⇧' : '') + (primary && !tab ? '⌘' : '') + cap
+}
+
 export function english(text) {
   if (!text) return text
   if (Object.hasOwn(translations, text)) return translations[text]

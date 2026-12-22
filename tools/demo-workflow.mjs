@@ -182,7 +182,7 @@ try {
     const text = await $('#status').innerText()
     if (expected) assert.match(text, expected)
     if (live) {
-      assert.match(text, /Review\s*·\s*(Click \(\d+, \d+\)|Type “.+”|Press primary\+a)$/u)
+      assert.match(text, /Review\s*·\s*(Click \(\d+, \d+\)|Type “.+”|Press (⌘|Ctrl\+)A)$/u)
       const match = text.match(/Click \((\d+), (\d+)\)$/)
       if (match) {
         const [x, y] = [24 + Number(match[1]) * 1.392, 242 + Number(match[2]) * 0.562]
