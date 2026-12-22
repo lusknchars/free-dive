@@ -221,6 +221,20 @@ export async function revalidateAction({ planned, action, capture, review, signa
     (!verifyTarget || inspectTarget(current.evidence, latest.evidence, action))
 }
 
+const noPicture = '无法获取主屏画面，请检查录屏权限'
+
+// Electron refuses with a plain text instead of an Error, for example on a Mac
+// without the permission to record the screen.
+async function screenSources(desktopCapturer, thumbnailSize, signal) {
+  try {
+    return await desktopCapturer.getSources({ types: ['screen'], thumbnailSize, fetchWindowIcons: false })
+  } catch (cause) {
+    throw Error(noPicture, { cause })
+  } finally {
+    signal.throwIfAborted()
+  }
+}
+
 // With several monitors, X11 offers a single unlabeled source for the whole
 // desktop. Cut the primary display out of it, but only after checking that the
 // frame spans every display, so another monitor's pixels are never sent instead.
@@ -230,8 +244,7 @@ async function primaryFromDesktop(desktopCapturer, displays, display, signal) {
     right = Math.max(...displays.map((d) => d.bounds.x + d.bounds.width)),
     bottom = Math.max(...displays.map((d) => d.bounds.y + d.bounds.height))
   const size = { width: right - left, height: bottom - top }
-  const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size, fetchWindowIcons: false })
-  signal.throwIfAborted()
+  const sources = await screenSources(desktopCapturer, size, signal)
   const frame = sources.length === 1 && !sources[0].display_id ? sources[0].thumbnail : null
   if (!frame || frame.isEmpty()) return null
   const actual = frame.getSize()
@@ -277,17 +290,12 @@ async function still(platform, control, panel, region, signal, compact) {
   const { desktopCapturer, nativeImage, screen } = platform
   const display = control.display
   const startBounds = panel.getBounds()
-  const sources = await desktopCapturer.getSources({
-    types: ['screen'],
-    thumbnailSize: captureSize(display, region),
-    fetchWindowIcons: false,
-  })
-  signal.throwIfAborted()
+  const sources = await screenSources(desktopCapturer, captureSize(display, region), signal)
   control.assertDisplay()
   // Without the permission macOS hands out a picture with no windows in it.
   // Asking for the picture above has already opened the question of the system.
   const access = process.platform === 'darwin' && platform.systemPreferences?.getMediaAccessStatus?.('screen')
-  if (access && access !== 'granted') throw Error('无法获取主屏画面，请检查录屏权限')
+  if (access && access !== 'granted') throw Error(noPicture)
   const displays = screen.getAllDisplays()
   const named = sources.find((s) => s.display_id === String(display.id))
   let frame = (named ?? unnamedSource(sources, displays, display))?.thumbnail
@@ -298,7 +306,7 @@ async function still(platform, control, panel, region, signal, compact) {
       control.assertDisplay()
     }
   }
-  if (!frame || frame.isEmpty()) throw Error('无法获取主屏画面，请检查录屏权限')
+  if (!frame || frame.isEmpty()) throw Error(noPicture)
   const size = frame.getSize()
   const layout = (bounds) =>
     frameLayout({ display: display.bounds, region, panel: bounds }, size.width, size.height)

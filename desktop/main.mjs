@@ -1590,10 +1590,16 @@ async function openBridge(port, token) {
     },
     async observe(signal, { agent }) {
       mayAct()
-      const image = await snapshot(electron, control, pill, session.config.region, signal)
-      // The user sees in the pill who has looked.
-      send('pill', { seen: callAgent(agent || 'An AI app') })
-      return image
+      try {
+        const image = await snapshot(electron, control, pill, session.config.region, signal)
+        // The user sees in the pill who has looked.
+        send('pill', { seen: callAgent(agent || 'An AI app') })
+        return image
+      } catch (error) {
+        // Most often a permission is missing. The pill has the button for it.
+        if (!signal.aborted && restful(session.state.phase)) send('error', error.message)
+        throw error
+      }
     },
     annotate: (a) => {
       mayAct()

@@ -286,10 +286,17 @@ async function allow(place) {
   const { data } = await call('freedive_status')
   assert.deepEqual([data.connected, data.desktop], [true, true])
   const seen = await call('freedive_observe')
-  if (seen.image) writeFileSync(join(pictures, 'what-the-ai-app-sees.png'), Buffer.from(seen.image.data, 'base64'))
-  // Only a person can turn on Screen Recording on a Mac.
-  assert.ok(seen.image || mac, seen.error)
-  say(seen.error ?? 'the AI app has a picture of the screen')
+  if (seen.image) {
+    writeFileSync(join(pictures, 'what-the-ai-app-sees.png'), Buffer.from(seen.image.data, 'base64'))
+    say('the AI app has a picture of the screen')
+  } else {
+    // Only a person can turn on Screen Recording on a Mac.
+    assert.ok(mac, seen.error)
+    assert.match(seen.error, /screen recording permission/)
+    await pause(800)
+    await picture('a-missing-permission')
+    say('the AI app and the pill say which permission is missing')
+  }
   assert.equal((await call('freedive_stop')).error, null)
   assert.equal(await leave(), 0)
 }
