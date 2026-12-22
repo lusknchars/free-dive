@@ -392,20 +392,23 @@ const pay = [
 // What the label of a field for a secret says. Typing next to one always asks.
 const secret = [
   'password, passcode, passphrase, passwd, passkey, pin., pin code, otp., cvv, cvc, csc., security code, ' +
-    'verification code, access code, login code, one time, card number, credit card, debit card, iban., api key, ' +
+    'verification code, access code, login code, confirmation code, authentication code, sms code, digit code, ' +
+    'enter code, enter the code, enter your code, enter a code, code we sent, code sent, code from your, the code we, ' +
+    'one time, card number, credit card, debit card, iban., api key, ' +
     'apikey, access key, secret., secrets., secreto., secreta., secrete., token., tokens., credential, ' +
     'private key, seed phrase, recovery, backup code, 2fa, mfa., two factor, two step, ssn., social security, ' +
     'passport, account number, routing number, sort code',
   'contrasen, contraseny, clave., claves., codigo de, codi de, tarjeta, targeta, credencial, numero de cuenta, ' +
     'codigo., codi., contrasefia',
   'senha, palavra passe, palavra chave, cartao, chave., chaves., cpf., frase secreta, numero da conta, codigo de, ' +
-    'codigo pin',
+    'codigo pin, o codigo, codigo enviado, codigo que, codigo recebido, seu codigo',
   'mot de passe, mots de passe, code de, code secret, carte bancaire, carte de credit, numero de carte, ' +
-    'identifiant., cle., nip., code d acces, code de securite',
+    'identifiant., cle., nip., code d acces, code de securite, le code, votre code, code recu, code envoye, code a 6, code a six',
   'passwort, kennwort, geheim, tan., zugangsdat, kartennummer, kreditkart, sicherheitscode, bestatigungscode, ' +
-    'schlussel, kontonummer',
+    'schlussel, kontonummer, code ein, den code, deinen code, ihren code, stelligen code, stelliger code, codes ein',
   'codice, carta di credito, numero della carta, numero di carta, credenzial, chiave, parola d ordine, numero carta',
-  'wachtwoord, toegangscode, kaartnummer, creditcard, beveiligingscode, verificatiecode, sleutel, inloggegevens',
+  'wachtwoord, toegangscode, kaartnummer, creditcard, beveiligingscode, verificatiecode, sleutel, inloggegevens, ' +
+    'voer de code, vul de code, code invoeren, je code, uw code, cijferige code',
   'haslo, hasla, haslem, hasto, kod., kodu., numer karty, karta kredytowa, karty kredytowej, klucz, karta platnicz',
   'sifre, parola, kart numara, anahtar, kredi kart',
   'парол, код., кода., кодов, пин., номер карт, банковск, ключ, секрет, лозинк, кредитн, платежн карт',

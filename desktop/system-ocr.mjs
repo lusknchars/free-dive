@@ -278,6 +278,9 @@ export function textReaders(system, { full = recognize, narrow = readStrip, last
     }
   }
   return {
+    get own() {
+      return own
+    },
     // Measured on 200 labels: enlarging the strip twice is best for the Mac's
     // reader. More takes longer and finds no more. Tesseract likes three.
     get zoom() {

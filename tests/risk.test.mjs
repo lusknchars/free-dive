@@ -95,6 +95,9 @@ test('a risky question on the screen makes even “Cancel” and “Keep” ask'
 test('a field for a password, a card or a code is found by the words next to it', () => {
   assert.equal(secretWords(['Welcome back', 'Password']), true)
   assert.equal(secretWords(['Card number', 'MM / YY', 'CVC']), true)
+  for (const text of ['Enter the code we sent you', '6-digit code', 'Saisissez le code', 'Code eingeben'])
+    assert.equal(secretWords([text]), true, text)
+  assert.equal(secretWords(['Write code in any editor', 'View source code']), false)
   assert.equal(secretWords(['Name', 'Company', 'Notes']), false)
 })
 
@@ -106,6 +109,8 @@ test('text that looks like a password, a key or a card number asks', () => {
     'sk-abcdefghijklmnop1234',
     'ghp_0123456789abcdefghijklmnop',
     'f3b0c44298fc1c149afbf4c8996fb924',
+    '482913',
+    '482 913',
   ])
     assert.equal(secretText(text), true, text)
   for (const text of [
@@ -116,6 +121,8 @@ test('text that looks like a password, a key or a card number asks', () => {
     '+48 123 456 789',
     '2026-12-22',
     'Chapter 2',
+    '2027',
+    '12500.00',
   ])
     assert.equal(secretText(text), false, text)
 })

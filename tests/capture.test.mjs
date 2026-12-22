@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { snapshot } from '../desktop/capture.mjs'
+import { closeUps, snapshot } from '../desktop/capture.mjs'
 import { textPlan } from '../desktop/text-model.mjs'
 
 test('only the chosen display and crop reach the encoder, with both panel positions masked', async () => {
@@ -255,6 +255,66 @@ test('scaled screens give the real pixels as far as the finished picture has roo
     assert.deepEqual(Object.values(seen.result), result, label)
     if (region) assert.equal(seen.resize, undefined, label)
   }
+})
+
+test('close-ups show the real pixels around each point, and say what the pill covers', async () => {
+  const display = monitor(1, 2, 1000, 600, 300)
+  const crops = []
+  let asked = 0
+  const platform = {
+    desktopCapturer: {
+      async getSources({ thumbnailSize }) {
+        asked++
+        const source = picture(thumbnailSize, (what, bounds) => crops.push([what, ...Object.values(bounds)]))
+        return [{ display_id: '1', thumbnail: source }]
+      },
+    },
+    screen: { getAllDisplays: () => [display] },
+  }
+  // The pill moves a little while the picture is taken. Both places are hidden.
+  const places = [
+    { x: 1000, y: 300, width: 100, height: 40 },
+    { x: 1010, y: 300, width: 100, height: 40 },
+  ]
+  const panel = { getBounds: () => places.shift() }
+  const { signal } = new AbortController()
+  const look = (points) => closeUps(platform, { display, assertDisplay() {} }, panel, points, signal)
+  assert.deepEqual(await look([]), [])
+  assert.equal(asked, 0)
+
+  // The left edge of the second screen, its middle, and its lower right corner.
+  const parts = await look([
+    { x: 305, y: 200 },
+    { x: 900, y: 310 },
+    { x: 1299, y: 599 },
+  ])
+  assert.equal(asked, 1)
+  assert.deepEqual(crops, [
+    ['crop', 0, 240, 960, 320],
+    ['crop', 720, 460, 960, 320],
+    ['crop', 1040, 880, 960, 320],
+  ])
+  const facts = parts.map(({ bytes, width, height, scale, ...rest }) => {
+    assert.deepEqual([bytes.length, width, height, scale], [960 * 320 * 4, 960, 320, 2])
+    return rest
+  })
+  const edge = { left: false, right: false, top: false, bottom: false }
+  assert.deepEqual(facts, [
+    { x: 10, y: 160, edge: { ...edge, left: true }, hidden: [] },
+    {
+      x: 480,
+      y: 160,
+      edge,
+      hidden: [
+        [676, 136, 208, 88],
+        [696, 136, 208, 88],
+      ],
+    },
+    { x: 958, y: 318, edge: { ...edge, right: true, bottom: true }, hidden: [] },
+  ])
+  // The hidden part and a small margin show nothing of the pill.
+  const pixel = (x, y) => parts[1].bytes[(y * 960 + x) * 4]
+  assert.deepEqual([675, 676, 903, 904].map((x) => pixel(x, 150)), [66, 239, 239, 66])
 })
 
 test('a refused picture says which permission is missing', async () => {

@@ -185,9 +185,11 @@ function cardNumber(digits) {
   return sum % 10 === 0
 }
 
-// Text to type that looks like a password, a key, or a card or account number.
+// Text to type that looks like a password, a key, a card or account number, or one
+// of the short codes that arrive by phone.
 export function secretText(text) {
   const s = text.trim()
+  if (/^\d{3}[ -]?\d{3}$/.test(s)) return true
   if (cardNumber(s.replace(/[ -]/g, ''))) return true
   if (/^[a-z]{2}\d{2}[a-z0-9]{11,30}$/i.test(s.replaceAll(' ', ''))) return true
   if (/-----BEGIN|(?:^|\s)(?:sk|pk|ghp|gho|ghs|xox[abp]|glpat|AKIA|AIza|eyJ)[-_A-Za-z0-9]{12,}/.test(s))

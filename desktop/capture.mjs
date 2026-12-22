@@ -273,24 +273,68 @@ function unnamedSource(sources, displays, display) {
   if (others.every((d) => sources.some((s) => s.display_id === String(d.id)))) return unnamed[0]
 }
 
-// One-shot capture keeps the pointer out of the OCR input on X11. Only the
-// primary display can be selected, even if an OS changes the source order.
-export async function snapshot(platform, control, panel, region, signal, compact = false) {
-  // While the user moves the pill, nobody knows which place the picture shows.
-  // So wait until it is put down, and take a new one if it was picked up meanwhile.
+// While the user moves the pill, nobody knows which place the picture shows.
+// So wait until it is put down, and take a new one if it was picked up meanwhile.
+async function whileResting(panel, signal, take) {
   for (;;) {
     while (panel.dragging) await delay(50, signal)
     const { drags } = panel
-    const picture = await still(platform, control, panel, region, signal, compact)
-    if (panel.drags === drags) return picture
+    const taken = await take()
+    if (panel.drags === drags) return taken
   }
 }
 
-async function still(platform, control, panel, region, signal, compact) {
-  const { desktopCapturer, nativeImage, screen } = platform
+// One-shot capture keeps the pointer out of the OCR input on X11. Only the
+// primary display can be selected, even if an OS changes the source order.
+export async function snapshot(platform, control, panel, region, signal, compact = false) {
+  const [{ pixels, width, height }] = await whileResting(panel, signal, () =>
+    cutOut(platform, control, panel, [region], signal),
+  )
+  const scoped = platform.nativeImage.createFromBitmap(pixels, { width, height })
+  return 'data:image/jpeg;base64,' + scoped.toJPEG(compact ? 78 : 90).toString('base64')
+}
+
+// What is around each of these points of the screen, in its real pixels and
+// without the pill. For looks that never leave this computer (place.mjs).
+export async function closeUps(platform, control, panel, points, signal) {
+  if (!points.length) return []
+  const { bounds } = control.display
+  const shift = (at, size, all) => Math.max(0, Math.min(all - size, Math.round(at - size / 2)))
+  const regions = points.map((p) => ({
+    x: shift(p.x - bounds.x, 480, bounds.width),
+    y: shift(p.y - bounds.y, 160, bounds.height),
+    width: 480,
+    height: 160,
+  }))
+  const parts = await whileResting(panel, signal, () => cutOut(platform, control, panel, regions, signal))
+  return parts.map(({ pixels, width, height, masks }, i) => {
+    const region = regions[i]
+    const scale = width / region.width
+    const place = (at, start, all) => Math.max(0, Math.min(all - 1, Math.round((at - start) * scale)))
+    return {
+      bytes: pixels,
+      width,
+      height,
+      scale,
+      x: place(points[i].x - bounds.x, region.x, width),
+      y: place(points[i].y - bounds.y, region.y, height),
+      edge: {
+        left: region.x === 0,
+        right: region.x + region.width === bounds.width,
+        top: region.y === 0,
+        bottom: region.y + region.height === bounds.height,
+      },
+      hidden: masks.filter(([left, top, w, h]) => left < width && left + w > 0 && top < height && top + h > 0),
+    }
+  })
+}
+
+// Takes one picture of the main screen and cuts these areas out of it.
+async function cutOut(platform, control, panel, regions, signal) {
+  const { desktopCapturer, screen } = platform
   const display = control.display
   const startBounds = panel.getBounds()
-  const sources = await screenSources(desktopCapturer, captureSize(display, region), signal)
+  const sources = await screenSources(desktopCapturer, captureSize(display, regions[0]), signal)
   control.assertDisplay()
   // Without the permission macOS hands out a picture with no windows in it.
   // Asking for the picture above has already opened the question of the system.
@@ -307,15 +351,19 @@ async function still(platform, control, panel, region, signal, compact) {
     }
   }
   if (!frame || frame.isEmpty()) throw Error(noPicture)
+  const endBounds = panel.getBounds()
+  return regions.map((region) => cut(frame, display.bounds, region, [startBounds, endBounds]))
+}
+
+function cut(frame, display, region, panels) {
   const size = frame.getSize()
-  const layout = (bounds) =>
-    frameLayout({ display: display.bounds, region, panel: bounds }, size.width, size.height)
+  const layout = (panel) => frameLayout({ display, region, panel }, size.width, size.height)
   const {
     source: [x, y, w, h],
     width,
     height,
     mask,
-  } = layout(startBounds)
+  } = layout(panels[0])
   let cropped =
     !region && !x && !y && w === size.width && h === size.height && frame.toBitmap
       ? frame
@@ -324,7 +372,7 @@ async function still(platform, control, panel, region, signal, compact) {
   const pixels = cropped.toBitmap({ scaleFactor: 1 })
   if (pixels.length !== width * height * 4) throw Error('无效的屏幕尺寸')
   const fill = Buffer.from([239, 233, 228, 255])
-  const last = layout(panel.getBounds()).mask
+  const last = layout(panels[1]).mask
   const masks = last.every((v, i) => v === mask[i]) ? [mask] : [mask, last]
   for (const [left, top, mw, mh] of masks) {
     const start = Math.max(0, left),
@@ -334,6 +382,5 @@ async function still(platform, control, panel, region, signal, compact) {
       pixels.fill(fill, (row * width + start) * 4, (row * width + end) * 4)
     }
   }
-  const scoped = nativeImage.createFromBitmap(pixels, { width, height })
-  return 'data:image/jpeg;base64,' + scoped.toJPEG(compact ? 78 : 90).toString('base64')
+  return { pixels, width, height, masks }
 }

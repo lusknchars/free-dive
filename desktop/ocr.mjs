@@ -2,7 +2,8 @@ import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { posix, win32 } from 'node:path'
-import { ocrTarget, treeTarget } from '../src/actions.mjs'
+import { caution, ocrTarget, treeTarget } from '../src/actions.mjs'
+import { riskyQuestion } from '../src/risk.mjs'
 
 // Apps opened from the Dock, Start menu or a desktop launcher get a short PATH
 // that misses common Tesseract installs, so also look in the usual places.
@@ -312,7 +313,10 @@ export function resolveLabel({ label, gesture }, labels) {
       label: text,
     }
   // Never bypass approval when acting on text inferred by OCR.
-  return { name: gesture, x, y, review: 'OCR · ' + text, [ocrTarget]: text }
+  const found = { name: gesture, x, y, review: 'OCR · ' + text, [ocrTarget]: text }
+  // The name of a button does not say what "Cancel" does in a risky question.
+  if (riskyQuestion(labels.map((o) => o.text))) found[caution] = 'confirm'
+  return found
 }
 
 // The words in one frame, for someone who looks for one name. `more` is another
