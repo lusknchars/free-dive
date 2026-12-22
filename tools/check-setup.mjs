@@ -1,4 +1,4 @@
-import { openPractice } from './launch-practice.mjs'
+import './launch-practice.mjs'
 // Exercise the installed UI with a disposable profile, no real key, mic, desktop capture or model request.
 import { _electron } from 'playwright-core'
 import { join } from 'node:path'
@@ -38,13 +38,19 @@ try {
     assert(await $('launchKey').isVisible())
     assert(await $('launchStart').isDisabled())
   }
-  await openPractice(p)
   // Keep the real pointer stationary. A simulated mouse can snap back to
   // the OS pointer and correctly trigger takeover mid-command on macOS.
   await p.bringToFront()
   const before = await boot()
-  await $('runDemo').press('Enter')
-  await p.waitForFunction(() => document.querySelector('#feedback').dataset.phase === 'done')
+  // The demo works even before the poster has been drawn for the first time.
+  await p.evaluate(() => {
+    document.querySelector('#launchPractice').click()
+    document.querySelector('#runDemo').click()
+  })
+  const ended = p.locator('#feedback[data-phase=done]').waitFor({ state: 'attached', timeout: 20_000 })
+  await ended.catch(async (cause) => {
+    throw Error('The practice demo has not ended: ' + (await $('feedback').innerText()), { cause })
+  })
   assert.equal(await $('title').inputValue(), 'Golden Hour')
   assert.equal(await $('ink').locator('ellipse').count(), 1)
   await $('guideDesktop').click()
@@ -170,6 +176,10 @@ try {
   }
   assert.deepEqual(errors, [])
   console.log('Session-only setup, URL validation, model consent, secret isolation and restore passed')
+} catch (error) {
+  const folder = process.env.FREEDIVE_SCREENSHOTS
+  if (folder) await app?.windows()[0]?.screenshot({ path: join(folder, 'setup-failed.png') }).catch(() => {})
+  throw error
 } finally {
   await app?.close()
   await rm(profile, { force: true, recursive: true })
