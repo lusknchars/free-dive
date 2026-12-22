@@ -11,7 +11,6 @@ import { createLaunch, preferredBrain, dualDisclosure, DEFAULT_MODELS, LOCAL_URL
 import { openMic, endMic } from './media.mjs'
 import { createPill } from './pill.mjs'
 import { agentButtons, agentMessage, createHub } from './hub.mjs'
-import { theme } from './theme.mjs'
 
 const $ = (id) => document.getElementById(id)
 const field = $('prompt')
@@ -786,7 +785,6 @@ function drawn(done) {
 
 localize()
 icons()
-theme($('theme'))
 const pill = createPill({
   call,
   t,

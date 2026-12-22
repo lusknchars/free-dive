@@ -10,7 +10,7 @@ Before a release, the [release workflow](../.github/workflows/release.yml) also 
 | --- | --- |
 | `npm test` | Validation, cancellation, replay protection, provider isolation, OCR, incremental speech and visual checks |
 | `npm run build:demo` | Rebuilds the standalone HTML under out/. Add `-- --docs` to refresh the three README downloads. |
-| `npx playwright-core install chromium` and `npm run test:ui` | English and Chinese, desktop and narrow screens, light and dark, the pill and its card, guide mode and takeover |
+| `npx playwright-core install chromium` and `npm run test:ui` | English and Chinese, desktop and narrow screens, the dark look on a computer set to light, the pill and its card, guide mode and takeover |
 | `node tools/build-mcp.mjs` | Builds the two [MCP](mcp.md) packages under out/ and starts the finished server once, away from the checkout. |
 | `npm run test:moon` | Switch languages, apply all three poster edits with one command, reset the scene, change seats and check music and session isolation. |
 | `FREEDIVE_POSTER_WAV=/path/to/poster.wav npm run test:moon` | With the local pack installed, play a 16 kHz mono WAV through a virtual microphone. Start with 1.25 seconds of silence, say “把海报底色换成奶油黄，日期改到八月二十四日，把贴纸贴到唱片上”, then leave 3 seconds of silence. Check the resulting date, sticker and color. |

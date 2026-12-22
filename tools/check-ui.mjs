@@ -138,33 +138,18 @@ try {
     console.log(lang, width, url === standalone ? 'standalone' : 'dev server', 'OK')
     await page.close()
   }
-  // The computer decides between light and dark until somebody presses the button.
-  const checkTheme = async () => {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: 'dark' })
+  // FreeDive is dark on every computer.
+  const checkDark = async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: 'light' })
     page.on('pageerror', (e) => failures.push(e.message))
-    const ready = () => page.waitForSelector('body[data-ready=yes]', { timeout: 5000 })
-    const look = () =>
-      page.evaluate(() => [
-        getComputedStyle(document.querySelector('main')).backgroundColor,
-        document.querySelector('#theme').title,
-        localStorage.getItem('theme'),
-      ])
-    const dark = ['rgb(11, 17, 30)', 'Light mode']
-    const light = ['rgb(244, 246, 250)', 'Dark mode']
     await page.goto(standalone + '?lang=en')
-    await ready()
-    assert.deepEqual(await look(), [...dark, null])
-    await page.locator('#theme').click()
-    assert.deepEqual(await look(), [...light, 'light'])
-    await page.reload()
-    await ready()
-    assert.deepEqual(await look(), [...light, 'light'])
-    await page.locator('#theme').click()
-    assert.deepEqual(await look(), [...dark, null])
-    await page.emulateMedia({ colorScheme: 'light' })
-    await page.waitForFunction((t) => document.querySelector('#theme').title === t, light[1], { timeout: 2000 })
-    assert.deepEqual(await look(), [...light, null])
-    console.log('light and dark OK')
+    await page.waitForSelector('body[data-ready=yes]', { timeout: 5000 })
+    const look = await page.evaluate(() => {
+      const { backgroundColor, color, colorScheme } = getComputedStyle(document.querySelector('main'))
+      return [backgroundColor, color, colorScheme]
+    })
+    assert.deepEqual(look, ['rgb(11, 17, 30)', 'rgb(238, 243, 252)', 'dark'])
+    console.log('dark OK')
     await page.close()
   }
   // Each check has a page of its own, so several can run side by side. Half of
@@ -174,7 +159,7 @@ try {
     () => checkPage(standalone, 'en', 1120, 820),
     () => checkPage(standalone, 'zh', 390, 844),
     () => checkPage(standalone, 'en', 390, 844),
-    checkTheme,
+    checkDark,
     () => checkIncrementalUI(browser, origin, 'en'),
     () => checkIncrementalUI(browser, origin, 'zh'),
   ]

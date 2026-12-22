@@ -102,7 +102,6 @@ const sources = {
     'style.css',
     'studio.css',
     'studio.mjs',
-    'theme.mjs',
     'ripple.mjs',
     'moon-art.mjs',
     'poster-file.mjs',

@@ -25,10 +25,10 @@ FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive)
 - **No password in the settings of AI apps.** They only name a private file of FreeDive. One switch, **Let AI apps use FreeDive**, cuts every app off.
 - **Your files are safe.** FreeDive changes only its own entry in the settings of an AI app, keeps a copy the first time and leaves a file alone when it cannot read it safely.
 
-### Dark version
+### Dark look
 
-- The big window follows the light or dark setting of your computer, and its sun and moon button switches it. The pill is always dark, so it stands out on any wallpaper.
-- On/off boxes are now switches, and light grey texts are easier to read.
+- FreeDive is always dark now: the pill, its card, the practice window, the menus and the connect page. There is nothing to switch.
+- On/off boxes are now switches, and small grey texts are easier to read.
 
 ### Any AI model, or none
 
