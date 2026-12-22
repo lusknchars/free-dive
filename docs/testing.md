@@ -4,11 +4,14 @@ Use Node 24 and run `npm ci` followed by `npx install-electron`. The desktop tes
 
 [CI](../.github/workflows/ci.yml) runs on pull requests targeting `main` and pushes to `main`. It installs the locked dependencies with package scripts disabled, runs `npm test`, checks the three generated HTML files against Git and runs the browser checks in Chrome. No API keys, speech packs or desktop permissions are required.
 
+Before a release, the [release workflow](../.github/workflows/release.yml) also [tries the finished installers](#installers) on fresh Windows, Mac and Linux machines.
+
 | Command | Coverage |
 | --- | --- |
 | `npm test` | Validation, cancellation, replay protection, provider isolation, OCR, incremental speech and visual checks |
 | `npm run build:demo` | Rebuilds the standalone HTML under out/. Add `-- --docs` to refresh the three README downloads. |
-| `npx playwright-core install chromium` and `npm run test:ui` | English and Chinese, desktop and narrow screens, guide mode and takeover |
+| `npx playwright-core install chromium` and `npm run test:ui` | English and Chinese, desktop and narrow screens, light and dark, the pill and its card, guide mode and takeover |
+| `node tools/build-mcp.mjs` | Builds the two [MCP](mcp.md) packages under out/ and starts the finished server once, away from the checkout. |
 | `npm run test:moon` | Switch languages, apply all three poster edits with one command, reset the scene, change seats and check music and session isolation. |
 | `FREEDIVE_POSTER_WAV=/path/to/poster.wav npm run test:moon` | With the local pack installed, play a 16 kHz mono WAV through a virtual microphone. Start with 1.25 seconds of silence, say “把海报底色换成奶油黄，日期改到八月二十四日，把贴纸贴到唱片上”, then leave 3 seconds of silence. Check the resulting date, sticker and color. |
 | `npm run test:desktop` | Electron practice canvas and annotation layer |
@@ -30,6 +33,21 @@ xvfb-run -a -s "-screen 0 1440x900x24" sh -c 'xcompmgr -n & FREEDIVE_PRIVATE_XVF
 ```
 
 Enabling `FREEDIVE_TEST_MODEL=1` for that test additionally sends the **entire virtual screen** or OCR labels from it to your configured provider. Use a private display containing only the test. It asks the model to mark Save note and verifies the annotation against the actual button. For optional screenshot output set `FREEDIVE_SCREENSHOTS` to an existing local directory outside the repository.
+
+<a id="installers"></a>
+
+## Try the installers
+
+[tools/check-installed.mjs](../tools/check-installed.mjs) installs a finished build the way a person does and then uses it with real mouse clicks. It closes the first card, starts the MCP server with the one line from the README and clicks **Not now** and **Allow** when FreeDive asks about the AI app. On Windows and Linux the AI app then writes a note in a text editor and saves it. On Windows the installer also has to replace a FreeDive that is still open. On Linux the check also makes sure that a Wayland session gets a clear answer.
+
+**Never run it on a computer that someone uses.** It installs FreeDive, moves the real pointer and types, so it only starts with `CI=1`. The release workflow runs it on machines that are thrown away afterwards. Start that by hand to try a branch without publishing anything:
+
+```sh
+gh workflow run release.yml --ref your-branch
+gh run download <run id> -n pictures-win32-x64
+```
+
+The second command gets the pictures it took. Look at them before you publish: a check can pass while something looks wrong.
 
 <a id="single-model-voice-replay"></a>
 
