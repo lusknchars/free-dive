@@ -1,7 +1,7 @@
 // Which steps a person approves one by one, even after one yes for a whole list.
 // All of this runs on the computer, and whatever has no clear meaning asks.
 import { caution, ocrTarget, staysInWindow } from './actions.mjs'
-import { cancel, warnings, words } from './risk-words.mjs'
+import { cancel, plain, warnings, words } from './risk-words.mjs'
 
 // What the card says about a step that needs its own yes.
 export const reasons = {
@@ -30,6 +30,19 @@ function clean(text) {
     .normalize('NFC')
     .replace(/[ßøłđðþæœıς]/g, (c) => special[c])
 }
+// Letters of other alphabets that look like Latin ones: "Рay" with a Russian first
+// letter. Readers mix them up too. '' if one of them has no such twin.
+const twins = Object.fromEntries(
+  'аa вb сc еe нh іi јj кk мm оo рp ѕs тt уy хx ԁd ԛq ԝw αa βb εe ζz ηh ιi κk μm νn οo ρp τt υy χx'
+    .split(' ')
+    .map((pair) => [...pair]),
+)
+const foreign = /[\p{Script=Cyrillic}\p{Script=Greek}]/gu
+function latin(text) {
+  const letters = text.match(foreign)
+  return letters?.every((c) => twins[c]) ? text.replace(foreign, (c) => twins[c]) : ''
+}
+
 const spaced = (text) => text.replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()
 
 // Letters that a reader mixes up get one form: "De1ete" and "Submlt" still match.
@@ -69,8 +82,12 @@ function matcher(lists) {
   const word = (starts, wholes) =>
     new RegExp(`(?<![\\p{L}\\p{M}])(?:${any(starts)}|(?:${any(wholes)})(?![\\p{L}\\p{M}]))`, 'u')
   // A button can show wide gaps, and then its word is read in pieces: "SUB MIT".
+  // Or the gap is so small that two words are read as one: "Paynow".
   const long = (set) => new Set([...set].filter((text) => !text.includes(' ') || text.length > 7))
-  const pieces = new RegExp(`^(?:${any(long(start))}|(?:${any(long(whole))})$)`.replaceAll(' ', ''), 'u')
+  const pieces = new RegExp(
+    `^(?:${any(long(start))}|(?:${any(long(whole))})(?:now|all|it|me|order|with.*)?$)`.replaceAll(' ', ''),
+    'u',
+  )
   const exact = word(start, whole)
   const similar = word(blurred(start), blurred(whole))
   // A vowel sign after the last letter makes another Thai word: "ลบ" is no "ลบั้".
@@ -93,6 +110,7 @@ function matcher(lists) {
 const groups = Object.entries(words).map(([group, lists]) => [group, matcher(lists)])
 const only = (...names) => groups.filter(([group]) => names.includes(group))
 const warned = matcher(warnings)
+const harmlessNames = new Set(plain.split(',').map((word) => word.trim()))
 const cancels = cancel.split(',').map((word) => spaced(clean(word)))
 const cancelled = new RegExp(`^(?:${cancels.join('|')}) `, 'u')
 
@@ -101,7 +119,6 @@ const money =
 const program =
   /\.(?:exe|msix?|appx|bat|cmd|ps1|vbs|wsf|hta|scr|lnk|reg|jar|app|pkg|dmg|command|sh|run|deb|rpm|appimage|apk|iso|workflow|scpt)(?![\p{L}\p{N}])/u
 const script = /\.(?:js|jse|py|pyw|rb|pl)(?![\p{L}\p{N}])/u
-// "Рay" with a Russian first letter looks like "Pay" but matches no word.
 const mixed =
   /\p{Script=Latin}[\p{Script=Cyrillic}\p{Script=Greek}]|[\p{Script=Cyrillic}\p{Script=Greek}]\p{Script=Latin}/u
 
@@ -120,11 +137,13 @@ function readable(text) {
 export function riskOf(text) {
   const raw = clean(text)
   if (money.test(raw)) return 'pay'
-  const group = match(raw, groups)
+  if (harmlessNames.has(spaced(raw))) return ''
+  const twin = latin(raw)
+  const group = match(raw, groups) || (twin && match(twin, groups))
   if (group) return group
   if (cancelled.test(spaced(raw) + ' ') && !cancels.includes(spaced(raw))) return 'delete'
   if (program.test(raw)) return 'confirm'
-  return readable(raw) ? '' : 'unknown'
+  return readable(mixed.test(raw) && twin ? twin : raw) ? '' : 'unknown'
 }
 
 // What a step is meant to do, in the words of the model that planned it.

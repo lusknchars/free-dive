@@ -33,7 +33,8 @@ test('ordinary names of menus, tools and documents need no question of their own
   each(
     'File|Edit|View|Insert|Format|Table|Bold|Italic|Heading 1|Text box|Page number|Search|Settings|Open|Save|' +
       'Save As|Close|New folder|Templates|Copy|Paste|Undo|Redo|Select all|Rename|Sort|Zoom|Inbox|Drafts|Sent|' +
-      'Subject|Contacts|Chapter 2|Quarterly report|Meeting notes|Alice|Rectangle|Line spacing|Show more|Cancel',
+      'Subject|Contacts|Chapter 2|Quarterly report|Meeting notes|Alice|Rectangle|Line spacing|Show more|Cancel|' +
+      'Get Info|Get help',
     '',
   )
 })
@@ -41,7 +42,9 @@ test('ordinary names of menus, tools and documents need no question of their own
 test('the reader may mix up letters or read a word in pieces', () => {
   each('De1ete|DELETE|D E L E T E', 'delete')
   each('Submlt|S E N D|SUB MIT', 'send')
-  each('Buy n0w|PAY N0W', 'pay')
+  each('Buy n0w|PAY N0W|Paynow|Placeorder|Zaptać', 'pay')
+  each('Unsend|Léschen|Usui', 'delete')
+  each('Contrasefia|Hasto', 'secret')
   each('0K', 'confirm')
 })
 
@@ -56,9 +59,15 @@ test('the words are known in many languages', () => {
 })
 
 test('a name that says nothing, or that only looks like a word, asks', () => {
-  // The second letter of the last name comes from another alphabet.
-  each('x|×|+|7|1234|…|გაგზავნა|Pаy', 'unknown')
+  each('x|×|+|7|1234|…|გაგზავნა', 'unknown')
   each('', 'unknown')
+})
+
+test('letters of another alphabet that look the same change nothing', () => {
+  each('Pаy|РАY|Вuу nоw', 'pay')
+  each('АССЕРТ', 'confirm')
+  each('Coру|Сору', '')
+  each('Pжy', 'unknown')
 })
 
 test('a program, and a script that is opened, asks', () => {

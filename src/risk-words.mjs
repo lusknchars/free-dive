@@ -4,8 +4,9 @@
 //
 // The words are separated by commas. "delet" matches every word that starts with
 // it, "bin." only the whole word, "=no" only a name that says nothing else. A word
-// of a script without spaces or capitals matches anywhere. Spelling, accents and
-// capitals do not matter. When in doubt, add the word: it costs one more question.
+// of a script without spaces or capitals matches anywhere. Accents and capitals do
+// not matter. "hasto" and "lesch" are what a text reader can make of "hasło" and
+// "lösch". When in doubt, add the word: it costs one more question.
 
 // Languages with a list here, by the first part of their code.
 export const languages = new Set(
@@ -22,7 +23,7 @@ const remove = [
     'roll back, drop., truncat, cut., recycle, detach, disconnect, unlink, unpair, forget., archive., leave., ' +
     '=ban, ban user, ban member, ban from, ban account, kick., block., spam., junk., unfriend, unfollow, ' +
     'unsubscri, don t save, dont save, do not save, without saving, format disk, format drive, format volume, ' +
-    'format usb, factory, close account, close my account, rubbish',
+    'format usb, factory, close account, close my account, rubbish, unsend',
   // Spanish, Catalan
   'elimin, borrar, borra., borrado., borrada., borre, suprim, suprem, quitar., quita., quite., descart, vaciar, ' +
     'vacia., buidar, buida., papelera, paperera, desinstal, restablec, restabl, restaur, sobrescrib, sobreescri, ' +
@@ -46,7 +47,7 @@ const remove = [
     'nicht sichern, ohne speichern, zurucksetz, zuruckgesetzt, deinstall, uberschreib, ersetz, widerruf, ' +
     'deaktivier, kundig, stornier, vernicht, wiederherstell, ausschneid, trennen., vergess, archivier, blockier, ' +
     'sperren., verlassen., formatier, bereinig, abbestell, letzte version, zur letzten version, entfolg, ' +
-    'nicht mehr folgen, teilnahme beenden, vergiss',
+    'nicht mehr folgen, teilnahme beenden, vergiss, lesch',
   // Italian
   'cancell, rimuov, rimoz, svuot, cestin, scarta, non salvare, non registrare, disinstall, reimpost, ripristin, ' +
     'sostitu, sovrascriv, disattiv, disdi, tagli., taglia., dimentic, archivia., blocc, distrugg, inizializz, ' +
@@ -60,7 +61,7 @@ const remove = [
   'usun, usuw, skasuj, kasuj, wyczysc, oprozni, kosz., kosza., odrzuc, nie zapisuj, nie zachowuj, odinstal, ' +
     'zresetuj, resetuj, wymaz, zastap, zamien, nadpisz, nadpisa, nadpisyw, przywroc, przywrac, odwolaj, uniewazni, ' +
     'dezaktyw, wytnij, zapomnij, archiwiz, zablok, blokuj, zniszcz, opusc, sformat, formatuj, odlacz, rozlacz, ' +
-    'wyzeruj, wyjdz., opuszcz, przestan obserw, wyrzuc',
+    'wyzeruj, wyjdz., opuszcz, przestan obserw, wyrzuc, usui',
   // Turkish
   'sil., silin, silme, kaldir, cop., cope., bosalt, temizle, kaydetme, sifirla, geri yukle, degistir, uzerine yaz, ' +
     'engelle, unut., kes., arsivle, devre disi, ayril., aboneligi iptal, siparisi iptal, baglantiyi kes, cikar., ' +
@@ -192,7 +193,7 @@ const send = [
   // Polish
   'wysl, wysyl, przesl, przesyl, opublik, publikuj, udostepn, odpowied, przekaz, zapros, zapraszaj, zadzwon, ' +
     'polacz, polaczenie, nadaj, skomentuj, komentuj, obserwuj, dolacz, drukuj, wydrukuj, zglos, zaloz konto, ' +
-    'zaloz grupe, lacz., przylacz, wydruk, drukowan, popros, prosba, dolacz do',
+    'zaloz grupe, lacz., przylacz, wydruk, drukowan, popros, prosba, dolacz do, wysta',
   // Turkish
   'gonder, yayinla, yayimla, paylas, yanitla, yanit., cevapla, ilet., davet, yukle., yukleyin, takip et, katil, ' +
     'baglan., baglanin., baglantiyi, yazdir, yorum yap, telefon et, arama yap, tweetle, =ara, arama., istek., ' +
@@ -276,7 +277,7 @@ const send = [
 
 const pay = [
   // English
-  'pay., paying, payment, payments, prepay, paypal, purchas, buy., buying, order., reorder, checkout, check out, ' +
+  'pay., paying, payment, payments, prepay, paypal, purchas, buy., buying, order., place order, place your order, reorder, checkout, check out, ' +
     'place bid, subscrib, subscription., donat, transfer, withdraw, deposit, invest., investing, investment, ' +
     'trade., trading, sell., selling, bid., book., booking, reserve, reservation, rent., renew, redeem, top up, ' +
     'topup, tip., charge., refund, billing, wager, bet., stake., swap., mint., add funds, add money, cash out, ' +
@@ -313,7 +314,7 @@ const pay = [
   // Polish
   'zaplac, platn, plac., placenie, kup., kupuj, kupic, zakup, zamow, subskryb, przelej, przelew, wyplac, wplac, ' +
     'zainwest, inwest, sprzedaj, licyt, zarezerw, rezerw, wynajm, odnow, doladuj, napiwek, darowizn, wesprzyj, ' +
-    'kasa., do kasy, wyprobuj, splac, subskryp, zwrot., dodaj pieniadze',
+    'kasa., do kasy, wyprobuj, splac, subskryp, zwrot., dodaj pieniadze, zapta, ptac., ptatn',
   // Turkish
   'ode., odeme, odeyin, satin al, siparis, abone, bagis, =aktar, para aktar, hesaba aktar, bakiye aktar, havale, ' +
     'yatir, para cek, para gonder, =sat, hisse sat, hemen sat, simdi sat, rezerv, kirala, yenile, bahsis, ' +
@@ -396,7 +397,7 @@ const secret = [
     'private key, seed phrase, recovery, backup code, 2fa, mfa., two factor, two step, ssn., social security, ' +
     'passport, account number, routing number, sort code',
   'contrasen, contraseny, clave., claves., codigo de, codi de, tarjeta, targeta, credencial, numero de cuenta, ' +
-    'codigo., codi.',
+    'codigo., codi., contrasefia',
   'senha, palavra passe, palavra chave, cartao, chave., chaves., cpf., frase secreta, numero da conta, codigo de, ' +
     'codigo pin',
   'mot de passe, mots de passe, code de, code secret, carte bancaire, carte de credit, numero de carte, ' +
@@ -405,7 +406,7 @@ const secret = [
     'schlussel, kontonummer',
   'codice, carta di credito, numero della carta, numero di carta, credenzial, chiave, parola d ordine, numero carta',
   'wachtwoord, toegangscode, kaartnummer, creditcard, beveiligingscode, verificatiecode, sleutel, inloggegevens',
-  'haslo, hasla, haslem, kod., kodu., numer karty, karta kredytowa, karty kredytowej, klucz, karta platnicz',
+  'haslo, hasla, haslem, hasto, kod., kodu., numer karty, karta kredytowa, karty kredytowej, klucz, karta platnicz',
   'sifre, parola, kart numara, anahtar, kredi kart',
   'парол, код., кода., кодов, пин., номер карт, банковск, ключ, секрет, лозинк, кредитн, платежн карт',
   'losenord, losenkod, adgangskode, passord, kortnummer, kreditkort, sakerhetskod, sikkerhedskode, sikkerhetskode, ' +
@@ -638,6 +639,9 @@ const confirm = [
 
 // The first group with a match gives the reason that the card shows.
 export const words = { delete: remove, pay, send, secret, account, confirm }
+
+// Names with one of the words above that open nothing but information.
+export const plain = 'get info, get help, get directions'
 
 // "Cancel" alone is harmless. "Cancel subscription" is not.
 export const cancel =
