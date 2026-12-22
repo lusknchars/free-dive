@@ -1,8 +1,8 @@
 name: Release
 
 # Push a tag such as v0.6.0 to build installers for all six targets, install
-# three of them on real machines and open a draft GitHub release. Run manually to
-# build and check without publishing anything.
+# each of them on a real machine of its kind and open a draft GitHub release. Run
+# manually to build and check without publishing anything.
 on:
   push:
     tags: ['v*']
@@ -25,7 +25,7 @@ jobs:
       matrix:
         include:
           - { target: darwin-arm64, runner: macos-latest }
-          - { target: darwin-x64, runner: macos-latest }
+          - { target: darwin-x64, runner: macos-15-intel }
           - { target: win32-x64, runner: ubuntu-24.04 }
           - { target: win32-arm64, runner: ubuntu-24.04 }
           - { target: linux-x64, runner: ubuntu-24.04 }
@@ -80,8 +80,11 @@ jobs:
       matrix:
         include:
           - { target: darwin-arm64, runner: macos-latest }
+          - { target: darwin-x64, runner: macos-15-intel }
           - { target: win32-x64, runner: windows-latest }
+          - { target: win32-arm64, runner: windows-11-arm }
           - { target: linux-x64, runner: ubuntu-24.04 }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -97,7 +100,7 @@ jobs:
           name: free-dive-${{ matrix.target }}
           path: built
       - name: Start a small Linux desktop
-        if: matrix.target == 'linux-x64'
+        if: startsWith(matrix.target, 'linux-')
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb openbox picom imagemagick x11-xserver-utils mousepad
