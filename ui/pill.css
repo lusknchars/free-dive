@@ -134,6 +134,19 @@
   width: 20px;
   height: 20px;
 }
+/* Nothing typed yet: talking is the main thing to do, so the microphone takes the
+   place of the arrow. */
+#mic:not([hidden], [aria-pressed='true']) + #submit:disabled {
+  display: none;
+}
+#panel #mic:not([aria-pressed='true']):has(+ #submit:disabled:not([hidden])) {
+  background: var(--text);
+  color: #0f1a30;
+}
+#panel #mic:not([aria-pressed='true']):has(+ #submit:disabled:not([hidden])):hover {
+  background: white;
+  color: #0f1a30;
+}
 #stop {
   background: #ffffff24;
   color: white;
@@ -569,6 +582,9 @@
 .desktop #mic {
   grid-row: var(--line);
   grid-column: var(--talk);
+}
+.desktop #mic:not([aria-pressed='true']):has(+ #submit:disabled:not([hidden])) {
+  grid-column: var(--send);
 }
 .desktop :is(#submit, #pause, #resume) {
   grid-row: var(--line);

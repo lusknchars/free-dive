@@ -881,6 +881,9 @@ input[type='checkbox']:disabled {
   .row {
     gap: 1px;
   }
+  .intro-actions {
+    gap: 7px;
+  }
   #ideas {
     gap: 4px;
   }
@@ -982,7 +985,9 @@ body:not(.desktop) #feedback {
   overflow: auto;
   background: var(--surface);
 }
-body:not(.desktop) #dock:has(#feedback:not([hidden])) #ideas {
+body:not(.desktop) #dock:has(#feedback:not([hidden])) #ideas,
+/* A message of two lines would lie over the start of the help line. */
+body:not(.desktop):has(#feedback:not([hidden]) :is(#review, #activity):not([hidden])) #help {
   visibility: hidden;
 }
 body:not(.desktop) #feedback[data-phase='paused'] {
