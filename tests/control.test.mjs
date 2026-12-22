@@ -182,6 +182,68 @@ test('A hand that rests on the mouse after a click on Approve does not take over
   assert.equal(move(455, 52), 4)
 })
 
+test('Control moves the pointer once the hand rests after a click on Approve', async (t) => {
+  const { state, control, driver } = harness(t)
+  const move = driver.move
+  let started
+  driver.move = (pos) => {
+    started ??= performance.now()
+    move(pos)
+  }
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+  const run = (signal = new AbortController().signal) =>
+    control.perform({ name: 'move', x: 300, y: 300 }, { guide: false, speed: 'fast' }, signal)
+  const click = () => {
+    state.sample = { ...state.sample, x: 450, y: 50 }
+    control.observe()
+    control.own('mouseUp')
+    state.events.length = 0
+    state.takes.length = 0
+    started = undefined
+  }
+
+  // The hand still moves for a moment.
+  click()
+  let pending = run()
+  let last
+  for (let i = 1; i <= 6; i++) {
+    await wait(20)
+    assert.deepEqual(state.events, [])
+    state.sample = { ...state.sample, x: 450 + 3 * i }
+    last = performance.now()
+  }
+  await pending
+  assert.ok(started - last >= 80, `${started - last} ms`)
+  assert.deepEqual(state.events, [['move', 300, 300]])
+  assert.deepEqual(state.takes, [])
+
+  // A hand that never rests does not hold the step up for long.
+  click()
+  const asked = performance.now()
+  pending = run()
+  for (let i = 1; !started; i++) {
+    state.sample = { ...state.sample, x: 450 + 3 * (i % 2) }
+    await wait(10)
+  }
+  await pending
+  assert.ok(started - asked >= 600, `${started - asked} ms`)
+  assert.deepEqual(state.events, [['move', 300, 300]])
+
+  // Stopping also ends the wait.
+  click()
+  const ac = new AbortController()
+  pending = run(ac.signal)
+  ac.abort()
+  await assert.rejects(pending)
+  assert.deepEqual(state.events, [])
+
+  // Without a click there is nothing to wait for.
+  control.rest = null
+  pending = run()
+  assert.deepEqual(state.events, [['move', 300, 300]])
+  await pending
+})
+
 test('On Linux, Control never takes the pill for the window to work in', async (t) => {
   const signal = new AbortController().signal
   const { state, control } = harness(t, {

@@ -13,6 +13,10 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 const personal = /^(mouse(Down|Up|Wheel)|pointer(Down|Up)|touch|rawKeyDown|key(Down|Up))/
 // A hand that has just clicked in FreeDive still moves the pointer a little.
 const RESTING = 40
+// FreeDive moves the pointer once that hand has been still for a moment (ms),
+// and does not wait longer than this for it.
+const STILL = 80
+const PATIENCE = 600
 
 export class Control {
   constructor(platform, panel, callbacks, adapter, os = process.platform) {
@@ -24,6 +28,7 @@ export class Control {
     this.area = viewport(this.display.bounds, callbacks.region)
     this.pressed = -Infinity // when a key went down in FreeDive's own window
     this.rest = null // where the pointer was at the last click there
+    this.movedAt = -Infinity // when a person last moved the mouse
     const open = adapter ?? { darwin: openMac, linux: openX11, win32: openWindows }[os]
     if (!open) throw Error('此系统暂不支持控制桌面')
     this.driver = open(platform, this.display)
@@ -65,6 +70,7 @@ export class Control {
     const synthetic =
       moved &&
       !!this.synthetic?.some((p) => performance.now() - p.time < 100 && distance(p, current) <= 2)
+    if (moved && !synthetic) this.movedAt = performance.now()
     this.panel.track?.(current, { moved, ai: synthetic })
     if (current.esc && !prior.esc) {
       this.events.escape()
@@ -90,7 +96,10 @@ export class Control {
     if (this.closed || !personal.test(type)) return
     if (/keyDown/i.test(type)) this.pressed = performance.now()
     else if (type === 'keyUp') this.pressed = -Infinity
-    else if (type === 'mouseUp') this.rest = this.sample
+    else if (type === 'mouseUp') {
+      this.rest = this.sample
+      this.movedAt = performance.now()
+    }
     this.driver.own?.()
   }
 
@@ -159,6 +168,12 @@ export class Control {
       if (a.name === 'key') this.driver.key(a.key)
       else await this.driver.type(a.text, signal, assertFocus)
       return
+    }
+    // While FreeDive moves the pointer, the last bit of movement after a click on
+    // Approve looks like a person who takes over. Let that hand come to rest first.
+    const patience = performance.now() + PATIENCE
+    while (this.rest && performance.now() - this.movedAt < STILL && performance.now() < patience) {
+      await delay(10, signal)
     }
     // The pointer can rest on the pill, such as after a click on Approve.
     this.panel.pass?.()
