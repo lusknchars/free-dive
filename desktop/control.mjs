@@ -11,6 +11,8 @@ function contains(rect, p) {
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 // What only a person does in a window. It also gets moves that nobody made.
 const personal = /^(mouse(Down|Up|Wheel)|pointer(Down|Up)|touch|rawKeyDown|key(Down|Up))/
+// A hand that has just clicked in FreeDive still moves the pointer a little.
+const RESTING = 40
 
 export class Control {
   constructor(platform, panel, callbacks, adapter, os = process.platform) {
@@ -21,6 +23,7 @@ export class Control {
     this.screen = platform.screen
     this.area = viewport(this.display.bounds, callbacks.region)
     this.pressed = -Infinity // when a key went down in FreeDive's own window
+    this.rest = null // where the pointer was at the last click there
     const open = adapter ?? { darwin: openMac, linux: openX11, win32: openWindows }[os]
     if (!open) throw Error('此系统暂不支持控制桌面')
     this.driver = open(platform, this.display)
@@ -60,7 +63,8 @@ export class Control {
       const id = this.driver.foreground()
       if (id) this.target = id
     }
-    const unexpected = moved && !synthetic
+    if (this.rest && distance(current, this.rest) > RESTING) this.rest = null
+    const unexpected = moved && !synthetic && !this.rest
     const down = current.buttons && !prior.buttons && !this.held
     const typing = current.typing && !this.panel.isFocused()
     if (unexpected || (down && !onPanel) || typing) {
@@ -74,6 +78,7 @@ export class Control {
     if (this.closed || !personal.test(type)) return
     if (/keyDown/i.test(type)) this.pressed = performance.now()
     else if (type === 'keyUp') this.pressed = -Infinity
+    else if (type === 'mouseUp') this.rest = this.sample
     this.driver.own?.()
   }
 

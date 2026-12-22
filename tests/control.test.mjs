@@ -164,6 +164,24 @@ test('Control tells the driver what a person does in the window of FreeDive', (t
   assert.equal(own, personal.length)
 })
 
+test('A hand that rests on the mouse after a click on Approve does not take over', (t) => {
+  const { state, control } = harness(t)
+  const move = (x, y) => {
+    state.sample = { ...state.sample, x, y }
+    control.observe()
+    return state.takes.length
+  }
+  assert.equal(move(450, 50), 1)
+  control.own('mouseDown')
+  assert.equal(move(454, 50), 2)
+  control.own('mouseUp')
+  assert.equal(move(460, 55), 2)
+  assert.equal(move(480, 70), 2)
+  // Further away it is a person who takes the mouse, also on the way back.
+  assert.equal(move(480, 95), 3)
+  assert.equal(move(455, 52), 4)
+})
+
 test('Control waits until the key that pressed Approve is up again', async (t) => {
   const { state, control } = harness(t)
   const run = (action, signal = new AbortController().signal) =>
