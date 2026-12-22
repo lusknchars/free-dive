@@ -165,6 +165,20 @@ test('settings in another folder, and a desktop that the AI app does not name', 
   assert.equal(plain.calls[0][2].DISPLAY, ':0')
 })
 
+test('on Wayland the AI app hears what is missing, and nothing opens', async (t) => {
+  const pc = computer(t, 'linux')
+  pc.put('0.6.0')
+  const status = async () => null
+  const named = launcher({ ...pc, env: { ...pc.env, DISPLAY: ':0', XDG_SESSION_TYPE: 'wayland' } }, { status })
+  await assert.rejects(named.open({ agent: 'x' }), /runs on Wayland.*X11 session/)
+  await assert.rejects(named.open({ agent: 'x', status: { desktop: false, waiting: false } }), /runs on Wayland/)
+  assert.deepEqual(named.calls, [])
+  const exec = async () => ({ stdout: 'WAYLAND_DISPLAY=wayland-0\nDISPLAY=:0\nXDG_SESSION_TYPE=wayland\n' })
+  const found = launcher(pc, { status, exec })
+  await assert.rejects(found.open({ agent: 'x' }), /runs on Wayland/)
+  assert.equal(found.calls.length, 0)
+})
+
 test('a FreeDive that runs only gets the question', async (t) => {
   const pc = computer(t, 'darwin')
   const l = launcher(pc, { status: async () => ({ desktop: true, waiting: false }) })

@@ -19,6 +19,10 @@ const REFUSED =
 const NOT_ANSWERED =
   'FreeDive has asked the user and has no answer yet. Ask them to click Allow in the small FreeDive pill on their ' +
   'screen, then call this again.'
+const NEEDS_X11 =
+  'FreeDive cannot see or control this desktop, because it runs on Wayland. It needs an X11 session: ask the user to ' +
+  'sign out and pick one on the sign-in screen, often called "Xorg" or "X11". More about it: ' +
+  'https://github.com/lusknchars/free-dive/blob/main/docs/packaging.md#linux-on-wayland'
 
 // The folder Electron picks for the settings of FreeDive.
 export function userData({ platform = process.platform, env = process.env, home = homedir() } = {}) {
@@ -109,8 +113,8 @@ export function createLauncher({
     `new version from ${releases}. It keeps their settings.`
   const isOld = (version) => /^0\.[0-5]\./.test(version)
 
-  async function launch({ app, args }, agent) {
-    const child = { ...env }
+  async function launch({ app, args }, agent, session) {
+    const child = { ...env, ...session }
     // These are for this server, which may run as FreeDive's own program.
     delete child.ELECTRON_RUN_AS_NODE
     delete child.NODE_OPTIONS
@@ -121,18 +125,18 @@ export function createLauncher({
     // open makes FreeDive an app of its own. Started directly, it would ask
     // for the macOS permissions in the name of the AI app.
     if (mac) return exec('/usr/bin/open', ['-g', '-n', '-a', app, '--args', ...options], { env: child, timeout: 20_000 })
-    if (!windows && !child.DISPLAY && !child.WAYLAND_DISPLAY) Object.assign(child, await desktop(child))
     const running = start(app, options, { env: child, detached: true, stdio: 'ignore' })
     await new Promise((done, failed) => running.once('spawn', done).once('error', failed))
     running.unref()
   }
 
   // AI apps often start their servers without the variables of the desktop.
-  async function desktop(child) {
-    const runtime = child.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.()}`
+  async function desktop() {
+    if (mac || windows || env.DISPLAY || env.WAYLAND_DISPLAY) return {}
+    const runtime = env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.()}`
     const wanted = /^(DISPLAY|WAYLAND_DISPLAY|XAUTHORITY|XDG_SESSION_TYPE|XDG_CURRENT_DESKTOP|DBUS_SESSION_BUS_ADDRESS)=(.+)$/
     const { stdout = '' } = await exec('systemctl', ['--user', 'show-environment'], {
-      env: { ...child, XDG_RUNTIME_DIR: runtime },
+      env: { ...env, XDG_RUNTIME_DIR: runtime },
       timeout: 5000,
     }).catch(() => ({}))
     const found = stdout.split('\n').map((line) => wanted.exec(line)).filter(Boolean)
@@ -152,6 +156,8 @@ export function createLauncher({
     if (refused && !again) throw Error(REFUSED)
     if (status && status.waiting === undefined)
       throw Error('FreeDive is open, but screen control is off. Ask the user to click "Control my computer" in FreeDive.')
+    const session = await desktop()
+    if (!mac && !windows && { ...env, ...session }.XDG_SESSION_TYPE === 'wayland') throw Error(NEEDS_X11)
     const began = Date.now()
     if (status) await bridge.start(signal)
     else {
@@ -159,7 +165,7 @@ export function createLauncher({
       if (!found) throw Error(missing())
       if (isOld(found.version)) throw Error(outdated(found.version))
       try {
-        await launch(found, agent)
+        await launch(found, agent, session)
       } catch {
         throw Error('FreeDive could not be opened. Ask the user to open it, then call this again.')
       }

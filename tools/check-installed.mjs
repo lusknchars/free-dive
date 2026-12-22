@@ -111,9 +111,10 @@ async function point({ x, y }, press = false) {
   }
 }
 
-async function open(program, folder, args = []) {
+async function open(program, folder, args = [], more = {}) {
   const options = [`--user-data-dir=${folder}`, ...(mac ? ['--use-mock-keychain'] : []), ...args]
-  const app = await _electron.launch({ executablePath: program, args: options, timeout: 60_000 })
+  const env = { ...process.env, ...more }
+  const app = await _electron.launch({ executablePath: program, args: options, env, timeout: 60_000 })
   const page = await app.firstWindow()
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
@@ -332,6 +333,21 @@ async function write(program) {
   await close()
 }
 
+// --- Linux on Wayland, where no app may see or control the others ---
+
+async function wayland(program) {
+  const session = { XDG_SESSION_TYPE: 'wayland' }
+  const { page, close } = await open(program, join(work, 'wayland'), ['--ozone-platform=x11'], session)
+  await page.getByText('Desktop control requires an X11 session').first().waitFor({ state: 'visible' })
+  await pause(800)
+  await picture('wayland')
+  await close()
+  const { call, leave } = await connect({ DISPLAY: process.env.DISPLAY, ...session })
+  assert.match((await call('freedive_observe')).error, /runs on Wayland/)
+  assert.equal(await leave(), 0)
+  say('on Wayland the window and the AI app say what is missing')
+}
+
 // --- An update while FreeDive is still open ---
 
 async function update(program) {
@@ -365,6 +381,7 @@ try {
   // Only a person can turn on Accessibility on a Mac.
   if (!mac) await write(program)
   if (windows) await update(program)
+  if (!mac && !windows) await wayland(program)
   say('FreeDive works on this computer')
 } catch (error) {
   await picture('failed')
