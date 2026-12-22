@@ -1809,7 +1809,7 @@ function register() {
               })
               if (!modelFiles()) throw Error()
             } catch {
-              throw Error('下载失败，请检查网络、curl 和 tar 后重试')
+              throw Error('下载失败，请检查网络后重试')
             } finally {
               installing = false
             }

@@ -932,7 +932,7 @@ function refreshVoice() {
   note.hidden = $('voiceBox').hidden || (caps.voice && voiceState !== 'ready')
   if (caps.voice) note.textContent = t('关闭设置，点击麦克风开始说话。再次点击波形可停止收音。')
   else if (busy) note.textContent = t('正在下载并校验语音包…')
-  else if (voiceState === 'failed') note.textContent = t('下载失败，请检查网络、curl 和 tar 后重试')
+  else if (voiceState === 'failed') note.textContent = t('下载失败，请检查网络后重试')
   else if (!caps.canInstallVoice) note.textContent = t('请检查语音包路径')
   else
     note.textContent = en

@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs'
+import { readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
@@ -9,11 +9,20 @@ export const modelSha256 = '8a6fca056e1a342546edd78be4d50274e2c01898e7b8ae8fc336
 export const voiceHome = join(homedir(), '.cache', 'free-dive')
 // Reuse a speech pack that Open Skydive already downloaded instead of fetching 134 MB again.
 const legacyModel = join(homedir(), '.cache', 'open-skydive', modelName)
-export const defaultModel =
-  !existsSync(join(voiceHome, modelName)) && existsSync(legacyModel) ? legacyModel : join(voiceHome, modelName)
 
-export function modelFiles(dir = defaultModel) {
-  if (!existsSync(dir)) return
+function info(path) {
+  try {
+    return statSync(path)
+  } catch {
+    return undefined
+  }
+}
+
+// An interrupted installation can leave empty files behind, or none. Such a
+// pack counts as missing, so that it can simply be downloaded again.
+export function modelFiles(dir) {
+  if (dir === undefined) return modelFiles(join(voiceHome, modelName)) ?? modelFiles(legacyModel)
+  if (!info(dir)?.isDirectory()) return
   const names = readdirSync(dir)
   const files = { tokens: join(dir, 'tokens.txt') }
   for (const component of ['encoder', 'decoder', 'joiner']) {
@@ -21,7 +30,7 @@ export function modelFiles(dir = defaultModel) {
     if (!match) return
     files[component] = join(dir, match)
   }
-  if (existsSync(files.tokens)) return files
+  if (Object.values(files).every((path) => info(path)?.isFile() && info(path).size)) return files
 }
 
 export function endpointSilence(speed) {

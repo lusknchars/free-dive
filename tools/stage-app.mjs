@@ -106,7 +106,7 @@ const sources = {
     'moon-art.mjs',
     'poster-file.mjs',
   ],
-  tools: ['voice-install.mjs'],
+  tools: ['voice-install.mjs', 'unpack.mjs'],
   assets: ['icon.png', 'trayTemplate.png', 'trayTemplate@2x.png'],
 }
 

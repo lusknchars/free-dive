@@ -143,7 +143,7 @@ To control the desktop, sign out and pick an X11 session on the login screen if 
 
 ## Optional speech pack
 
-Click the parachute in the pill, then **Download · 134 MB** under **Voice**. The installer uses the bundled Electron runtime, `curl` and `tar` with bzip2 support. It fetches the English and Mandarin model (about 134 MB) and verifies its pinned SHA-256 before extraction. On Linux, install `curl`, `tar` and `bzip2` if missing. On Windows, check that `curl.exe` and `tar.exe` are on PATH.
+Click the parachute in the pill, then **Download · 134 MB** under **Voice**. FreeDive fetches the English and Mandarin model (about 134 MB), checks its pinned SHA-256 and unpacks it. Nothing else has to be installed: it uses the `curl` and `tar` of your system if they can do the job and its own code if not. If an installation was interrupted, run it again and it repairs itself.
 
 You can also use a launcher under the same account that runs FreeDive. Restart the app after installing from a launcher.
 

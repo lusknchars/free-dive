@@ -10,7 +10,13 @@ test('the desktop package includes all local imports of the app, its MCP server 
   const files = new Set(stageApp(process.platform + '-' + process.arch))
   const { metafile } = await build({
     absWorkingDir: root,
-    entryPoints: [manifest.main, 'desktop/mcp.mjs', 'desktop/speech-worker.mjs', 'desktop/accessibility-helper.mjs'],
+    entryPoints: [
+      manifest.main,
+      'desktop/mcp.mjs',
+      'desktop/speech-worker.mjs',
+      'desktop/accessibility-helper.mjs',
+      'tools/voice-install.mjs',
+    ],
     platform: 'node',
     format: 'esm',
     packages: 'external',

@@ -222,7 +222,7 @@ const translations = {
   下载语音包: 'Download speech pack',
   请先退出桌面控制: 'Exit desktop control first.',
   请检查语音包路径: 'Check the speech pack path.',
-  '下载失败，请检查网络、curl 和 tar 后重试': 'Check your connection, curl and tar, then retry.',
+  '下载失败，请检查网络后重试': 'Download failed. Check your connection, then try again.',
   'Windows 未接受输入，请检查窗口和权限': 'Windows refused input. Check window permissions.',
   '检测到手动按键，已取消输入': 'Keyboard input detected. Automatic input canceled.',
   'Mac 未接受输入，请检查窗口和权限': 'macOS refused input. Check window permissions.',
