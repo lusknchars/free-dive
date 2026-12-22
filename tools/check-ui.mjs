@@ -152,6 +152,33 @@ try {
     console.log('dark OK')
     await page.close()
   }
+  // The window comes if the pill cannot open. It says why without scrolling.
+  const checkReason = async () => {
+    const page = await browser.newPage({ viewport: { width: 900, height: 640 } })
+    page.on('pageerror', (e) => failures.push(e.message))
+    await page.addInitScript(() => {
+      const settings = { mode: 'local', desktop: false, speed: 'normal' }
+      const caps = { settings, connection: { source: 'default' }, start: 'pill', pillFirst: true }
+      window.sky = {
+        listen() {},
+        async call(op) {
+          if (op === 'openPill') throw Error('无法连接 X11 显示器')
+          if (op === 'boot') return caps
+        },
+      }
+    })
+    await page.goto(origin + '/ui/index.html?lang=en')
+    const reason = page.locator('#launchError')
+    await reason.waitFor()
+    assert.equal(await reason.innerText(), 'Could not connect to the X11 display.')
+    const seen = await reason.evaluate((e) => {
+      const { x, y, width, height } = e.getBoundingClientRect()
+      return document.elementFromPoint(x + width / 2, y + height / 2) === e
+    })
+    assert(seen, 'The reason is not in view')
+    console.log('reason OK')
+    await page.close()
+  }
   // Each check has a page of its own, so several can run side by side. Half of
   // the processor stays free, because the pages wait for real animations.
   const checks = [
@@ -160,6 +187,7 @@ try {
     () => checkPage(standalone, 'zh', 390, 844),
     () => checkPage(standalone, 'en', 390, 844),
     checkDark,
+    checkReason,
     () => checkIncrementalUI(browser, origin, 'en'),
     () => checkIncrementalUI(browser, origin, 'zh'),
   ]

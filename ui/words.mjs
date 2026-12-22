@@ -367,7 +367,8 @@ const translations = {
   '模型连接失败，请检查网络和基础地址': 'Could not connect to the model. Check the endpoint.',
   '请在“隐私与安全性 → 辅助功能”中授权当前应用，然后重试':
     'Grant Accessibility access in Privacy & Security and retry.',
-  '桌面控制需要 X11 会话': 'Desktop control requires an X11 session on Linux.',
+  '桌面控制需要 X11 会话。请注销，若登录界面有 X11（Xorg）选项请选择它，或改用 Xfce 等桌面。练习画布在这里也能用。':
+    'Desktop control requires an X11 session on Linux. Sign out and pick X11 (Xorg) on the login screen if it is offered, or use a desktop such as Xfce. The practice canvas works here too.',
   此系统暂不支持控制桌面: 'Desktop control is unavailable on this system.',
   // Launch screen and AI apps panel.
   'FreeDive 用什么来思考？': 'How should FreeDive think?',
