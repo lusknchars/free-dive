@@ -182,6 +182,39 @@ test('A hand that rests on the mouse after a click on Approve does not take over
   assert.equal(move(455, 52), 4)
 })
 
+test('On Linux, Control never takes the pill for the window to work in', async (t) => {
+  const signal = new AbortController().signal
+  const { state, control } = harness(t, {
+    os: 'linux',
+    driver: {
+      activate(id) {
+        state.activated.push(id)
+        state.foreground = id
+      },
+    },
+    panel: { xid: () => 77 },
+  })
+  assert.equal(control.front(), 10)
+  // After a click on Approve the pill has the keyboard, but Electron does not know it yet.
+  state.foreground = 77
+  state.sample = { ...state.sample, typing: true }
+  control.observe()
+  assert.deepEqual([control.target, control.front(), state.takes], [10, 10, []])
+  state.sample = { ...state.sample, typing: false }
+  await control.perform({ name: 'key', key: 'enter' }, { guide: false, speed: 'fast' }, signal)
+  assert.deepEqual(state.activated, [10])
+  assert.deepEqual(state.events, [['key', 'enter']])
+  // Another window counts at once, and so does typing in it.
+  state.foreground = 11
+  state.sample = { ...state.sample, typing: true }
+  control.observe()
+  assert.deepEqual([control.target, control.front(), state.takes.length], [11, 11, 1])
+
+  const early = harness(t, { os: 'linux', driver: { foreground: () => 77 }, panel: { xid: () => 77 } })
+  assert.deepEqual([early.control.target, early.control.front()], [null, null])
+  await assert.rejects(early.control.restore(signal), /请先切换到需要操作的窗口/)
+})
+
 test('Control waits until the key that pressed Approve is up again', async (t) => {
   const { state, control } = harness(t)
   const run = (action, signal = new AbortController().signal) =>

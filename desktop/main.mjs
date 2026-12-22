@@ -296,7 +296,7 @@ async function observeFrame(task, signal, compact) {
   return frame
 }
 
-const focusToken = () => control && (win.isFocused() ? control.target : control.driver.foreground())
+const focusToken = () => control && control.front()
 const targets = new ControlIndex({
   focus: focusToken,
   capture: (signal) => image(signal, true),

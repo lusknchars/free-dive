@@ -29,7 +29,8 @@ export class Control {
     this.driver = open(platform, this.display)
     try {
       this.sample = this.driver.sample()
-      this.target = this.driver.foreground()
+      const id = this.driver.foreground()
+      this.target = this.panelFocused(id) ? null : id
     } catch (e) {
       this.driver.close()
       throw e
@@ -41,6 +42,18 @@ export class Control {
         callbacks.fault('无法监测本机输入，已停止控制')
       }
     }, 16)
+  }
+
+  // Does the pill have the keyboard? After a click the window manager of Linux
+  // gives it to the pill, and Electron hears of it a moment later.
+  panelFocused(id = this.driver.foreground()) {
+    return this.panel.isFocused() || (this.os === 'linux' && !!id && id === this.panel.xid?.())
+  }
+
+  /** The window that has the keyboard, or had it before the pill. */
+  front() {
+    const id = this.driver.foreground()
+    return this.panelFocused(id) ? this.target : id
   }
 
   observe() {
@@ -59,14 +72,13 @@ export class Control {
     }
     if (current.esc) return
     const onPanel = this.panel.covers?.(current) ?? contains(this.panel.getBounds(), current)
-    if (!this.panel.isFocused()) {
-      const id = this.driver.foreground()
-      if (id) this.target = id
-    }
+    const id = this.driver.foreground()
+    const inPanel = this.panelFocused(id)
+    if (id && !inPanel) this.target = id
     if (this.rest && distance(current, this.rest) > RESTING) this.rest = null
     const unexpected = moved && !synthetic && !this.rest
     const down = current.buttons && !prior.buttons && !this.held
-    const typing = current.typing && !this.panel.isFocused()
+    const typing = current.typing && !inPanel
     if (unexpected || (down && !onPanel) || typing) {
       this.events.user({ onPanel, changedFocus: (down && !onPanel) || typing })
     }
@@ -95,7 +107,7 @@ export class Control {
   }
 
   async restore(signal) {
-    if (!this.panel.isFocused()) return
+    if (!this.panelFocused()) return
     const target = this.target
     if (!target) throw Error('请先切换到需要操作的窗口')
     if (this.os === 'win32') {
@@ -142,7 +154,7 @@ export class Control {
       await this.restore(signal)
       await this.driver.settle?.(signal)
       signal.throwIfAborted()
-      if (this.panel.isFocused() || !this.driver.foreground()) throw Error('无法确认输入焦点')
+      if (this.panelFocused() || !this.driver.foreground()) throw Error('无法确认输入焦点')
       assertFocus?.()
       if (a.name === 'key') this.driver.key(a.key)
       else await this.driver.type(a.text, signal, assertFocus)
