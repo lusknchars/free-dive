@@ -221,6 +221,7 @@ test('the screen and the strip are read by the system, and by Tesseract when it 
   answer = null
   assert.deepEqual(await readers.screen(image, signal, 'hin'), [{ text: 'by Tesseract', a: 3 }])
   assert.deepEqual(await readers.strip(Buffer.from('strip'), signal, 'hin'), ['line', 'block'])
+  assert.equal(readers.zoom, nearZoom)
 
   const alone = textReaders(null, others)
   assert.equal(alone.zoom, nearZoom)
@@ -230,6 +231,50 @@ test('the screen and the strip are read by the system, and by Tesseract when it 
   const stop = new AbortController()
   const stopped = textReaders({ read: async () => (stop.abort(), null) }, others)
   await assert.rejects(stopped.screen(image, stop.signal, 'eng'), /abort/i)
+})
+
+test('on an Intel Mac Tesseract goes first, and the slow built-in reader stands in for it', async () => {
+  const image = 'data:image/jpeg;base64,' + Buffer.from('screen').toString('base64')
+  const strip = Buffer.from('strip')
+  const table = toTsv([[word('Save', 100, 40)]], 400, 40)
+  const asked = []
+  let answer = table
+  let missing = false
+  const system = { read: async (bytes) => (asked.push(String(bytes)), answer) }
+  const tesseract = (found) => async () => {
+    if (missing) throw Error('no Tesseract')
+    return found
+  }
+  const readers = textReaders(system, {
+    full: tesseract([{ text: 'by Tesseract' }]),
+    narrow: tesseract(['line', 'block']),
+    last: true,
+  })
+  const state = () => [readers.zoom, readers.slow, asked.splice(0)]
+  assert.deepEqual(state(), [nearZoom, false, []])
+  assert.deepEqual(await readers.screen(image, signal, 'eng'), [{ text: 'by Tesseract' }])
+  assert.deepEqual(await readers.strip(strip, signal, 'eng'), ['line', 'block'])
+  assert.deepEqual(state(), [nearZoom, false, []])
+
+  missing = true
+  assert.deepEqual(await readers.screen(image, signal, 'eng'), readBoxes(table))
+  assert.deepEqual(await readers.strip(strip, signal, 'eng'), [table])
+  assert.deepEqual(state(), [2, true, ['screen', 'strip']])
+
+  // Nobody can read it: say what the user can do about it.
+  answer = null
+  await assert.rejects(readers.screen(image, signal, 'hin'), /no Tesseract/)
+  asked.length = 0
+
+  // A task that has ended needs no second reader.
+  const stop = new AbortController()
+  const stopped = textReaders(system, { full: async () => (stop.abort(), Promise.reject(Error('killed'))), last: true })
+  await assert.rejects(stopped.screen(image, stop.signal, 'eng'), { name: 'AbortError' })
+  assert.deepEqual(asked, [])
+
+  missing = false
+  await readers.screen(image, signal, 'eng')
+  assert.deepEqual(state(), [nearZoom, false, []])
 })
 
 test('a Mac reads a real picture with nothing installed', { skip: process.platform !== 'darwin' }, async (t) => {

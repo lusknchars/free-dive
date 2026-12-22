@@ -25,10 +25,18 @@ function checkNode(version = process.versions.node) {
   }
 }
 
-async function checkTesseract(exec, env, platform, exists) {
-  // A Mac reads the screen by itself, unless the settings name a Tesseract.
-  if (platform === 'darwin' && !env.FREEDIVE_TESSERACT)
-    return { id: 'tesseract', label: 'Reading the screen', status: 'ok', detail: 'built into macOS', fix: '' }
+async function checkTesseract(exec, env, platform, arch, exists) {
+  // A Mac reads the screen by itself, unless the settings name a Tesseract. That
+  // is slow on an Intel Mac, so a Tesseract that is installed goes first there.
+  const builtIn = platform === 'darwin' &&
+    !env.FREEDIVE_TESSERACT && {
+      id: 'tesseract',
+      label: 'Reading the screen',
+      status: 'ok',
+      detail: 'built into macOS',
+      fix: '',
+    }
+  if (builtIn && arch !== 'x64') return builtIn
   try {
     const { stdout } = await exec(findTesseract({ env, platform, exists }), ['--list-langs'], {
       timeout: 3000,
@@ -53,6 +61,12 @@ async function checkTesseract(exec, env, platform, exists) {
         : 'Install the English Tesseract language pack (eng).',
     }
   } catch {
+    if (builtIn)
+      return {
+        ...builtIn,
+        detail: 'built into macOS, faster with Tesseract on an Intel Mac',
+        fix: 'Optional: install Tesseract. FreeDive uses it first on an Intel Mac.',
+      }
     return {
       id: 'tesseract',
       label: 'Local OCR (Tesseract)',
@@ -185,6 +199,7 @@ export function checkSettingsFile(file, exists = existsSync) {
 
 export async function runDoctor({
   platform = process.platform,
+  arch = process.arch,
   nodeVersion = process.versions.node,
   env = process.env,
   systemPreferences = null,
@@ -199,7 +214,7 @@ export async function runDoctor({
   const checks = [
     checkNode(nodeVersion),
     ...checkPlatformPermissions(platform, env, systemPreferences),
-    await checkTesseract(exec, env, platform, exists),
+    await checkTesseract(exec, env, platform, arch, exists),
     {
       id: 'speech',
       label: 'Offline Speech Pack',

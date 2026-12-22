@@ -249,22 +249,49 @@ export class SystemOcr {
 }
 
 // The two reads FreeDive needs: a whole screen, and the narrow strip that is
-// checked again right before a click.
-export function textReaders(system, { full = recognize, narrow = readStrip } = {}) {
+// checked again right before a click. The system's reader goes first. An Intel
+// Mac has no fast chip for it and can take seconds. There it goes `last`, for
+// people without Tesseract.
+export function textReaders(system, { full = recognize, narrow = readStrip, last = false } = {}) {
+  let own = !!system && !last // The system's reader has done the latest work.
+  async function bySystem(bytes, signal, language) {
+    const table = await system?.read(bytes, signal, language)
+    signal.throwIfAborted()
+    return table
+  }
+  async function read(bytes, signal, language, convert, tesseract) {
+    if (!system || !last) {
+      const table = await bySystem(bytes, signal, language)
+      own = !!table
+      return table ? convert(table) : tesseract()
+    }
+    try {
+      const found = await tesseract()
+      own = false
+      return found
+    } catch (error) {
+      signal.throwIfAborted()
+      own = true
+      const table = await bySystem(bytes, signal, language)
+      if (!table) throw error
+      return convert(table)
+    }
+  }
   return {
     // Measured on 200 labels: enlarging the strip twice is best for the Mac's
     // reader. More takes longer and finds no more. Tesseract likes three.
-    zoom: system ? 2 : nearZoom,
-    async screen(image, signal, language) {
-      const bytes = Buffer.from(image.slice(image.indexOf(',') + 1), 'base64')
-      const found = await system?.read(bytes, signal, language)
-      signal.throwIfAborted()
-      return found ? readBoxes(found) : full(image, signal, language)
+    get zoom() {
+      return own ? 2 : nearZoom
     },
-    async strip(png, signal, language) {
-      const found = await system?.read(png, signal, language)
-      signal.throwIfAborted()
-      return found ? [found] : narrow(png, signal, language)
+    // Too slow for a look that only helps a little.
+    get slow() {
+      return own && last
     },
+    screen: (image, signal, language) =>
+      read(Buffer.from(image.slice(image.indexOf(',') + 1), 'base64'), signal, language, readBoxes, () =>
+        full(image, signal, language),
+      ),
+    strip: (png, signal, language) =>
+      read(png, signal, language, (table) => [table], () => narrow(png, signal, language)),
   }
 }

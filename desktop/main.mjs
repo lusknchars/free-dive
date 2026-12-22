@@ -27,7 +27,15 @@ import { Control } from './control.mjs'
 import { Pill } from './pill.mjs'
 import { AccessibilityTree, confirmControl, pickControl } from './accessibility.mjs'
 import { adoptLegacyEnv, adoptSettingsFile, defaultVisionSlot, loadConfig, modelMenu, registerShortcut, selectModel } from './config.mjs'
-import { createOcrReader, matchingLabels, readNear, recognize, resolveLabel } from './ocr.mjs'
+import {
+  confirmLabel,
+  createOcrReader,
+  findTesseract,
+  labelsFor,
+  matchingLabels,
+  recognize,
+  resolveLabel,
+} from './ocr.mjs'
 import { SystemOcr, textReaders } from './system-ocr.mjs'
 import { screenRows, textPlan } from './text-model.mjs'
 import { executionSettings, nativePlanner as createNativePlanner, visualReviewer } from './native-route.mjs'
@@ -109,18 +117,25 @@ const accessibility =
         }),
       )
 
-// Macs can read a picture themselves, about twice as fast as Tesseract and with
-// nothing to install. Whoever names a Tesseract in the settings gets that one.
+// Macs can read a picture themselves, with nothing to install. Apple's own chips
+// do it about twice as fast as Tesseract. An Intel Mac can take seconds, so there
+// it only stands in for a missing Tesseract. Whoever names a Tesseract in the
+// settings gets that one.
+const intelMac = process.platform === 'darwin' && process.arch === 'x64'
 const systemOcr =
   process.platform === 'darwin' && !process.env.FREEDIVE_TESSERACT
-    ? new SystemOcr(() =>
-        electron.utilityProcess.fork(fileURLToPath(new URL('./system-ocr-helper.mjs', import.meta.url)), [], {
-          serviceName: 'FreeDive text reader',
-          stdio: 'ignore',
-        }),
+    ? new SystemOcr(
+        () =>
+          electron.utilityProcess.fork(fileURLToPath(new URL('./system-ocr-helper.mjs', import.meta.url)), [], {
+            serviceName: 'FreeDive text reader',
+            stdio: 'ignore',
+          }),
+        { timeout: intelMac ? 20000 : 4000 },
       )
     : null
-const readers = textReaders(systemOcr)
+const readers = textReaders(systemOcr, { last: intelMac })
+// Tesseract, if it is there, may see a name that the Mac has missed.
+const secondReader = systemOcr && !intelMac ? recognize : null
 
 // A spoken control name resolved through the accessibility tree, or null.
 // With `near`, the approved point after hovering, it only confirms that point.
@@ -536,7 +551,7 @@ async function decisionScene(task, frame, signal, tagged = false) {
   const save = requiresSave(task.goal)
   // A spoken sequence already binds every step to a fresh screenshot.
   // Do not rescan the first clause's label before each later step.
-  const shouldRead = control && !tagged && (save || (!task.flow?.sequence && !task.flow?.started && voiceLabel(task.goal)))
+  const shouldRead = control && !tagged && !readers.slow && (save || (!task.flow?.sequence && !task.flow?.started && voiceLabel(task.goal)))
   const readSignal = shouldRead && AbortSignal.any([signal, AbortSignal.timeout(700)])
   const labels = shouldRead ? await ocr.scan(frame, readSignal, config.ocrLang).catch(() => null) : null
   signal.throwIfAborted()
@@ -622,35 +637,25 @@ const host = {
       if (near) throw Error('目标已移动，已取消点击，请重新下令')
     }
     if (near && control) {
-      // The check after hovering. The label only has to be there still, under
-      // the approved point, so read that strip and not the whole screen. A
-      // highlighted label is confirmed in place, never searched for elsewhere.
-      const frame = await image(signal)
-      const found = await readNear(
-        frame,
-        command.label,
-        near,
-        signal,
-        config.ocrLang,
-        electron.nativeImage,
-        readers.strip,
-        readers.zoom,
-      )
+      const found = await confirmLabel(command, near, await image(signal), signal, config.ocrLang, {
+        ocr,
+        more: secondReader,
+        strip: readers.strip,
+        zoom: readers.zoom,
+        nativeImage: electron.nativeImage,
+      })
       timing('locateNear', started)
-      if (found) return { name: command.gesture, ...found, review: 'OCR · ' + command.label, [ocrTarget]: command.label }
-      return resolveLabel(command, await ocr.scan(frame, signal, config.ocrLang))
+      return found
     }
     // The menu or page that has the label can still be opening. Look three
     // times, a tenth of a second apart. An unchanged picture is not read twice.
     for (let look = 1; ; look++) {
-      const frame = await image(signal)
-      let labels = await ocr.scan(frame, signal, config.ocrLang)
-      const missing = !matchingLabels(command.label, labels).length
-      // Tesseract, if it is there, may see what the Mac has missed.
-      if (missing && look === 3 && systemOcr)
-        labels = await recognize(frame, signal, config.ocrLang).catch(() => labels)
-      signal.throwIfAborted()
-      if (!missing || look === 3) {
+      const last = look === 3
+      const labels = await labelsFor(command.label, await image(signal), signal, config.ocrLang, {
+        ocr,
+        more: last && secondReader,
+      })
+      if (last || matchingLabels(command.label, labels).length) {
         timing('locateOcr', started)
         return resolveLabel(command, labels)
       }
@@ -842,7 +847,7 @@ const host = {
       // Two independent readers: the planner sees numbered controls and
       // the decision model receives the original, unannotated screenshot.
       const read = AbortSignal.any([signal, AbortSignal.timeout(700)])
-      step.tagLabels = ocr.scan(frame, read, config.ocrLang).catch(() => null)
+      step.tagLabels = readers.slow ? null : ocr.scan(frame, read, config.ocrLang).catch(() => null)
       bindReview(step, frame, signal, annotated)
       const run = nativePlanner(task.config.modelSlot, provider)
       timing('numberedStep', started)
@@ -1482,7 +1487,8 @@ async function configure(options, notify = true) {
     if (settings.desktop !== wasDesktop) veil()
     if (settings.desktop) {
       accessibility?.warm()
-      systemOcr?.warm()
+      // An Intel Mac that has Tesseract will not need its own reader.
+      if (!intelMac || findTesseract() === 'tesseract') systemOcr?.warm()
       control = new Control(electron, pill, {
         region,
         overlay: mark,
