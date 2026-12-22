@@ -328,6 +328,7 @@ async function write(program) {
   const folder = join(work, 'write')
   const note = join(work, 'note.txt')
   const text = 'Written by an AI app through FreeDive: 3 cafés (100 %) ✓'
+  const copied = 'Copied by a person before that: 2 cafés ✓'
   writeFileSync(note, '')
   const { page, place, close } = await open(program, folder, ['--agent=Claude Code'])
   await page.waitForSelector('#pill[data-view=review]')
@@ -355,7 +356,10 @@ async function write(program) {
       await until('the editor', ready, 60_000)
     }
     await pause(windows ? 2000 : 5000)
+    // On Linux, FreeDive types through the clipboard. What was copied has to be there afterwards.
+    if (!windows) spawn('xclip', ['-selection', 'clipboard'], { stdio: ['pipe', 'ignore', 'ignore'] }).stdin.end(copied)
     await step('Write a note', { name: 'type', text })
+    if (!windows) assert.equal((await exec('xclip', ['-o', '-selection', 'clipboard'])).stdout, copied)
     await step('Save the note', { name: 'key', key: 'primary+s' })
     await until('the saved note', () => readFileSync(note, 'utf8').trim())
     assert.equal(readFileSync(note, 'utf8').trim(), text)
