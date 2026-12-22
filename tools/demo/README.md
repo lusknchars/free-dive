@@ -58,7 +58,6 @@ With `FREEDIVE_BENCH=1` nothing is recorded. Approve is pressed as soon as a rev
 ### If a run fails
 
 - **A word is misheard.** Look at the `heard` lines in the log. Speech recognition can mishear a synthetic take, so try another take of that line. Piper adds a little randomness, so each take sounds slightly different, and takes cycle through normal speed, 10% slower and 20% slower. `node tools/benchmark-speech.mjs <wav>…` shows what the speech model hears without recording.
-- **The file is saved as “Untitled 1rooftop party”.** Keep “press backspace” in line 4. Typing goes through the clipboard, and on X11 that also clears a highlighted file name before the paste lands.
 
 <a id="figma"></a>
 

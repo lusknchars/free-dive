@@ -48,12 +48,19 @@ function fixture() {
     flushes: 0,
     clipboardText: 'prior',
     clipboardTypes: ['text/plain'],
+    primary: 'highlighted',
   }
   const clipboard = {
     read: async () => env.clipboardTypes.map((t) => ({ types: [t] })),
     readText: async () => env.clipboardText,
+    // Like Electron: writeText(), or plain text in an item, also takes the primary selection.
     writeText: async (text) => {
-      env.clipboardText = text
+      env.clipboardText = env.primary = text
+    },
+    write: async ([{ items }]) => {
+      const raw = Object.entries(items).map(([type, text]) => [/^electron application\/osclipboard;format="(.+)"$/.exec(type)?.[1], text])
+      env.formats = raw.map(([name]) => name)
+      env.clipboardText = Object.fromEntries(raw)['text/plain']
     },
     clear: () => {
       env.clipboardText = ''
@@ -84,7 +91,12 @@ function fixture() {
       env.events.push(['key', code, down])
     },
   }
-  const driver = openX11({ clipboard }, { scaleFactor: 1.5 }, api)
+  class ClipboardItem {
+    constructor(items) {
+      this.items = items
+    }
+  }
+  const driver = openX11({ clipboard, ClipboardItem }, { scaleFactor: 1.5 }, api)
   return { env, driver, api, clipboard }
 }
 
@@ -202,6 +214,9 @@ test('X11 type preserves pure text clipboard, refuses rich clipboard and aborts 
   const { env, driver } = fixture()
   await driver.type('你好 FreeDive', new AbortController().signal)
   assert.equal(env.clipboardText, 'prior')
+  // Highlighted text stays highlighted, so that the paste replaces it.
+  assert.equal(env.primary, 'highlighted')
+  assert.deepEqual(env.formats, ['text/plain', 'text/plain;charset=utf-8', 'UTF8_STRING', 'STRING', 'TEXT'])
   assert.deepEqual(env.events, [
     ['key', 37, true],
     ['key', 55, true],
@@ -224,8 +239,8 @@ test('X11 type preserves pure text clipboard, refuses rich clipboard and aborts 
   assert.equal(env.clipboardText, '')
 
   const { env: env2, driver: driver2, clipboard: cb2 } = fixture()
-  const origWrite = cb2.writeText
-  cb2.writeText = async (value) => {
+  const origWrite = cb2.write
+  cb2.write = async (value) => {
     env2.active = 0
     return origWrite(value)
   }
@@ -234,8 +249,8 @@ test('X11 type preserves pure text clipboard, refuses rich clipboard and aborts 
 
   const { env: env3, driver: driver3, clipboard: cb3 } = fixture()
   const ac3 = new AbortController()
-  const origWrite3 = cb3.writeText
-  cb3.writeText = async (value) => {
+  const origWrite3 = cb3.write
+  cb3.write = async (value) => {
     await origWrite3(value)
     setTimeout(() => ac3.abort(), 10)
   }
@@ -246,8 +261,8 @@ test('X11 type preserves pure text clipboard, refuses rich clipboard and aborts 
 test('X11 checks the speech approval after clipboard writes even if the window is unchanged', async () => {
   const { driver, env, clipboard } = fixture()
   let revoked = false
-  const write = clipboard.writeText
-  clipboard.writeText = async (value) => {
+  const write = clipboard.write
+  clipboard.write = async (value) => {
     await write(value)
     revoked = true
   }

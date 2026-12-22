@@ -23,6 +23,13 @@ const keyNames = {
 const modifierNames = ['Control_L', 'Control_R', 'Shift_L', 'Shift_R', 'Alt_L', 'Alt_R', 'Super_L', 'Super_R']
 const inputError = 'X11 未接受输入，请检查窗口和权限'
 
+// The names under which X11 apps ask for text. Electron's writeText() uses the
+// same ones, but also takes the primary selection, which is the highlighted text.
+// A GTK app then drops its highlight, and a paste adds to it instead of replacing it.
+const textFormats = ['text/plain', 'text/plain;charset=utf-8', 'UTF8_STRING', 'STRING', 'TEXT'].map(
+  (name) => `electron application/osclipboard;format="${name}"`,
+)
+
 function x11Api() {
   if (!process.env.DISPLAY || process.env.XDG_SESSION_TYPE === 'wayland')
     throw Error('桌面控制需要 X11 会话。请注销，若登录界面有 X11（Xorg）选项请选择它，或改用 Xfce 等桌面。练习画布在这里也能用。')
@@ -92,7 +99,7 @@ function keyDown(bits, code) {
 
 // All X coordinates here are physical pixels. The driver converts Electron DIPs
 // at the boundary. This backend intentionally supports one X screen only.
-export function openX11({ clipboard }, display, api = x11Api()) {
+export function openX11({ clipboard, ClipboardItem }, display, api = x11Api()) {
   let closed = false
   let held = null
   const scale = display.scaleFactor
@@ -124,6 +131,8 @@ export function openX11({ clipboard }, display, api = x11Api()) {
       api.flush()
     }
   }
+
+  const copy = (text) => clipboard.write([new ClipboardItem(Object.fromEntries(textFormats.map((f) => [f, text])))])
 
   function button(which, down) {
     const kind = which === 'right' ? 'right' : 'left'
@@ -190,7 +199,7 @@ export function openX11({ clipboard }, display, api = x11Api()) {
       }
       const previous = await clipboard.readText()
       signal.throwIfAborted()
-      await clipboard.writeText(text)
+      await copy(text)
       try {
         signal.throwIfAborted()
         if (foreground() !== target) throw Error('无法确认目标窗口，已取消输入')
@@ -200,7 +209,7 @@ export function openX11({ clipboard }, display, api = x11Api()) {
         await delay(170, signal)
       } finally {
         if ((await clipboard.readText()) === text) {
-          if (previous) await clipboard.writeText(previous)
+          if (previous) await copy(previous)
           else clipboard.clear()
         }
       }
