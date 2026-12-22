@@ -179,6 +179,65 @@ try {
     console.log('reason OK')
     await page.close()
   }
+  // A click means the button it hits, also right after the pointer has come.
+  const checkClicks = async () => {
+    const viewport = { width: 448, height: 700 }
+    const page = await browser.newPage({ viewport, reducedMotion: 'reduce' })
+    page.on('pageerror', (e) => failures.push(e.message))
+    await page.addInitScript(() => {
+      localStorage.setItem('met', 'yes')
+      const settings = { mode: 'local', desktop: false, speed: 'normal' }
+      const caps = { settings, connection: { source: 'default' }, start: 'pill', pillFirst: true }
+      window.calls = []
+      window.sky = {
+        listen: (callback) => (window.receive = callback),
+        async call(op, data) {
+          if (op !== 'layout') window.calls.push(data ? { op, ...data } : { op })
+          if (op === 'openPill') window.receive('configured', { ...settings, desktop: true })
+          if (op === 'boot') return caps
+        },
+      }
+    })
+    await page.goto(origin + '/ui/index.html?lang=en')
+    const pill = page.locator('#pill')
+    const view = (name) => pill.and(page.locator(`[data-view=${name}]`)).waitFor({ timeout: 3000 })
+    const emit = (op, data) => page.evaluate(([op, data]) => window.receive(op, data), [op, data])
+    const come = async (selector) => {
+      await emit('pill', { hover: false })
+      await page.waitForTimeout(450)
+      await page.locator(selector).hover()
+      await emit('pill', { hover: true })
+    }
+    const press = async () => {
+      await page.evaluate(() => (window.calls.length = 0))
+      await page.mouse.down()
+      await page.mouse.up()
+      return page.evaluate(() => window.calls)
+    }
+    await view('rest')
+    for (const accept of [true, false]) {
+      await emit('state', { phase: 'review', id: 5, text: 'Press Control+S', review: 'Check the window.' })
+      await page.locator('#allow:enabled').waitFor()
+      await come(accept ? '#allow' : '#deny')
+      await page.waitForTimeout(250)
+      assert.deepEqual(await press(), [{ op: 'review', id: 5, accept }])
+    }
+    await emit('state', { phase: 'running', text: 'Pressing Control+S' })
+    await come('#stop')
+    await page.waitForTimeout(250)
+    assert.deepEqual(await press(), [{ op: 'stop' }])
+    // Only the resting pill opens under the pointer. That click is for the pill.
+    await emit('state', { phase: 'idle' })
+    await emit('pill', { hover: false })
+    await view('rest')
+    await come('#config')
+    await view('bar')
+    assert.deepEqual(await press(), [])
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'prompt')
+    assert(await page.locator('#settings').isHidden())
+    console.log('clicks OK')
+    await page.close()
+  }
   // Each check has a page of its own, so several can run side by side. Half of
   // the processor stays free, because the pages wait for real animations.
   const checks = [
@@ -188,6 +247,7 @@ try {
     () => checkPage(standalone, 'en', 390, 844),
     checkDark,
     checkReason,
+    checkClicks,
     () => checkIncrementalUI(browser, origin, 'en'),
     () => checkIncrementalUI(browser, origin, 'zh'),
   ]
