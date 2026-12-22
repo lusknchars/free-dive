@@ -13,40 +13,27 @@
     'Noto Sans CJK SC', sans-serif;
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
-  /* Each colour has a light and a dark value. The computer decides which one,
-     unless the button in the header did (theme.mjs). */
-  color-scheme: light dark;
-  --page: light-dark(#f4f6fa, #0b111e);
-  --surface: light-dark(white, #131b2d);
-  --control: light-dark(white, #1d2840);
-  --raised: light-dark(white, #34456a);
-  --field: light-dark(#f2f5f9, #1d2840);
-  --tint: light-dark(#edf3ff, #1c3260);
-  --line: light-dark(#dfe4eb, #293652);
-  --rim: light-dark(#c6d4e6, #3d4e71);
-  --ink: light-dark(#172234, #eef3fc);
-  --deep: light-dark(#143058, #dfe8f9);
-  --note: light-dark(#4d5d77, #b3c0d6);
-  --muted: light-dark(#626f84, #94a4bf);
-  --hint: light-dark(#5f7189, #8595b2);
-  --blue: light-dark(#205de8, #8ab9ff);
-  --action: light-dark(#205de8, #2f6af0);
-  --good: light-dark(#057559, #5cd6ae);
-  --bad: light-dark(#b4362d, #ff9b8f);
-  --halo: light-dark(#205de819, #8ab9ff33);
-  --glass: 0 10px 35px light-dark(#29436c15, #00000073), 0 2px 7px light-dark(#172a4709, #0000004d);
-  color: var(--ink);
-}
-[data-mode='dark'] {
+  /* FreeDive is always dark, whatever the computer is set to. */
   color-scheme: dark;
-}
-[data-mode='light'] {
-  color-scheme: light;
-}
-/* The pill, its card and the settings next to it float over other apps. They
-   always look the same. */
-.desktop {
-  color-scheme: dark;
+  --page: #0b111e;
+  --surface: #131b2d;
+  --control: #1d2840;
+  --raised: #34456a;
+  --field: #1d2840;
+  --tint: #1c3260;
+  --line: #293652;
+  --rim: #3d4e71;
+  --ink: #eef3fc;
+  --deep: #dfe8f9;
+  --note: #b3c0d6;
+  --muted: #94a4bf;
+  --hint: #8595b2;
+  --blue: #8ab9ff;
+  --action: #2f6af0;
+  --good: #5cd6ae;
+  --bad: #ff9b8f;
+  --halo: #8ab9ff33;
+  --glass: 0 10px 35px #00000073, 0 2px 7px #0000004d;
   color: var(--ink);
 }
 * {
@@ -133,7 +120,7 @@ main {
 }
 .native main {
   border-radius: 17px;
-  border: 1px solid light-dark(#b8c2d399, #3d4e7199);
+  border: 1px solid #3d4e7199;
 }
 header,
 .between,
@@ -206,7 +193,7 @@ header {
 }
 .outline {
   background: var(--control);
-  border: 1px solid light-dark(#d7dee8, #3d4e71);
+  border: 1px solid #3d4e71;
   box-shadow: 0 2px 4px #15243808;
 }
 .solid {
@@ -214,7 +201,7 @@ header {
   color: white;
 }
 .solid:not(:disabled):hover {
-  background: light-dark(#164abb, #2459d6);
+  background: #2459d6;
   color: white;
 }
 .dot {
@@ -230,7 +217,7 @@ header {
 #connectLabel,
 #guideDesktop,
 #setupVoice {
-  color: light-dark(#2459bc, #8ab9ff);
+  color: #8ab9ff;
   font-weight: 550;
 }
 #connectLabel {
@@ -291,7 +278,7 @@ p {
   border-radius: 20px;
   background: var(--surface);
   box-shadow:
-    0 0 0 1px light-dark(#dbe1ea, #293652),
+    0 0 0 1px #293652,
     0 7px 22px #213a560a;
   overflow: hidden;
   display: flex;
@@ -401,8 +388,8 @@ p {
 }
 #tools button[aria-pressed='true'] {
   background: var(--tint);
-  color: light-dark(#1551ca, #a9caff);
-  border-color: light-dark(#cfddfb, #31518f);
+  color: #a9caff;
+  border-color: #31518f;
   font-weight: 580;
 }
 .swatches b {
@@ -484,7 +471,7 @@ p {
 }
 #ideas button:hover {
   color: var(--blue);
-  border-color: light-dark(#a5c4fd, #4c70b5);
+  border-color: #4c70b5;
 }
 #ideas i {
   width: 16px;
@@ -503,10 +490,10 @@ footer {
 #settings {
   position: absolute;
   bottom: calc(100% + 12px);
-  background: light-dark(#fffe, #131b2dfa);
+  background: #131b2dfa;
   box-shadow:
     var(--glass),
-    0 0 0 1px light-dark(#dbe2ed, #33425f);
+    0 0 0 1px #33425f;
   border-radius: 19px;
   padding: 13px 16px;
   backdrop-filter: blur(14px);
@@ -579,13 +566,13 @@ h2 {
 }
 .setting {
   min-height: 42px;
-  border-bottom: 1px solid light-dark(#e9edf3, #293652);
+  border-bottom: 1px solid #293652;
   gap: 5px;
 }
 select,
 textarea {
   background: var(--field);
-  box-shadow: inset 0 0 0 1px light-dark(#17223400, #ffffff1a);
+  box-shadow: inset 0 0 0 1px #ffffff1a;
   border: none;
   border-radius: 8px;
   padding: 6px 9px;
@@ -611,7 +598,7 @@ input[type='checkbox'] {
   margin: 0;
   padding: 2px;
   border-radius: 10px;
-  background: light-dark(#c3ccd9, #455679);
+  background: #455679;
   transition: background 0.18s;
 }
 input[type='checkbox']::before {
@@ -657,14 +644,14 @@ input[type='checkbox']:disabled {
   white-space: normal;
 }
 #fastVoice:hover {
-  background: light-dark(#dfeaff, #26427a);
+  background: #26427a;
 }
 #modelHelp,
 #advanced {
   color: var(--note);
   font-size: 12px;
   line-height: 1.6;
-  border-bottom: 1px solid light-dark(#e9edf3, #293652);
+  border-bottom: 1px solid #293652;
   padding: 8px 0;
 }
 #modelHelp summary,
@@ -703,8 +690,8 @@ input[type='checkbox']:disabled {
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  border: 1px solid light-dark(#dfe4eb, #3d4e71);
-  background: light-dark(#f8fafc, #1d2840);
+  border: 1px solid #3d4e71;
+  background: #1d2840;
   color: var(--ink);
   border-radius: 7px;
   padding: 6px 9px;
@@ -1037,14 +1024,9 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
 .desktop #ideas {
   display: none;
 }
-#language,
-#theme {
+#language {
   font-size: 12px;
   color: var(--muted);
-}
-#theme i {
-  width: 17px;
-  height: 17px;
 }
 @media (max-width: 480px) {
   #connection {
@@ -1072,7 +1054,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
 }
 #activity summary {
   cursor: pointer;
-  color: light-dark(#365a94, #8ab9ff);
+  color: #8ab9ff;
   margin-top: 6px;
   line-height: 1.6;
   word-spacing: 1px;
@@ -1082,7 +1064,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
   overflow-y: auto;
   padding: 6px 5px 0 0;
   margin: 4px 0 0;
-  border-top: 1px solid light-dark(#e4eaf5, #293652);
+  border-top: 1px solid #293652;
 }
 #workflow > div {
   display: flex;
@@ -1092,7 +1074,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
 }
 #workflow b {
   font-weight: 500;
-  color: light-dark(#22395e, #dfe8f9);
+  color: #dfe8f9;
 }
 #workflow i {
   flex: 1;
@@ -1136,7 +1118,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
   position: fixed;
   inset: 0;
   margin: 0;
-  background: light-dark(#14305830, #04081099);
+  background: #04081099;
   width: 100%;
   display: grid;
   place-items: center;
@@ -1171,7 +1153,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
   overflow: visible;
 }
 .launchBrand .faint {
-  stroke: light-dark(#c7dcff, #2c4676);
+  stroke: #2c4676;
 }
 #launchTitle {
   margin: 3px 0 0;
@@ -1287,7 +1269,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
   font-weight: 580;
 }
 .launchModes button[aria-pressed='true'] {
-  color: light-dark(#205de8, white);
+  color: white;
   background: var(--raised);
   box-shadow: 0 1px 4px #173b7320;
 }
@@ -1402,9 +1384,9 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
   justify-content: flex-start;
   gap: 2px;
   padding: 9px 6px 8px;
-  border: 1px solid light-dark(#d7dee8, #33425f);
+  border: 1px solid #33425f;
   border-radius: 12px;
-  background: light-dark(#fff, #18223a);
+  background: #18223a;
   color: var(--deep);
   white-space: normal;
   text-align: center;
@@ -1422,8 +1404,8 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
 }
 .launchPaths button[aria-pressed='true'] {
   border-color: var(--blue);
-  background: light-dark(#f2f6ff, #1c3260);
-  box-shadow: 0 0 0 2px light-dark(#205de826, #8ab9ff33);
+  background: #1c3260;
+  box-shadow: 0 0 0 2px #8ab9ff33;
 }
 .launchPaths button[aria-pressed='true'] i,
 .launchPaths button[aria-pressed='true'] b {
@@ -1509,7 +1491,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
 #launchConnected {
   gap: 10px;
   padding: 10px 12px;
-  border: 1px solid light-dark(#d7dee8, #33425f);
+  border: 1px solid #33425f;
   border-radius: 12px;
 }
 #launchChange {
@@ -1520,7 +1502,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
   border-radius: 12px;
   padding: 10px 14px;
   font-size: 13px;
-  color: light-dark(#33475f, #dfe8f9);
+  color: #dfe8f9;
 }
 .launchExamples {
   display: flex;
@@ -1532,7 +1514,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
 }
 .launchExamples li {
   background: var(--surface);
-  border: 1px solid light-dark(#d7dee8, #33425f);
+  border: 1px solid #33425f;
   border-radius: 99px;
   padding: 2px 10px;
 }
@@ -1547,7 +1529,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
   color: var(--note);
   font-size: 12px;
   line-height: 1.6;
-  border-bottom: 1px solid light-dark(#e9edf3, #293652);
+  border-bottom: 1px solid #293652;
   padding: 8px 0;
 }
 #agentsBox summary,

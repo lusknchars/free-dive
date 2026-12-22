@@ -2,8 +2,6 @@
 // plain data: the pages and the MCP server, which speaks English to AI apps,
 // share it. Nothing here may depend on a page.
 const translations = {
-  深色模式: 'Dark mode',
-  浅色模式: 'Light mode',
   动作格式无效: 'This step is not in a form FreeDive knows',
   '线条需要 2 到 100 个点': 'A line needs 2 to 100 points',
   滚动距离不能为零: 'The scroll distance cannot be zero',

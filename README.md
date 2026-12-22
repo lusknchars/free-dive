@@ -18,7 +18,7 @@
   <br><sub>The real pill on a plain background. The request is an example, made up to show each step.</sub>
 </p>
 
-> **New in 0.6.0:** no setup window any more, just the pill. It plugs into [any AI agent](#agents) with one line, and there is a dark version. [What changed](CHANGELOG.md) · [Updating from 0.5.0](docs/packaging.md#update)
+> **New in 0.6.0:** no setup window any more, just the pill. It plugs into [any AI agent](#agents) with one line, and the whole app is dark now. [What changed](CHANGELOG.md) · [Updating from 0.5.0](docs/packaging.md#update)
 >
 > **Installers for every common desktop:** Intel and Apple silicon Macs, Windows on x64 and Arm, and Linux on x64 and Arm64.
 
@@ -107,7 +107,7 @@ FreeDive works in ordinary desktop apps. It does not need a special canvas or pl
 | --- | --- | --- |
 | Starts as a small floating pill, without a setup window | — | ✓ |
 | Plugs into AI agents with one line, without a source checkout | — | ✓ |
-| Light and dark version | — | ✓ |
+| Dark look | — | ✓ |
 | Mac · Apple silicon installer | ✓ | ✓ |
 | Mac · Intel installer | — | ✓ |
 | Windows · x64 installer | ✓ | ✓ |
@@ -120,9 +120,9 @@ FreeDive works in ordinary desktop apps. It does not need a special canvas or pl
 | Installers tried on real Windows, Mac and Linux machines before a release | — | ✓ |
 
 - **A pill instead of windows.** FreeDive sits at the bottom of the screen and grows only while you use it. It shows your voice, each step and the question before a click. The first start needs no choices.
-- **Dark version.** The big window follows your system, and its sun and moon button switches it. The pill is always dark, so it stands out on any wallpaper.
+- **Dark look.** The pill, its card and the practice window are always dark, whatever your computer is set to. The pill stands out on any wallpaper.
 
-  <img src="docs/media/light-dark.jpg" width="720" alt="The practice window, half in the light version and half in the dark version">
+  <img src="docs/media/dark.jpg" width="720" alt="The practice window of FreeDive in its dark look">
 
 - **Smoother voice control of everyday apps.** Found while recording the Writer demo:
   - **Menu items under the pointer.** Hovering a menu item changes its colors, and the OCR check before the click could no longer read it. FreeDive now re-reads that one spot, enlarged and in grayscale.

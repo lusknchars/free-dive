@@ -65,6 +65,7 @@ const {
   globalShortcut,
   ipcMain,
   nativeImage,
+  nativeTheme,
   screen,
   shell,
   systemPreferences,
@@ -1925,6 +1926,8 @@ function register() {
 }
 
 app.whenReady().then(async () => {
+  // Dark too: the menus and lists that the computer draws itself.
+  nativeTheme.themeSource = 'dark'
   setup = createSetup({
     safeStorage: electron.safeStorage,
     directory: app.getPath('userData'),
