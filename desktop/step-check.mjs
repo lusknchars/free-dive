@@ -3,7 +3,7 @@
 // every place that FreeDive cannot read. Pictures and words stay in the memory of
 // this computer, and whatever goes wrong here ends in a question.
 import { ocrTarget, treeTarget, visibleOnly } from '../src/actions.mjs'
-import { ownRisk, reasons, riskyQuestion, secretWords } from '../src/risk.mjs'
+import { ownRisk, reasons, riskyLine, riskyQuestion, secretWords } from '../src/risk.mjs'
 import { languages } from '../src/risk-words.mjs'
 import { lookAt, sameLook } from './place.mjs'
 
@@ -93,10 +93,12 @@ export function createStepCheck({ ready, place, pointer, closeUps, screenWords, 
     if (!steps.length) return []
     try {
       if (!ready()) throw Error('The screen cannot be read')
-      const points = steps.map(({ a, now }) => (a.name === 'type' ? now && pointer() : place(a)))
+      const points = steps.map(({ a, now }) =>
+        a.name === 'key' ? null : a.name === 'type' ? now && pointer() : place(a),
+      )
       const [screen, parts] = await Promise.all([
         screenWords(signal),
-        pictures ?? closeUps(points.filter(Boolean), signal),
+        pictures ?? (points.some(Boolean) ? closeUps(points.filter(Boolean), signal) : []),
       ])
       const looks = []
       for (let i = 0; i < parts.length; i += 3)
@@ -112,6 +114,7 @@ export function createStepCheck({ ready, place, pointer, closeUps, screenWords, 
         const typing = a.name === 'type'
         let risk = found.risk
         if (typing) risk = secure() || secretWords(words) ? 'secret' : ''
+        if (a.name === 'key' && secure()) risk = 'secret'
         if (!risk && riskyQuestion(words)) risk = 'confirm'
         // The name counts once more, because a double click can start a program.
         const own = risk || typing || !found.name ? '' : ownRisk({ name: a.name, [ocrTarget]: found.name })
@@ -161,6 +164,20 @@ export function createStepCheck({ ready, place, pointer, closeUps, screenWords, 
       const [now] = await look([{ a, now: true }], signal, pictures)
       if (now.why || !before) return now.why
       return now.name && now.name === before.name ? '' : reasons.moved
+    },
+
+    // The same for a built-in command that was spoken in hands-free mode. The user has just
+    // named every step, so only what sends, deletes, pays or confirms asks. `typed` is what
+    // FreeDive has typed since the last click or Enter.
+    async spokenRisk(a, step, typed, signal) {
+      if (a.name === 'type') return secure() ? reasons.secret : ''
+      if (a.name !== 'key') return this.stepRisk(a, step, new Map(), signal)
+      if (a.key === 'delete' || (a.key === 'backspace' && !typed)) return reasons.key
+      if (a.key !== 'enter' && a.key !== 'space') return ''
+      const line = a.key === 'enter' && riskyLine(typed)
+      if (line) return reasons[line]
+      const [now] = await look([{ a, now: true }], signal)
+      return now.why
     },
   }
 }

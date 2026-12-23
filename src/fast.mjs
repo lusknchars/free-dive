@@ -1,5 +1,5 @@
 import { action } from './actions.mjs'
-import { shortcut } from './local.mjs'
+import { planLocal, shortcut } from './local.mjs'
 
 // Exact shortcuts only. The broad offline grammar must not swallow
 // conditions or negate a user's model request ("scroll down if ...").
@@ -10,6 +10,22 @@ const quotedLabel = /^(click |circle |mark |点击|圈出|标注)\s*("[^"\n]*"|�
 // The only two-step shortcut. Require a single matching pair and consume the
 // whole command so a trailing condition or third action cannot be dropped.
 const findQuery = /^(?:find then type "([^"“”「」]*)"|查找，然后输入“([^"“”「」]*)”)$/i
+
+// Hands-free, words to type and keys to press need no model: the user has just said them.
+// Names on the screen stay with the model, and so does a text that is only described
+// ("type a short reply", "type my name into the form").
+const plain = new Set(['type', 'key', 'scroll', 'wait', 'clear', 'done'])
+const described =
+  /^\s*(?:输入\s*(?:[一这那][封个段句条份些]|我的)|type\s+(?:an?|the|my|your|our|his|her|their|this|that|these|it|some\w*|what\w*|in|into)\b)|\b(?:in|into|to|under|next to) (?:the|this|that|my)\b/i
+export function spokenPlan(text, cfg) {
+  if (!cfg.handsFree || !cfg.desktop || cfg.mode !== 'vision' || cfg.quick === false || described.test(text)) return null
+  try {
+    const plan = planLocal(text, undefined, { voice: true })
+    return plan.every((a) => plain.has(a.name)) ? plan : null
+  } catch {
+    return null
+  }
+}
 
 export function quickPlan(text, cfg, previous, now = performance.now()) {
   if (!cfg.desktop || !['vision', 'local'].includes(cfg.mode)) return null

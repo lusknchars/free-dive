@@ -63,7 +63,8 @@ function say(id, text, error = false) {
   $(id).dataset.error = error ? 'yes' : 'no'
 }
 
-export function createHub({ call, state, changed, connected, install, settings, practice, approveLists }) {
+export function createHub(options) {
+  const { call, state, changed, connected, install, settings, practice, approveLists, handsFree } = options
   const card = $('hub')
   let agents = null // What the main process knows about the AI apps.
   let editing = false // The field for a key is open.
@@ -258,9 +259,15 @@ export function createHub({ call, state, changed, connected, install, settings, 
     const now = state()
     $('hubHint').textContent = moved
       ? t('FreeDive 现在就在这个小条里。点击它，然后说话或打字。原来的窗口在“练习画布”里。')
-      : t('点击小条，说出你想做的事，或直接打字。')
+      : t(now.free ? '说“FreeDive，向下滚动”。随时可以说“停”。' : '点击小条，说出你想做的事，或直接打字。')
     showVoice(now)
     showModel(now)
+    $('hubFree').checked = now.free
+    $('hubFreeNote').textContent = t(
+      now.caps.voice
+        ? '麦克风保持打开，只等你说“FreeDive”。声音不会离开这台电脑。'
+        : '先下载语音包（134 MB），然后开始聆听。声音不会离开这台电脑。',
+    )
     $('hubList').checked = now.lists
     $('hubListNote').textContent = now.listNote
     $('hubListHelp').hidden = !now.listGap
@@ -289,6 +296,7 @@ export function createHub({ call, state, changed, connected, install, settings, 
   $('hubClose').onclick = close
   $('hubVoiceGet').onclick = () => install()
   $('hubList').onchange = () => approveLists($('hubList').checked)
+  $('hubFree').onchange = () => handsFree($('hubFree').checked)
   $('hubListHelp').onclick = () => call('openHelp', en ? 'lists' : 'listsZh').catch(() => {})
   $('hubMore').onclick = () => settings()
   $('hubPractice').onclick = () => practice(false)

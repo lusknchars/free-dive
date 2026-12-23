@@ -65,6 +65,33 @@ test('what the step itself says needs no look: a found name, a review, a risky k
   assert.equal(await other.stepRisk(step, step, new Map(), signal), reasons.delete)
 })
 
+test('a spoken command asks only for what sends, deletes, confirms or holds a password', async () => {
+  const { check, state } = screen({ 1: 'Save', 2: 'Send' })
+  const key = (key) => ({ name: 'key', key })
+  const ask = (step, typed = '') => check.spokenRisk(step, step, typed, signal)
+  for (const step of [type('npm test'), key('tab'), key('primary+t'), { name: 'scroll', dy: 380 }, click(1)])
+    assert.equal(await ask(step), '', JSON.stringify(step))
+  assert.equal(await ask(click(2)), reasons.send)
+  // Backspace only takes back what FreeDive has just typed.
+  assert.equal(await ask(key('backspace'), 'npm test'), '')
+  assert.equal(await ask(key('backspace')), reasons.key)
+  assert.equal(await ask(key('delete'), 'npm test'), reasons.key)
+  // Enter runs a line or answers a question.
+  const looks = state.looks
+  assert.equal(await ask(key('enter'), 'npm test'), '')
+  assert.equal(await ask(key('enter'), 'rm -rf build'), reasons.delete)
+  assert.equal(await ask(key('enter'), 'git push'), reasons.send)
+  assert.equal(state.looks, looks, 'a key has no place to look at')
+  state.words = ['Delete 3 files?', 'Cancel']
+  assert.equal(await ask(key('enter')), reasons.confirm)
+  assert.equal(await ask(key('tab')), '')
+  state.secure = true
+  for (const step of [type('hello'), key('enter')]) assert.equal(await ask(step), reasons.secret)
+  // Without a look at the screen, Enter asks.
+  state.ready = false
+  assert.ok(await ask(key('enter')))
+})
+
 test('right before a click, its place has to be the one the user has seen', async () => {
   const { check, state } = screen({ 1: 'Save draft', 2: 'Pages' })
   const steps = [click(1), click(2)]

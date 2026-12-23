@@ -18,6 +18,8 @@ import { viewport } from '../src/viewport.mjs'
 import { canvasGoal, canvasGoalMet, paletteNames } from '../src/canvas-state.mjs'
 import { Session, defaults } from '../src/session.mjs'
 import { StalePlan } from '../src/planning-turn.mjs'
+import { planLocal } from '../src/local.mjs'
+import { ownRisk } from '../src/risk.mjs'
 import { closeUps, snapshot, visualEvidence, compareEvidence, inspectTarget, selectionPanels, revalidateAction } from './capture.mjs'
 import { VisualStream } from './visual-stream.mjs'
 import { watchPlanning } from './planning-watch.mjs'
@@ -38,6 +40,7 @@ import {
 } from './ocr.mjs'
 import { SystemOcr, textReaders } from './system-ocr.mjs'
 import { createStepCheck, listGap, pixelReader } from './step-check.mjs'
+import { HandsFree } from './hands-free.mjs'
 import { screenRows, textPlan } from './text-model.mjs'
 import { executionSettings, nativePlanner as createNativePlanner, visualReviewer } from './native-route.mjs'
 import { landmarks } from './landmarks.mjs'
@@ -191,6 +194,8 @@ let ask = null // An AI app that waits for a yes.
 const jobs = createJobs() // What AI apps have sent.
 let lists = false // One yes for a whole list of steps. Only the user's own switch sets this.
 let listsWork = false // This computer can read its screen well enough for that.
+let free = false // Hands-free: the microphone stays open for its name. Also only the user's own switch.
+const handsFree = () => free && !!control
 let pageLang = 'en'
 let comeback, tray
 let win,
@@ -957,6 +962,8 @@ const host = {
   // One yes for a whole list of steps: what is at their places? See step-check.mjs.
   survey: (a, steps, signal) => unmarked(signal, () => stepCheck.survey(a, steps, signal)),
   stepRisk: (a, step, seen, signal) => unmarked(signal, () => stepCheck.stepRisk(a, step, seen, signal)),
+  spokenRisk: (a, step, typed, signal) => unmarked(signal, () => stepCheck.spokenRisk(a, step, typed, signal)),
+  risky: (a) => !!ownRisk(a),
   secureField: () => control?.driver.secure?.() === true,
   preview(a, steps) {
     // Ask for the permission now, not after the user has approved the click.
@@ -992,21 +999,25 @@ const session = new Session(host, (state) => {
   if (asking && !open) pill?.answered()
   asking = open
   const agent = jobs.follow(state, session.task)
+  ears.follow(state.phase, session.task)
   // A question from an AI app waits until FreeDive has nothing else to do.
   if (ask && control && restful(state.phase)) return showAsk()
+  const word = ears.ask(state.phase === 'review' ? state.id : null, {
+    hard: !!state.risky,
+    lang: pageLang,
+  })
   if (state.checkingTarget || !['thinking', 'running'].includes(state.phase)) stream.stop()
   else if (state.phase === 'thinking' && session.task?.flow) startStream(turns.current)
   // Growing the panel before the fresh screenshot would invalidate a valid
   // draft by changing the mask. Only the first planning status stays inline.
   const draft = control && state.phase === 'thinking' && session.task && currentDraft(session.task)
-  send(
-    'state',
-    draft?.route === 'vision' && (draft.job?.scene || session.task.flow?.lookup)
-      ? { ...state, compactVoice: true }
-      : agent
-        ? { ...state, agent }
-        : state,
-  )
+  const compact = draft?.route === 'vision' && (draft.job?.scene || session.task.flow?.lookup)
+  send('state', {
+    ...state,
+    ...(compact ? { compactVoice: true } : agent && { agent }),
+    // Only the pill gets this word. An AI app never sees it.
+    ...(free && word && { word }),
+  })
 })
 
 // Until when a picture of the screen can have FreeDive's own marks in it.
@@ -1076,7 +1087,7 @@ const turns = new SpeechTurns({
   prepare: prepareSpeech,
   holdInput: (owner) => session.holdVoiceInput(owner),
   classify() {
-    if (!session.config.fastDecision) return null
+    if (handsFree() || !session.config.fastDecision) return null
     const id = 'utterance-' + ++utteranceId
     const started = performance.now()
     const task = session.task
@@ -1203,11 +1214,43 @@ const turns = new SpeechTurns({
   stop: () => session.stop(),
 })
 
+// Hands-free: which of all these words are for FreeDive? See hands-free.mjs.
+const ears = new HandsFree({
+  open: () => !!turns.current?.prefix && !turns.current.committed,
+  busy: () => !!(session.controller || session.approval || session.state.phase === 'paused'),
+  quick: () => !!(session.controller && session.task?.voice && session.task.local),
+  paused: () => session.state.phase === 'paused',
+  known(text) {
+    try {
+      return !!planLocal(text, undefined, { voice: true })
+    } catch {
+      return false
+    }
+  },
+  say: (text, final) => turns.local(text, final),
+  show: (text, final) => send('transcript', { text, final }),
+  forget() {
+    turns.reset()
+    send('transcript', { text: '', final: true })
+  },
+  answer: (id, yes) => void answer(id, yes).catch((e) => send('error', e.message)),
+  stop() {
+    if (ask && restful(session.state.phase))
+      return void answer(ask.id, false).catch((e) => send('error', e.message))
+    hush()
+    session.stop()
+    mark({ name: 'clear' })
+  },
+  resume: () => session.resume(),
+  awake: (on) => send('pill', { awake: on }),
+})
+
 function stopMic() {
   targets.clear()
   stream.stop()
   if (session.task?.flow && session.controller) session.stop()
   turns.reset()
+  ears.reset()
   mic = false
   openedMicAt = -Infinity
   onset = null
@@ -1218,10 +1261,17 @@ function stopMic() {
 
 // A local decoder can still have queued PCM before the first partial.
 function supersedeSpeech() {
-  if (mic) return stopMic()
+  if (mic && !handsFree()) return stopMic()
   targets.clear()
   stream.stop()
   turns.reset()
+  ears.drop()
+}
+
+// Hands-free, only the words end. The microphone stays open.
+function hush() {
+  if (handsFree()) supersedeSpeech()
+  else stopMic()
 }
 
 function dispose() {
@@ -1459,7 +1509,7 @@ function comeBack(ms = 900) {
 function unlockSaved() {
   if (!choice.vision || setup.status().source !== 'locked') return
   setTimeout(async () => {
-    if (!control || session.controller || mic) return
+    if (!control || session.controller || (mic && !free)) return
     try {
       setup.unlock()
     } catch {
@@ -1490,6 +1540,7 @@ function showAsk() {
     phase: 'review',
     id: ask.id,
     ask: true,
+    ...(free && { word: ears.ask(ask.id, { hard: true, lang: pageLang }) }),
     countdownMs: 0,
     text: zh ? `${callAgent(ask.name)} 想使用 FreeDive` : `${ask.name} wants to use FreeDive`,
     review: lists
@@ -1510,6 +1561,15 @@ async function answerAsk(yes) {
   } catch {} // The app then waits a little longer.
   if (yes)
     session.update('done', pageLang === 'zh' ? `${callAgent(name)} 现在可以使用 FreeDive` : `${name} can use FreeDive now`)
+}
+// The answer to the question in the pill, by a click or by voice.
+async function answer(id, yes) {
+  if (!ask || id !== ask.id) return session.review(id, yes)
+  if (yes) return answerAsk(true)
+  // Agents may still be allowed from before. Without the pill they can do nothing.
+  if (bridge) return closeSession()
+  await answerAsk(false)
+  session.update('idle', '')
 }
 // Not every AI app tells its name.
 const callAgent = (name) => (name === 'An AI app' && pageLang === 'zh' ? 'AI 应用' : name)
@@ -1545,7 +1605,12 @@ function labelTray() {
 }
 
 async function configure(options, notify = true) {
-  const settings = executionSettings({ ...options, approveList: lists && listsWork }, config, !!goalVerifier, !!fastDecider)
+  const settings = executionSettings(
+    { ...options, approveList: lists && listsWork, handsFree: free },
+    config,
+    !!goalVerifier,
+    !!fastDecider,
+  )
   if (app.isPackaged && ((settings.brain === 'dual' && ['proxy', 'jev-proxy'].includes(base.dualDecider)) ||
       (options.verifyGoal && base.goalDecider === 'jev-proxy')))
     throw Error('安装版不支持内部决策代理。使用 Jev 请选择 jev 并设置 TYPESAFE_API_KEY')
@@ -1580,7 +1645,7 @@ async function configure(options, notify = true) {
         locate: host.locate,
         escape: () => {
           if (!selecting) {
-            stopMic()
+            hush()
             session.escape()
           }
         },
@@ -1627,13 +1692,17 @@ async function startMic(inStudio = false) {
   if (run !== voiceRun) return
   if (!modelFiles(config.voicePath)) throw Error('运行 npm run voice:install 安装中英语音包')
   const started = performance.now()
-  if (!inStudio && (session.config.incremental || session.config.fastDecision)) onset = new VoiceOnset(timing)
+  // Hands-free, nothing is drawn, looked at or sent before a command for FreeDive.
+  const calm = !inStudio && handsFree()
+  if (!inStudio && !calm && (session.config.incremental || session.config.fastDecision)) onset = new VoiceOnset(timing)
   speech.start({
     path: config.voicePath,
     speed: session.config.speed,
-    lookahead: session.config.continuous
-      ? 'continuous'
-      : session.config.incremental && !session.config.localOcr,
+    lookahead: calm
+      ? 'always'
+      : session.config.continuous
+        ? 'continuous'
+        : session.config.incremental && !session.config.localOcr,
     onError() {
       if (run === voiceRun) fault('语音模型启动失败，请检查模型文件')
     },
@@ -1648,6 +1717,7 @@ async function startMic(inStudio = false) {
         send('studioTranscript', { text, final })
         return
       }
+      if (handsFree()) return ears.hear(text, final)
       onset?.transcript(final)
       turns.local(text, final)
     },
@@ -1655,7 +1725,8 @@ async function startMic(inStudio = false) {
   if (run !== voiceRun) return
   mic = true
   openedMicAt = performance.now()
-  if (session.config.prelocate && !inStudio && !session.controller) void targets.warm()
+  ears.reset()
+  if (session.config.prelocate && !inStudio && !calm && !session.controller) void targets.warm()
   return 16000
 }
 
@@ -1691,7 +1762,7 @@ function capabilities() {
 const envBridge = !!(process.env.FREEDIVE_MCP_PORT && process.env.FREEDIVE_MCP_TOKEN?.trim())
 const agentFile = bridgeFile(app.getPath('userData'))
 const controlOff = 'Screen control is off. Ask the user to open FreeDive so that its pill is on the screen.'
-const notAnswered = 'The user has not answered yet. Ask them to click "Allow" in the FreeDive pill, then try again.'
+const notAnswered = 'The user has not answered yet. Ask them to answer in the FreeDive pill, then try again.'
 function mayAct() {
   if (ask) throw Error(notAnswered)
   if (!control) throw Error(controlOff)
@@ -1746,7 +1817,7 @@ async function openBridge(port, token) {
     stop: ({ clear, job }) => {
       // An AI app can take back its own steps. By then others may run.
       if (job !== undefined && !jobs.unfinished(job)) return
-      stopMic()
+      hush()
       session.stop()
       if (clear) mark({ name: 'clear' })
     },
@@ -1813,6 +1884,19 @@ function mustStay() {
   } catch (e) {
     if (e.code === 'EROFS') throw Error('请先把 FreeDive 拖到“应用程序”文件夹，再从那里打开它。')
   }
+}
+
+// What this computer lacks to read its screen, or ''. The pill may have started while
+// FreeDive looked for Tesseract. With a gap, every step asks as it does without a switch.
+async function lookGap() {
+  const gap = await listGap(
+    app.getPreferredSystemLanguages()[0],
+    config.ocrLang,
+    systemOcr && !intelMac ? null : tesseractLanguages,
+  )
+  listsWork = !gap
+  session.setApproveList(lists && listsWork && !!control)
+  return gap
 }
 
 function register() {
@@ -1924,18 +2008,17 @@ function register() {
           lists = data === true
           session.setApproveList(lists && !!control)
           if (lists && pillSettings) pillSettings = { ...pillSettings, fastClicks: false }
-          if (!lists) return ''
           // The card tells the user what this computer lacks for it.
-          const gap = await listGap(
-            app.getPreferredSystemLanguages()[0],
-            config.ocrLang,
-            systemOcr && !intelMac ? null : tesseractLanguages,
-          )
-          listsWork = !gap
-          // The pill may have started while FreeDive looked for Tesseract. With a gap,
-          // every step asks as it does without the switch.
-          session.setApproveList(lists && listsWork && !!control)
-          return gap
+          return lists ? await lookGap() : ''
+        }
+        case 'handsFree': {
+          const on = data === true
+          if (on === free) return ''
+          free = on
+          session.setHandsFree(handsFree())
+          if (mic) stopMic() // The page opens it again in the new way.
+          if (free) await lookGap()
+          return ''
         }
         case 'openHelp':
           if (typeof data === 'string' && Object.hasOwn(HELP_PAGES, data)) await shell.openExternal(HELP_PAGES[data])
@@ -2024,7 +2107,7 @@ function register() {
           mark({ name: 'clear' })
           break
         case 'stop':
-          stopMic()
+          hush()
           session.stop()
           mark({ name: 'clear' })
           break
@@ -2039,18 +2122,20 @@ function register() {
           closeSession()
           break
         case 'mic':
-          if (data === true || data === 'studio') return await startMic(data === 'studio')
+          if (data === 'free' && !handsFree()) return
+          if (data === true || data === 'free' || data === 'studio') {
+            const rate = await startMic(data === 'studio')
+            // A click means: the next words are for you.
+            if (rate && data === true && handsFree()) ears.call()
+            return rate
+          }
           stopMic()
           break
+        case 'wake':
+          if (handsFree() && mic) ears.call()
+          break
         case 'review':
-          if (!ask || data.id !== ask.id) session.review(data.id, data.accept === true)
-          else if (data.accept === true) await answerAsk(true)
-          // Agents may still be allowed from before. Without the pill they can do nothing.
-          else if (bridge) closeSession()
-          else {
-            await answerAsk(false)
-            session.update('idle', '')
-          }
+          await answer(data.id, data.accept === true)
           break
         case 'pause':
           supersedeSpeech()
@@ -2064,7 +2149,7 @@ function register() {
           fault(String(data).slice(0, 180))
           break
         case 'reset':
-          stopMic()
+          hush()
           session.forget()
           break
         case 'quit':

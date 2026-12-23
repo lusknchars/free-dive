@@ -530,6 +530,17 @@
 .desktop [data-view='rest'] #wave b {
   background: #ffffff9e;
 }
+/* Hands-free, it waits for its name. The bars breathe only at the start: drawing them all
+   day costs more than listening. */
+.desktop [data-view='rest'][data-ear] #wave b {
+  background: var(--sky);
+  animation: breathe 1.6s ease-in-out 3 alternate;
+}
+@keyframes breathe {
+  from {
+    opacity: 0.45;
+  }
+}
 .desktop #caption {
   grid-row: var(--line);
   grid-column: main / a;
@@ -687,6 +698,16 @@
   font-variant-numeric: tabular-nums;
   color: var(--soft);
   overflow-wrap: anywhere;
+}
+/* Hands-free, what to say to a question. */
+.desktop #say {
+  grid-row: var(--line);
+  grid-column: main / a;
+  margin: 0 8px 0 10px;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.25;
+  text-wrap: balance;
 }
 /* A question about a whole list. The numbers are those of the rings on the screen. */
 .desktop #steps {

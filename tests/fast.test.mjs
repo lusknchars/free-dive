@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { quickPlan } from '../src/fast.mjs'
+import { quickPlan, spokenPlan } from '../src/fast.mjs'
 import { Session } from '../src/session.mjs'
 import { resolveLabel } from '../desktop/ocr.mjs'
 
@@ -23,6 +23,26 @@ function harness(config = {}, extra = {}) {
   Object.assign(session.config, desktop, config)
   return { session, plans, actions }
 }
+
+test('hands-free, spoken words and keys need no model, names and descriptions do', () => {
+  const free = { ...desktop, handsFree: true }
+  const names = (text, cfg = free) => spokenPlan(text, cfg)?.map((a) => a.name)
+  assert.deepEqual(names('Type npm test, then press enter.'), ['type', 'key', 'done'])
+  assert.deepEqual(names('Scroll down'), ['scroll', 'done'])
+  assert.deepEqual(names('按下回车'), ['key', 'done'])
+  for (const text of [
+    'Click Save',
+    'Type a short reply',
+    'Type my name',
+    'Type hello into the form',
+    'Scroll down if there is more',
+    '输入一段回复',
+    'Book a table for two',
+  ])
+    assert.equal(names(text), undefined, text)
+  for (const change of [{ handsFree: false }, { quick: false }, { mode: 'local' }, { desktop: false }])
+    assert.equal(names('Press enter', { ...free, ...change }), undefined, JSON.stringify(change))
+})
 
 test('exact one-step commands use local actions in English and Chinese', () => {
   for (const [text, expected] of [

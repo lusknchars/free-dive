@@ -69,6 +69,7 @@ const sources = {
     'speech-worker.mjs',
     'speech-pool.mjs',
     'speech.mjs',
+    'hands-free.mjs',
     'step-check.mjs',
     'text-model.mjs',
     'valen-decision.mjs',
