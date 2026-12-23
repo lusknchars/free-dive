@@ -15,9 +15,14 @@ const SNAP = 40
 const GLIDE = 180
 // A pointer the AI just moved is only passing over the pill.
 const PASSING = 250
+// A card needs about half a second to close, and the page says when it has. This is
+// the longest wait for that (ms).
+const CLOSING = 1000
 
 const clamp = (value, min, max) => Math.max(min, Math.min(Math.max(min, max), value))
 const inside = (r, p) => p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height
+const meet = (a, b) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 
 /** The window for a remembered place. */
 export function column(area, place) {
@@ -114,6 +119,8 @@ export class Pill {
     this.active = false
     // How often the user has picked the pill up.
     this.drags = 0
+    // Until when a card that was answered can still be closing.
+    this.closing = -Infinity
   }
 
   /** The user is moving the pill, or it still glides to its new place. */
@@ -145,7 +152,7 @@ export class Pill {
     this.place = saved ?? { ...HOME, display: null }
     this.active = true
     this.pill = this.mask = this.grab = this.press = null
-    this.aiAt = -Infinity
+    this.aiAt = this.closing = -Infinity
     this.taking = this.hover = false
     this.win.setIgnoreMouseEvents(true)
     this.win.setMinimumSize(300, 60)
@@ -186,6 +193,7 @@ export class Pill {
     const pill = rect(value?.pill, window)
     const mask = rect(value?.mask, window)
     if (!pill || !mask) return
+    if (!value.moving) this.closing = -Infinity
     if (this.grab) {
       // The hand decides the position. A new state can still change the size.
       this.grab.size = { width: pill.width, height: pill.height }
@@ -208,6 +216,16 @@ export class Pill {
       width: Math.min(w.width, x + width + SHADOW.side) - left,
       height: Math.min(w.height, y + height + SHADOW.bottom) - top,
     }
+  }
+
+  /** The user has answered, so the card with the question closes now. */
+  answered(now = performance.now()) {
+    this.closing = now + CLOSING
+  }
+
+  /** Whether that card is still over this place, or still there at all. */
+  closes(place) {
+    return performance.now() < this.closing && (!place || meet(this.getBounds(), place))
   }
 
   covers(point) {

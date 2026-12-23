@@ -266,10 +266,11 @@ export function createPill({ call, state, talk, t }) {
       mask = union(mask, sweep(target, { ...target, x: (innerWidth - width) / 2, width }))
       if (before) mask = union(mask, before)
     }
-    const message = JSON.stringify({ pill: area, mask })
+    const now = { pill: area, mask, moving: !!flight }
+    const message = JSON.stringify(now)
     if (message === sent) return
     sent = message
-    call('layout', { pill: area, mask })
+    call('layout', now)
   }
 
   // --- What it says ------------------------------------------------------
@@ -306,6 +307,7 @@ export function createPill({ call, state, talk, t }) {
     const key = active && (view === 'review' ? 'review ' + s.id : view === 'paused' && view)
     if (key === asked) return
     asked = key
+    sent = null // The main process waits to hear that a card has closed.
     clearTimeout(guard)
     for (const run of ring.getAnimations()) run.cancel()
     const button = key && $(view === 'review' ? 'allow' : 'resume')
@@ -405,6 +407,9 @@ export function createPill({ call, state, talk, t }) {
     release()
   }
 
+  // A press in a list that is too long scrolls it. Everywhere else it moves the pill.
+  const scrolls = (list) => !!list && list.scrollHeight > list.clientHeight
+
   pill.addEventListener('pointerdown', (e) => {
     dragged = false
     if (!active || e.button) return
@@ -412,6 +417,7 @@ export function createPill({ call, state, talk, t }) {
     const { view } = pill.dataset
     const button = e.target.closest('button, input, summary')
     if (card() || (button && button.id !== 'config') || (view === 'note' && e.target.closest('#status'))) return
+    if (scrolls(e.target.closest('#steps'))) return
     const at = pill.getBoundingClientRect()
     pressed = { x: e.clientX, y: e.clientY, left: e.clientX - at.x, top: e.clientY - at.y, view }
   })

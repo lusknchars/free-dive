@@ -212,6 +212,7 @@ test('the screen and the strip are read by the system, and by Tesseract when it 
   }
   const readers = textReaders(system, others)
   assert.equal(readers.zoom, 2)
+  assert.equal(readers.own, true)
   assert.deepEqual(await readers.screen(image, signal, 'eng'), readBoxes(table))
   assert.deepEqual(await readers.strip(Buffer.from('strip'), signal, 'eng'), [table])
   assert.deepEqual(asked, [
@@ -222,6 +223,7 @@ test('the screen and the strip are read by the system, and by Tesseract when it 
   assert.deepEqual(await readers.screen(image, signal, 'hin'), [{ text: 'by Tesseract', a: 3 }])
   assert.deepEqual(await readers.strip(Buffer.from('strip'), signal, 'hin'), ['line', 'block'])
   assert.equal(readers.zoom, nearZoom)
+  assert.equal(readers.own, false)
 
   const alone = textReaders(null, others)
   assert.equal(alone.zoom, nearZoom)
@@ -251,6 +253,7 @@ test('on an Intel Mac Tesseract goes first, and the slow built-in reader stands 
     last: true,
   })
   const state = () => [readers.zoom, readers.slow, asked.splice(0)]
+  assert.equal(readers.own, false)
   assert.deepEqual(state(), [nearZoom, false, []])
   assert.deepEqual(await readers.screen(image, signal, 'eng'), [{ text: 'by Tesseract' }])
   assert.deepEqual(await readers.strip(strip, signal, 'eng'), ['line', 'block'])

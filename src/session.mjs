@@ -1,4 +1,15 @@
-import { action, delay, describe, needsReview, ocrTarget, settleFocus, staysInWindow, visibleOnly } from './actions.mjs'
+import {
+  action,
+  delay,
+  describe,
+  gesture,
+  needsReview,
+  ocrTarget,
+  settleFocus,
+  stepText,
+  staysInWindow,
+  visibleOnly,
+} from './actions.mjs'
 import { PlanningTurn, StalePlan, untilAbort } from './planning-turn.mjs'
 import { Activity } from './activity.mjs'
 import { quickPlan } from './fast.mjs'
@@ -28,6 +39,7 @@ export const defaults = Object.freeze({
   instructions: '',
   guide: false,
   fastClicks: false,
+  approveList: false,
   countdown: true,
   verifyGoal: false,
   reviseGoal: false,
@@ -40,6 +52,9 @@ export const defaults = Object.freeze({
 
 const clicks = new Set(['click', 'doubleClick', 'rightClick'])
 const isInput = (a) => !visibleOnly.has(a.name) && a.name !== 'move'
+const isTyped = (a) => a.name === 'key' || a.name === 'type'
+// What a step of an approved list has changed gets this long to appear (ms).
+const APPEARS = 300
 
 function goalCorrection(text) {
   const marked =
@@ -290,6 +305,7 @@ export class Session {
       this.task.turn?.abort()
       this.task.turn = null
       this.task.reviewer = null
+      this.task.approved = null
     }
     this.approval?.clear?.()
     this.approval = null
@@ -309,6 +325,14 @@ export class Session {
     this.stop('已重置记忆')
     this.memory.length = 0
     this.host.forget?.()
+  }
+
+  // The switch for one yes to a whole list. Off works at once, also in a running task.
+  // On, it replaces the switch that lets every click pass.
+  setApproveList(on) {
+    this.config.approveList = on
+    if (on) this.config.fastClicks = false
+    else if (this.task) this.task.approved = null
   }
 
   escape(now = performance.now()) {
@@ -380,10 +404,13 @@ export class Session {
     resolve()
   }
 
-  ask(a, signal) {
+  // `why` is the reason for a question about this step alone, `steps` are the lines
+  // of a question about a whole list.
+  ask(a, signal, { why = '', steps } = {}) {
     return new Promise((resolve, reject) => {
       const id = ++this.seq
-      const countdownMs = canCountdown(a, this.config) ? this.countdownMs : 0
+      const plain = !why && !steps && !this.task.approved
+      const countdownMs = plain && canCountdown(a, this.config) ? this.countdownMs : 0
       let timer = null
       const clear = () => {
         if (timer) {
@@ -409,8 +436,50 @@ export class Session {
       if (countdownMs > 0) {
         timer = setTimeout(() => this.review(id, true), countdownMs)
       }
-      this.update('review', describe(a), { id, review: a.review || '', countdownMs })
+      const text = steps ? '执行这 ' + steps.length + ' 步？' : describe(a)
+      this.update('review', text, { id, review: why || a.review || '', countdownMs, ...(steps && { steps }) })
     })
+  }
+
+  // With "approve a whole list at once", this decides what to ask before a step:
+  // nothing (null) if that yes has covered it, else the step alone or the list that
+  // starts with it. A risky step is never covered, whatever the user has approved.
+  async #question(a, task, focus, signal) {
+    const { approved } = task
+    const step = task.pending[0]
+    if (approved) {
+      const why =
+        (await this.host.stepRisk(a, step, approved.seen, signal)) ||
+        (isTyped(a) && focusChanged(this.host, approved.focus) ? '现在是另一个窗口' : '')
+      return !why && approved.steps.has(step) ? null : { why }
+    }
+    const asks = task.pending.filter((o) => needsReview({ name: gesture(o), review: o.review }, this.config))
+    // Only a click that would run by itself is looked at when it is alone.
+    if (asks.length < 2 && !canCountdown(a, this.config)) return {}
+    this.update('thinking', '正在核对目标…', { checkingTarget: true })
+    const { risks, names, seen } = await this.host.survey(a, task.pending, signal)
+    if (risks[0]) return { why: risks[0] }
+    const covered = new Set(asks.filter((o) => !risks[task.pending.indexOf(o)]))
+    if (covered.size < 2) return {}
+    const steps = task.pending.flatMap((o, i) => {
+      if (visibleOnly.has(gesture(o))) return []
+      const { x, y } = i ? o : a
+      return { text: stepText(i ? o : a, names[i]), asks: asks.includes(o) && !covered.has(o), x, y }
+    })
+    return { steps, approved: { steps: covered, seen, focus, opens: false, at: -Infinity } }
+  }
+
+  // The next step of an approved list acts on what it finds. A window, a menu or a
+  // page that the last step opens has to be there first, as after a person's answer.
+  async #settled(task, signal) {
+    const { approved } = task
+    const next = task.pending[0]
+    if (isTyped(next) && approved.opens) {
+      approved.focus = await settleFocus(() => this.host.focusToken?.(), signal)
+      approved.opens = false
+    } else if (clicks.has(next.name)) {
+      await delay(Math.max(0, approved.at + APPEARS - performance.now()), signal)
+    }
   }
 
   submit(text, { voice = false, voiceActivity, flow, route } = {}) {
@@ -582,6 +651,7 @@ export class Session {
             : await modelPlan(this.host, task, cfg, this.memory, task.turn.signal, () => this.voiceHold?.task === task))
         signal.throwIfAborted()
         task.pending = next
+        task.approved = null // A new plan needs a new yes.
         if (!task.pending.length) throw Error('没有可执行的动作')
         if (!task.local) signature = batchSignature(task)
         if (
@@ -593,6 +663,14 @@ export class Session {
       }
       const signal = task.turn?.signal ?? parent
       signal.throwIfAborted()
+      if (task.approved) {
+        await this.#settled(task, signal)
+        // A model looks at a new window before it does anything there.
+        if (!task.local && isTyped(task.pending[0]) && focusChanged(this.host, task.focus)) {
+          task.pending = []
+          continue
+        }
+      }
       let a = task.pending[0]
       if (a.name === 'locate') {
         if (!cfg.desktop || !cfg.localOcr) throw Error('请在设置中启用本地文字定位')
@@ -651,43 +729,54 @@ export class Session {
         a = assessed
         signal.throwIfAborted()
       }
+      // A streamed click may be followed by one field edit. Keep
+      // exactly the same one-interaction boundary as a JSON plan.
+      const completePlan = async () => {
+        const suffix = await task.turn.finish()
+        signal.throwIfAborted()
+        if (!suffix) return false
+        task.pending = modelBatch(suffix, task.adaptive && !cfg.guide, task.before, task.frame)
+        signature = batchSignature(task)
+        return true
+      }
       // A closed stream object can already be reviewed. The actuator is
       // still gated by final validation and the pre-dispatch scene check.
       const review = needsReview(a, cfg) || (crossCheck && cfg.desktop)
+      let question = review ? {} : null
+      if (review && cfg.approveList && this.config.approveList && !task.flow && this.host.survey) {
+        // One question can only cover what is known, so the plan comes first.
+        if (task.turn?.streaming) await completePlan()
+        question = await this.#question(a, task, focus, signal)
+        signal.throwIfAborted()
+      }
       if (task.turn && a.name !== 'wait') {
         if (!cfg.fastDecision || !isInput(a)) await task.turn.check(a)
         signal.throwIfAborted()
-        task.turn.preview = !!(review && a.x != null && this.host.preview)
+        task.turn.preview = !!(question && this.host.preview && [a, ...(question.steps ?? [])].some((o) => o.x != null))
         // Do not mistake our own annotation for an obscured click target.
         if (visibleOnly.has(a.name)) task.turn.target = undefined
       }
-      if (review) {
+      if (question) {
         if (task.flow?.hold) await task.flow.wait(signal, true)
         assertFocus()
-        this.host.preview?.(a)
+        this.host.preview?.(a, question.steps)
         signal.throwIfAborted()
         const start = performance.now()
-        const approval = this.ask(a, signal).then(() => {
+        const approval = this.ask(a, signal, question).then(() => {
           signal.throwIfAborted()
           this.host.timing?.('approval', start)
           if (crossCheck) this.update('thinking', '正在核对点击位置…', { checkingTarget: true })
         })
         if (crossCheck) await untilAbort(Promise.all([approval, verifyTarget()]), signal)
         else await approval
+        if (question.approved) task.approved = question.approved
       } else if (crossCheck) await untilAbort(verifyTarget(), signal)
       signal.throwIfAborted()
       if (review || crossCheck) task.reviewer = null
       // A wait is also a boundary. Do not take a subsequent click from
       // the old frame just because the two actions arrived separately.
       if (task.turn && (!visibleOnly.has(a.name) || (a.name === 'wait' && task.turn.streaming))) {
-        const suffix = await task.turn.finish()
-        signal.throwIfAborted()
-        if (suffix) {
-          // A streamed click may be followed by one field edit. Keep
-          // exactly the same one-interaction boundary as a JSON plan.
-          task.pending = modelBatch(suffix, task.adaptive && !cfg.guide, task.before, task.frame)
-          signature = batchSignature(task)
-        }
+        const suffix = await completePlan()
         if (a.name !== 'wait') {
           // The approval badge masks the point. Remove it before looking
           // there again. The native click checks below already do this and
@@ -707,6 +796,8 @@ export class Session {
         }
       }
       const guardVoice = cfg.fastDecision && isInput(a)
+      // Nobody has said yes to typing into a password field.
+      const guardSecret = a.name === 'type' && review && (!question || !!question.steps)
       let announced = false
       for (;;) {
         if (guardVoice) await this.waitForVoiceInput(task, signal)
@@ -766,6 +857,7 @@ export class Session {
         // Never send a key or mouse-down on the preceding approval then.
         if (guardVoice && (dispatchEpoch !== task.voiceEpoch || this.voiceHold?.task === task))
           throw Error('指令未确认，已暂停操作')
+        if (guardSecret && this.host.secureField?.()) throw Error('出现了密码框，已停止输入')
         assertFocus()
       }, beforePress)
       signal.throwIfAborted()
@@ -782,6 +874,12 @@ export class Session {
       }
       task.inputInFlight = null
       task.history.push(a)
+      const { approved } = task
+      if (approved && isInput(a)) {
+        approved.at = performance.now()
+        // Only a click or a shortcut of the list itself may bring up another window.
+        if (clicks.has(a.name) || (a.name === 'key' && !staysInWindow.has(a.key))) approved.opens = true
+      }
       // A spoken "press control S, then type …" names the dialog the key opens.
       // Let focus settle first, so the next step is proposed for that window.
       // Backspace, arrows and the like stay in the field and need no wait.
@@ -792,8 +890,10 @@ export class Session {
         !staysInWindow.has(a.key) &&
         task.pending.some(isInput) &&
         this.host.focusToken
-      )
-        await settleFocus(() => this.host.focusToken(), signal)
+      ) {
+        const front = await settleFocus(() => this.host.focusToken(), signal)
+        if (approved) Object.assign(approved, { focus: front, opens: false })
+      }
       // An explicit wait already settled the screen for the next observation.
       if (
         a.name !== 'wait' &&

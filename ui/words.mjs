@@ -41,7 +41,7 @@ const translations = {
   语音输入: 'Voice',
   '直接说，不用打字。语音只在本机识别。': 'Just talk. Your voice stays on this computer.',
   '接入你的 AI 应用': 'Plug into your AI app',
-  '它可以使用这台电脑。每次点击都会先问你。': 'It can use this computer. You approve every click.',
+  '它可以使用这台电脑。点击和输入前会先问你。': 'It can use this computer. It asks you before it clicks or types.',
   其他应用: 'Other app',
   '已复制。粘贴到任何 AI 应用的 MCP 设置中。': 'Copied. Paste it into the MCP settings of any AI app.',
   '无法复制，请在全部设置中手动复制。': 'Could not copy. Open All settings and copy it by hand.',
@@ -272,6 +272,13 @@ const translations = {
   快速: 'Fast',
   '只标注，不操作': 'Guide only',
   允许普通单击免确认: 'Click without asking me (risky)',
+  一次批准整个步骤列表: 'Approve a whole list at once',
+  '发送、删除、付款和密码仍会每次询问。': 'Sending, deleting, paying and passwords still ask every time.',
+  '这需要 Tesseract，一款读取屏幕文字的免费程序。在此之前，FreeDive 每一步都会先问你。':
+    'This needs Tesseract, a free program that reads the screen. Until then, FreeDive asks before each step.',
+  'FreeDive 还看不懂这台电脑的语言，所以每一步仍会先问你。':
+    'FreeDive cannot read the language of this computer yet, so it still asks before each step.',
+  怎么设置: 'How to set it up',
   自定义模型指令: 'Custom model instructions',
   '例如：每次只执行一步，用中文回答': 'Example: work one step at a time.',
   重置记忆: 'Forget history',
@@ -281,6 +288,8 @@ const translations = {
   收起: 'Dismiss',
   取消: 'Cancel',
   确认执行: 'Approve',
+  全部允许: 'Approve all',
+  会再问你: 'asks again',
   立即执行: 'Run now',
   继续执行: 'Resume',
   发送指令: 'Enter a command',
@@ -321,6 +330,17 @@ const translations = {
   检测到新语音: 'Listening for a new request',
   正在听你的新指令: 'Listening for a new request',
   '请检查执行目标和内容。': 'Check the target and content before continuing.',
+  可能会花钱: 'This can spend money.',
+  可能会删除内容: 'This can delete something.',
+  可能会发送内容: 'This can send something.',
+  涉及密码或验证码: 'This is about a password or a code.',
+  这会确认某件事: 'This confirms something.',
+  'FreeDive 看不出这里是什么': 'FreeDive cannot tell what this is.',
+  这个位置已经变了: 'This place has changed.',
+  现在是另一个窗口: 'Another window is in front now.',
+  '这个按键可能会发送、删除或确认': 'This key can send, delete or confirm.',
+  拖动可能会移动或删除内容: 'Dragging can move or delete something.',
+  '出现了密码框，已停止输入': 'A password field has appeared. Typing has stopped.',
   '请核对语音指令的点击位置。': 'Check the highlighted target against your spoken request.',
   '输入新的指令以调整…': 'Type to steer…',
   待确认: 'Review',
@@ -409,8 +429,8 @@ const translations = {
   '试试“向下滚动”或“新建标签页”…': 'Try “scroll down” or “new tab”…',
   '输入你想做的事…': 'Type what you want to do…',
   'AI 应用与智能体 (MCP)': 'AI apps & agents (MCP)',
-  '让 Claude、Cursor、Codex、VS Code 等 AI 应用通过 FreeDive 查看屏幕并操作电脑。每次点击仍需你确认。':
-    'Let AI apps such as Claude, Cursor, Codex and VS Code see your screen and use your computer through FreeDive. You still approve every click.',
+  '让 Claude、Cursor、Codex、VS Code 等 AI 应用通过 FreeDive 查看屏幕并操作电脑。点击和输入前仍会先问你。':
+    'Let AI apps such as Claude, Cursor, Codex and VS Code see your screen and use your computer through FreeDive. It still asks you before it clicks or types.',
   '允许 AI 应用使用 FreeDive': 'Let AI apps use FreeDive',
   一键添加: 'Add in one click',
   或复制设置: 'Or copy the setup',
@@ -512,6 +532,8 @@ export function english(text) {
     return 'Anthropic request failed (HTTP ' + anthropic[1] + '). Check the API key, access and quota.'
   const model = /^模型请求失败 \(HTTP (\d+)\)/.exec(text)
   if (model) return 'Model request failed (HTTP ' + model[1] + '). Check the model name, access and quota.'
+  const list = /^执行这 (\d+) 步？$/.exec(text)
+  if (list) return 'Do these ' + list[1] + ' steps?'
   const clicks = /^已按指令单击 (\d+) 次，界面已更新$/.exec(text)
   if (clicks) return 'Clicked ' + clicks[1] + (clicks[1] === '1' ? ' time' : ' times') + '. The screen has changed'
   const checked = /^(.+) 已核对界面，目标已完成$/.exec(text)

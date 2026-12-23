@@ -78,7 +78,7 @@ These settings start FreeDive's own program, so they need neither Node.js nor in
 
 1. **FreeDive opens and asks once.** Nothing is shared before you click **Allow**. After **Not now** the app stays out until it starts again, or until you ask it to use FreeDive after all.
 2. **The pill shows who is looking.** When the agent takes a picture of your main screen, its name appears in the pill. The picture goes to that app and its AI service, so close private windows first.
-3. **You approve each step.** Clicks, keys, typing and dragging wait for **Approve**. Scrolling, moving the pointer and drawing do not.
+3. **You approve each step.** Clicks, keys, typing and dragging wait for **Approve**. Scrolling, moving the pointer and drawing do not. If the agent sends several steps together, [one yes can cover them](getting-started.md#lists), but only if you turn that on.
 4. **You can take over.** Move the mouse to pause, press **Esc** to stop, or press it twice to put FreeDive away. The next time an agent needs FreeDive, it asks you again.
 
 If FreeDive is not on the computer yet, the agent offers to install it, about 150 MB, and waits for your yes.
@@ -92,7 +92,7 @@ If FreeDive is not on the computer yet, the agent offers to install it, about 15
 | `freedive_status` | Says whether FreeDive is ready and how the last step went. `wait: true` answers when the step has ended, or after 45 seconds. |
 | `freedive_start` | Opens FreeDive and asks the user for permission. The other tools do this by themselves the first time. With `install: true` it installs FreeDive, only after the user said yes. |
 | `freedive_observe` | Takes a picture of the main screen. `include_ocr: true` adds the text it finds, on Windows and Linux with [Tesseract](packaging.md#desktop-features). `image_path` or `image_url` reads a picture instead of the screen. |
-| `freedive_act` | Does a step: `click`, `doubleClick`, `rightClick`, `move`, `drag`, `scroll`, `type`, `key` or `wait` in `actions`, or plain words in `command`, such as “scroll down” or “new tab”. Without `live: true` it only shows a preview. `observe: true` also returns a new picture. |
+| `freedive_act` | Does a step: `click`, `doubleClick`, `rightClick`, `move`, `drag`, `scroll`, `type`, `key` or `wait` in `actions`, or plain words in `command`, such as “scroll down” or “new tab”. Without `live: true` it only shows a preview. `observe: true` also returns a new picture. `review` on an action names a risk in a few words, for a step that sends, buys, deletes or shares something. The pill shows it, and that step always waits for a yes of its own. |
 | `freedive_annotate` | Draws on the screen without clicking: `mark`, `arrow`, `draw` and `clear`. |
 | `freedive_stop` | Stops the current step, takes back open questions and clears the drawings. `clear: false` keeps them. |
 | `freedive_locate` | Finds one button, icon or field from a description. Only for models that cannot see pictures: the picture goes to the Valen-Decision service, free and without a key. |
@@ -101,6 +101,8 @@ If FreeDive is not on the computer yet, the agent offers to install it, about 15
 Positions run from 0 to 1000 across the picture: `x` from left to right, `y` from top to bottom.
 
 `freedive_act` answers when the step has ended, or after 45 seconds, and says how it went in `outcome`: `done`, `refused`, `stopped`, `taken_over`, `failed` or `replaced`. `waiting` and `running` mean it goes on, so ask `freedive_status` with `wait: true`.
+
+**One yes for a whole list.** The user can turn on [Approve a whole list at once](getting-started.md#lists) in the pill. `freedive_status` and `freedive_observe` then tell the agent to send steps that belong together in one call. No agent can turn this on, and without it nothing changes.
 
 ## How it works
 

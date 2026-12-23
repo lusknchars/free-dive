@@ -180,7 +180,8 @@ try {
     await page.close()
   }
   // A click means the button it hits, also right after the pointer has come.
-  const checkClicks = async () => {
+  // The pill alone, with a main process that only writes down what it is asked.
+  const openPill = async (lang = 'en') => {
     const viewport = { width: 448, height: 700 }
     const page = await browser.newPage({ viewport, reducedMotion: 'reduce' })
     page.on('pageerror', (e) => failures.push(e.message))
@@ -192,16 +193,25 @@ try {
       window.sky = {
         listen: (callback) => (window.receive = callback),
         async call(op, data) {
-          if (op !== 'layout') window.calls.push(data ? { op, ...data } : { op })
+          if (op !== 'layout')
+            window.calls.push(data === undefined ? { op } : typeof data === 'object' ? { op, ...data } : { op, data })
           if (op === 'openPill') window.receive('configured', { ...settings, desktop: true })
+          if (op === 'approveList') return data ? window.lacks : ''
           if (op === 'boot') return caps
         },
       }
     })
-    await page.goto(origin + '/ui/index.html?lang=en')
+    await page.goto(origin + '/ui/index.html?lang=' + lang)
     const pill = page.locator('#pill')
     const view = (name) => pill.and(page.locator(`[data-view=${name}]`)).waitFor({ timeout: 3000 })
     const emit = (op, data) => page.evaluate(([op, data]) => window.receive(op, data), [op, data])
+    // The calls since the last time.
+    const calls = () => page.evaluate(() => window.calls.splice(0))
+    await view('rest')
+    return { page, view, emit, calls }
+  }
+  const checkClicks = async () => {
+    const { page, view, emit } = await openPill()
     const come = async (selector) => {
       await emit('pill', { hover: false })
       await page.waitForTimeout(450)
@@ -214,7 +224,6 @@ try {
       await page.mouse.up()
       return page.evaluate(() => window.calls)
     }
-    await view('rest')
     for (const accept of [true, false]) {
       await emit('state', { phase: 'review', id: 5, text: 'Press Control+S', review: 'Check the window.' })
       await page.locator('#allow:enabled').waitFor()
@@ -238,6 +247,124 @@ try {
     console.log('clicks OK')
     await page.close()
   }
+  // One yes for a whole list of steps: the question, and the switches for it.
+  const checkList = async () => {
+    const { page, view, emit, calls } = await openPill()
+    const $ = (selector) => page.locator(selector)
+    const switches = async () => (await calls()).filter((o) => o.op === 'approveList').map((o) => o.data)
+    const before = await calls()
+    const first = (op) => before.findIndex((o) => o.op === op)
+    assert.deepEqual(before[first('approveList')], { op: 'approveList', data: false })
+    assert(first('approveList') < first('openPill'), 'the pill has to start with the right setting')
+
+    const long = 'A first line\nand ' + 'a long text '.repeat(40)
+    const steps = [
+      { text: '点击 “Name”', asks: false, x: 200, y: 300 },
+      { text: '输入 “' + long + '”', asks: false },
+      { text: '按下 enter', asks: true },
+      ...Array.from({ length: 5 }, (_, i) => ({ text: `点击 (${i + 1}, 1)`, asks: i > 3, x: i + 1, y: 1 })),
+    ]
+    const question = { phase: 'review', text: '执行这 8 步？', review: '', countdownMs: 0 }
+    await emit('state', { ...question, id: 7, steps, agent: 'Claude' })
+    await $('#allow:enabled').waitFor()
+    assert.equal(await $('#status').innerText(), 'Claude  ·  Do these 8 steps?')
+    assert.equal(await $('#allow').innerText(), 'Approve all')
+    assert(await $('#why').isHidden())
+    const lines = await $('#steps li').allInnerTexts()
+    assert.equal(lines.length, 8)
+    assert.equal(lines[0], 'Click “Name”')
+    assert(lines[1].includes(long.trim()), 'typed text has to be there in full')
+    assert.match(lines[2], /^Press (Enter|Return) asks again$/)
+    assert.deepEqual(
+      lines.map((line) => line.endsWith('asks again')),
+      steps.map((step) => step.asks),
+    )
+    // A long list scrolls inside the card, and shows that there is more.
+    const list = $('#steps')
+    const box = await list.boundingBox()
+    assert(box.height < 240)
+    await $('#steps[data-below]:not([data-above])').waitFor()
+    await list.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+    await $('#steps[data-above]:not([data-below])').waitFor()
+    await calls()
+    // A press there scrolls the list. It never picks up the pill.
+    const drag = async (selector) => {
+      await $(selector).hover({ position: { x: 100, y: 8 } })
+      await page.mouse.down()
+      await page.mouse.move(20, 20, { steps: 3 })
+      await page.mouse.up()
+      return (await calls()).filter((o) => o.op === 'drag').length
+    }
+    assert.equal(await drag('#steps'), 0)
+    await $('#allow').click()
+    assert.deepEqual(await calls(), [{ op: 'review', id: 7, accept: true }])
+
+    // The next question can be an ordinary one again, and the next list a short one.
+    await emit('state', { ...question, id: 8, text: '点击 (5, 5)', review: '可能会删除内容' })
+    await $('#allow:enabled').waitFor()
+    assert(await $('#steps').isHidden())
+    assert.equal(await $('#why').innerText(), 'This can delete something.')
+    assert.equal(await $('#allow').innerText(), 'Approve')
+    await emit('state', { ...question, id: 9, text: '执行这 2 步？', steps: steps.slice(0, 1).concat(steps.slice(3, 4)) })
+    await $('#allow:enabled').waitFor()
+    assert.deepEqual(await $('#steps li').allInnerTexts(), ['Click “Name”', 'Click (1, 1)'])
+    await $('#steps:not([data-above], [data-below])').waitFor()
+    assert.equal(await drag('#steps'), 1, 'a short list has nothing to scroll, so a press moves the pill')
+    await emit('state', { phase: 'idle' })
+
+    // The switch in the small card works at once.
+    await emit('hub')
+    assert.equal(await $('#hubList').isChecked(), false)
+    await calls()
+    await $('#hubList').check()
+    assert.deepEqual(await switches(), [true])
+    assert.equal(await page.evaluate(() => localStorage.getItem('approveList')), 'yes')
+    // The one in the settings shows the same, and only counts with Apply.
+    await $('#hubMore').click()
+    await $('#advanced summary').click()
+    assert(await $('#approveList').isChecked())
+    assert(await $('#listNote').isVisible())
+    await $('#fastClicks').check()
+    assert.equal(await $('#approveList').isChecked(), false, 'only one of the two can be on')
+    await $('#approveList').check()
+    assert.equal(await $('#fastClicks').isChecked(), false)
+    await $('#approveList').uncheck()
+    assert.deepEqual(await switches(), [])
+    await $('#apply').click()
+    const applied = await calls()
+    assert.deepEqual(applied.map((o) => o.op).filter((op) => op !== 'pause'), ['approveList', 'configure'])
+    assert.equal(applied.find((o) => o.op === 'approveList').data, false)
+    assert.equal(await page.evaluate(() => localStorage.getItem('approveList')), 'no')
+    // On a computer that lacks something for it, the note says so and leads to the guide.
+    const plain = 'Sending, deleting, paying and passwords still ask every time.'
+    const note = $('#hubListNote')
+    await emit('hub')
+    assert.equal(await note.innerText(), plain)
+    assert(await $('#hubListHelp').isHidden())
+    await page.evaluate(() => (window.lacks = 'reader'))
+    await $('#hubList').check()
+    await $('#hubListHelp').waitFor()
+    assert.match(await note.innerText(), /^This needs Tesseract, .+ FreeDive asks before each step\.$/)
+    await calls()
+    await $('#hubListHelp').click()
+    assert.deepEqual(await calls(), [{ op: 'openHelp', data: 'lists' }])
+    await $('#hubClose').click()
+    await page.evaluate(() => (window.lacks = ''))
+    await emit('hub')
+    await $('#hubListHelp').waitFor({ state: 'hidden' })
+    assert.equal(await note.innerText(), plain)
+    await $('#hubList').uncheck()
+    await $('#hubClose').click()
+    // Marks alone need no yes, so there is nothing to choose.
+    await emit('hub')
+    await $('#hubMore').click()
+    await $('#advanced summary').click()
+    await $('#guide').check()
+    assert(await $('#listBox').isHidden())
+    assert(await $('#listNote').isHidden())
+    console.log('list of steps OK')
+    await page.close()
+  }
   // Each check has a page of its own, so several can run side by side. Half of
   // the processor stays free, because the pages wait for real animations.
   const checks = [
@@ -248,6 +375,7 @@ try {
     checkDark,
     checkReason,
     checkClicks,
+    checkList,
     () => checkIncrementalUI(browser, origin, 'en'),
     () => checkIncrementalUI(browser, origin, 'zh'),
   ]

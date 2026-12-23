@@ -286,10 +286,11 @@ test('a damaged saved place is ignored', () => {
   }
 })
 
-test('the AI pointer can cross and click beside the pill, but never on it', async (t) => {
+// The pill together with the part that moves the pointer.
+function setupPointer(t) {
   const pass = clock(t)
   const display = { id: 1, scaleFactor: 1, bounds: { x: 0, y: 0, width: 1440, height: 900 }, workArea: area }
-  const { pill, state } = setup(t, { displays: [display] })
+  const { pill, state, draw } = setup(t, { displays: [display] })
   const spot = at(pill)
   // The user has just clicked Approve, so the pointer rests on the pill.
   let sample = { x: spot.x + 50, y: spot.y + 20, buttons: 0, esc: false, typing: false }
@@ -311,9 +312,14 @@ test('the AI pointer can cross and click beside the pill, but never on it', asyn
   t.after(() => control.close())
   pill.track(sample, { moved: true })
   assert.equal(state.ignore.at(-1), false)
-  const click = (step) =>
-    Promise.all([control.perform(step, { speed: 'fast' }, new AbortController().signal), pass(1000)])
+  const start = (step) => control.perform(step, { speed: 'fast' }, new AbortController().signal)
+  const click = (step) => Promise.all([start(step), pass(1000)])
   const to = (x, y) => ({ name: 'click', x: Math.round((x / 1440) * 1000), y: Math.round((y / 900) * 1000) })
+  return { pass, pill, draw, spot, presses, taken, start, click, to }
+}
+
+test('the AI pointer can cross and click beside the pill, but never on it', async (t) => {
+  const { spot, presses, taken, click, to } = setupPointer(t)
   await click(to(spot.x + 50, spot.y - 60))
   assert.deepEqual(
     presses,
@@ -326,4 +332,54 @@ test('the AI pointer can cross and click beside the pill, but never on it', asyn
   await assert.rejects(click(to(spot.x + 50, spot.y + 20)), /控制条遮挡/)
   assert.equal(presses.length, 2)
   assert.deepEqual(taken, [])
+})
+
+test('a click waits for the card that closes over its place, and no other click does', async (t) => {
+  const { pass, pill, draw, spot, presses, taken, start, click, to } = setupPointer(t)
+  const under = to(spot.x + 50, spot.y - 60)
+  const beside = to(100, 100)
+  const card = { width: WIDEST, height: 200 }
+  const fly = () => {
+    const { pill: big } = pill
+    pill.answered()
+    pill.layout({ pill: big, mask: big, moving: true })
+  }
+  draw(card)
+  await assert.rejects(click(under), /控制条遮挡/, 'an open question is no reason to wait')
+  assert.equal(presses.length, 0)
+
+  fly()
+  await click(beside)
+  assert.equal(presses.length, 2, 'nothing covers this place')
+  presses.length = 0
+
+  draw(card)
+  fly()
+  const waiting = start(under)
+  await pass(460)
+  assert.equal(presses.length, 0, 'the card is still closing')
+  draw()
+  await pass(100)
+  await waiting
+  assert.equal(presses.length, 2)
+  presses.length = 0
+
+  // A drag waits as well, if the card is over its way.
+  draw(card)
+  fly()
+  const drag = start({ ...beside, name: 'drag', x2: under.x, y2: under.y })
+  await pass(300)
+  assert.deepEqual([presses.length, pill.closes()], [0, true])
+  draw()
+  assert.equal(pill.closes(), false)
+  await pass(3000)
+  await drag
+  assert.equal(presses.length, 2)
+  presses.length = 0
+
+  // A page that never answers cannot hold a click for long, and the pill is still safe.
+  draw(card)
+  fly()
+  await assert.rejects(Promise.all([start(under), pass(1100)]), /控制条遮挡/)
+  assert.deepEqual([presses.length, taken], [0, []])
 })

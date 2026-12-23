@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readBoxes, mergeBoxes } from '../desktop/ocr.mjs'
+import { readBoxes, mergeBoxes, resolveLabel } from '../desktop/ocr.mjs'
 import { screenRows, resolveTextActions, textPlan } from '../desktop/text-model.mjs'
+import { caution } from '../src/actions.mjs'
 
 const sample =
   '1\t1\t0\t0\t0\t0\t0\t0\t800\t560\t-1\t\n5\t1\t4\t1\t1\t1\t168\t362\t39\t13\t97\tSave\n5\t1\t4\t1\t1\t2\t214\t363\t33\t12\t97\tnote'
@@ -14,6 +15,15 @@ test('resolved references stay bound to the observed controls', () => {
   const raw = JSON.stringify({ actions: [{ name: 'click', target: 't0', x: 900, y: 900 }] })
   assert.deepEqual(resolveTextActions(raw, targets), [{ name: 'click', x: 259, y: 658 }])
   assert.throws(() => resolveTextActions(raw, {}))
+})
+test('a named button in a risky question is marked, whatever its name is', () => {
+  const at = (text, i) => ({ text, x: 100 * i, y: 500, width: 50, height: 20 })
+  const find = (label, ...texts) => resolveLabel({ label, gesture: 'click' }, texts.map(at))[caution]
+  assert.equal(find('Keep', 'Delete 3 files?', 'Keep', 'Delete'), 'confirm')
+  assert.equal(find('Keep', 'Your files', 'Keep', 'Open'), undefined)
+  // The mark is no word of the step, so no app and no model ever sees it.
+  const step = resolveLabel({ label: 'Keep', gesture: 'click' }, ['Delete 3 files?', 'Keep'].map(at))
+  assert.deepEqual(Object.keys(step), ['name', 'x', 'y', 'review'])
 })
 test('text planner sends labels only and never attaches a screen', async () => {
   const actions = await textPlan(

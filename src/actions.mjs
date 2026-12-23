@@ -45,6 +45,9 @@ export const ocrTarget = Symbol('OCR target')
 // Set when the accessibility tree, not OCR, found the label. The check after
 // hovering then asks the same source, so the two readings are comparable.
 export const treeTarget = Symbol('accessibility target')
+// Why this step needs its own yes: a key of `reasons` in risk.mjs. Set when the
+// screen shows a risky question, or when a check of the step found a risk.
+export const caution = Symbol('caution')
 
 export const visibleOnly = new Set(['mark', 'arrow', 'draw', 'clear', 'wait', 'done'])
 const pointerActions = new Set(['move', 'click', 'doubleClick', 'rightClick', 'drag', 'mark', 'arrow'])
@@ -125,6 +128,7 @@ export function action(input) {
   if (input.review) a.review = string(input.review, 160)
   if (input[ocrTarget]) a[ocrTarget] = input[ocrTarget]
   if (input[treeTarget]) a[treeTarget] = true
+  if (input[caution]) a[caution] = input[caution]
   return a
 }
 
@@ -165,29 +169,41 @@ export function toPoint({ x, y }, rect) {
   }
 }
 
+const verbs = {
+  click: '点击',
+  doubleClick: '双击',
+  rightClick: '右击',
+  move: '移动',
+  drag: '拖动',
+  mark: '标注',
+  arrow: '画箭头',
+  draw: '绘制',
+  clear: '清除标注',
+  wait: '等待',
+}
+
 export function describe(a) {
-  const names = {
-    click: '点击',
-    doubleClick: '双击',
-    rightClick: '右击',
-    move: '移动',
-    drag: '拖动',
-    mark: '标注',
-    arrow: '画箭头',
-    draw: '绘制',
-    clear: '清除标注',
-    wait: '等待',
-  }
   if (a.name === 'type') return '输入 “' + a.text + '”'
   if (a.name === 'key') return '按下 ' + a.key
   if (a.name === 'scroll') return a.dy > 0 ? '向下滚动' : '向上滚动'
   if (a.name === 'done') return a.text
   return (
-    names[a.name] +
+    verbs[a.name] +
     (a.x == null ? '' : ' (' + a.x + ', ' + a.y + ')') +
     (a.x2 == null ? '' : ' → (' + a.x2 + ', ' + a.y2 + ')') +
     (a.label ? ' · ' + a.label : '')
   )
+}
+
+// What a step does, also when its name has still to be found on the screen.
+export const gesture = (a) => (a.name === 'locate' ? a.gesture : a.name)
+
+// One line in the question about a list. A name says more than a position. `seen`
+// is the name that stands at that position now.
+export function stepText(a, seen = '') {
+  const name = a.name === 'locate' ? a.label : a[ocrTarget] || seen
+  if (!name || a.x2 != null) return describe(a)
+  return verbs[gesture(a)] + ' “' + (name.length > 40 ? name.slice(0, 39).trimEnd() + '…' : name) + '”'
 }
 
 export function needsReview(a, config) {

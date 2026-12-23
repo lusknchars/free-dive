@@ -58,6 +58,7 @@ export function executionSettings(options, config, textVerifier = false, fastDec
     verifyGoal: !!(options.verifyGoal && textVerifier && provider.textOnly && !options.guide),
     reviseGoal: !!(vision && !options.guide && (provider.textOnly || fastDecision)),
     fastClicks: desktop && !dual && options.fastClicks === true,
+    approveList: desktop && options.approveList === true,
     countdown: !dual && options.countdown !== false,
   }
   settings.incremental = vision && !settings.verifyGoal && (options.incremental ?? native) === true
@@ -69,6 +70,8 @@ export function executionSettings(options, config, textVerifier = false, fastDec
     !settings.guide &&
     options.prelocate === true
   if (settings.continuous) settings.fastClicks = settings.countdown = false
+  // One yes for a list still asks before a risky click. The other switch does not.
+  if (settings.approveList) settings.fastClicks = false
   return settings
 }
 

@@ -8,6 +8,7 @@ Object.defineProperty(globalThis, 'location', { value: { search: '?lang=en' }, c
 Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => 'en' }, configurable: true })
 const { en, t } = await import('../ui/language.mjs')
 const { keyCap } = await import('../ui/words.mjs')
+const { reasons } = await import('../src/risk.mjs')
 
 const root = join(import.meta.dirname, '..')
 const han = /[\u4e00-\u9fff]/
@@ -61,6 +62,11 @@ test('the English page translates every Chinese error raised by the desktop proc
     [],
     'Add these messages to the translations table in ui/words.mjs',
   )
+})
+
+test('a question about a list and each reason to ask alone have an English text', () => {
+  for (const reason of Object.values(reasons)) assert.match(t(reason), /^[A-Z][ -~]+\.$/)
+  assert.equal(t('执行这 5 步？'), 'Do these 5 steps?')
 })
 
 test('HTTP failures keep their status code in English', () => {

@@ -163,6 +163,30 @@ test('Windows checks ownership before restoring focus and rejects its own window
   assert.deepEqual(env.batches, [])
 })
 
+test('Windows knows its own password fields', () => {
+  const { env, driver, api } = fixture()
+  const PASSWORD = 0x50010020 // the style that the system gives to such a field
+  let style = 0x50010080
+  api.style = (hwnd) => (assert.equal(hwnd, env.focused), style)
+  assert.equal(driver.secure(), false)
+  style = PASSWORD
+  for (const [kind, secure] of [
+    ['Edit', true],
+    ['RichEdit50W', true],
+    ['WindowsForms10.EDIT.app.0.141b42a_r6_ad1', true],
+    ['Button', false], // Here the same bit means something else.
+  ]) {
+    env.kind = kind
+    assert.equal(driver.secure(), secure, kind)
+  }
+  env.kind = 'Edit'
+  env.focused = 0n
+  assert.equal(driver.secure(), false)
+  env.focused = 101n
+  driver.close()
+  assert.equal(driver.secure(), false)
+})
+
 test('Windows shortcuts send one approved chord and release keys in reverse order', () => {
   const { env, driver } = fixture()
   driver.key('primary+shift+z')

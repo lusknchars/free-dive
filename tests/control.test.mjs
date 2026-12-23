@@ -199,6 +199,20 @@ test('Control lets the driver explain the last input before keys and text', asyn
   assert.deepEqual(state.events.at(-1), ['key', 'enter'])
 })
 
+test('Control knows where the pointer is, unless it is on the pill or outside the selection', (t) => {
+  const { state, control } = harness(t, { callbacks: { region: { x: 0, y: 0, width: 500, height: 500 } } })
+  const at = (x, y) => {
+    state.sample = { ...state.sample, x, y }
+    control.observe()
+    const point = control.pointer()
+    return point && [point.x, point.y]
+  }
+  assert.deepEqual(at(200, 200), [200, 200])
+  assert.equal(at(450, 40), null) // on the pill
+  assert.equal(at(700, 200), null)
+  assert.deepEqual(at(300, 300), [300, 300])
+})
+
 test('Control tells the driver what a person does in the window of FreeDive', (t) => {
   let own = 0
   const { control } = harness(t, { driver: { own: () => own++ } })

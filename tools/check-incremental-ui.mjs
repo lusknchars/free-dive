@@ -103,7 +103,9 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert(!(await $('launchPrelocate').isChecked()))
   await emit('voiceToggle')
   assert(
-    await page.evaluate(() => window.calls.every((op) => ['boot', 'anchors', 'installVoice'].includes(op))),
+    await page.evaluate(() =>
+      window.calls.every((op) => ['boot', 'approveList', 'anchors', 'installVoice'].includes(op)),
+    ),
   )
   await $('launchStart').click()
   await page.waitForSelector('body.desktop')

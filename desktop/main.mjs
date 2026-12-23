@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { delay, ocrTarget, treeTarget } from '../src/actions.mjs'
+import { caution, delay, ocrTarget, toPoint, treeTarget } from '../src/actions.mjs'
 import { checkReplan, checkRisk, confirmListSelection, stepEvidence, createDecider, decideSpeech, decisionReviewer, expectedEffect, routeSpeech } from './dual-brain.mjs'
 import { decisionProvider, developmentDecisions } from './decision-provider.mjs'
 import { DuplexPreview } from './duplex-preview.mjs'
@@ -18,7 +18,7 @@ import { viewport } from '../src/viewport.mjs'
 import { canvasGoal, canvasGoalMet, paletteNames } from '../src/canvas-state.mjs'
 import { Session, defaults } from '../src/session.mjs'
 import { StalePlan } from '../src/planning-turn.mjs'
-import { snapshot, visualEvidence, compareEvidence, inspectTarget, selectionPanels, revalidateAction } from './capture.mjs'
+import { closeUps, snapshot, visualEvidence, compareEvidence, inspectTarget, selectionPanels, revalidateAction } from './capture.mjs'
 import { VisualStream } from './visual-stream.mjs'
 import { watchPlanning } from './planning-watch.mjs'
 import { VoiceFlow, literalClicks } from './voice-flow.mjs'
@@ -37,13 +37,14 @@ import {
   resolveLabel,
 } from './ocr.mjs'
 import { SystemOcr, textReaders } from './system-ocr.mjs'
+import { createStepCheck, listGap, pixelReader } from './step-check.mjs'
 import { screenRows, textPlan } from './text-model.mjs'
 import { executionSettings, nativePlanner as createNativePlanner, visualReviewer } from './native-route.mjs'
 import { landmarks } from './landmarks.mjs'
 import { indexDeepSeek } from './deepseek-vision.mjs'
 import { ControlIndex } from './control-index.mjs'
 import { createGoalVerifier, nativeGoalVerifier, planWithGoalCheck, requiresSave } from './goal-check.mjs'
-import { MAC_SETTINGS_URLS, runDoctor } from './doctor.mjs'
+import { MAC_SETTINGS_URLS, runDoctor, tesseractLanguages } from './doctor.mjs'
 import { modelFiles } from './speech.mjs'
 import { startBridge } from './bridge.mjs'
 import { sameWindowUrl } from './window-policy.mjs'
@@ -188,6 +189,8 @@ let away = '' // The pill left by itself: 'sleep', 'lock' or 'display'.
 let wanted = null // What to do as soon as the pill can be seen.
 let ask = null // An AI app that waits for a yes.
 const jobs = createJobs() // What AI apps have sent.
+let lists = false // One yes for a whole list of steps. Only the user's own switch sets this.
+let listsWork = false // This computer can read its screen well enough for that.
 let pageLang = 'en'
 let comeback, tray
 let win,
@@ -200,6 +203,20 @@ let win,
   voiceShortcut = ''
 const speech = new SpeechPool()
 const ocr = createOcrReader(readers.screen)
+const stepCheck = createStepCheck({
+  // Without the permission, macOS would open its question at every look.
+  ready: () =>
+    listsWork &&
+    !readers.slow &&
+    (process.platform !== 'darwin' || systemPreferences.getMediaAccessStatus('screen') === 'granted'),
+  place: (a) => toPoint(a, control.area),
+  pointer: () => control.pointer(),
+  closeUps: (points, signal) => closeUps(electron, control, pill, points, signal),
+  screenWords: async (signal) =>
+    (await ocr.scan(await image(signal), signal, config.ocrLang)).map((o) => o.text),
+  read: pixelReader(nativeImage, readers, () => config.ocrLang),
+  secure: () => host.secureField(),
+})
 let mic = false,
   openedMicAt = -Infinity,
   utteranceId = 0,
@@ -702,7 +719,10 @@ const host = {
     const risk = await (task.reviewer?.preparedRisk?.(a, scene) ??
       checkRisk(fastDecider, { action: a, scene, signal, activity: task.activity }))
     signal.throwIfAborted()
-    if (risk !== 'low' && !a.review) a.review = fastProvider.name + (risk === 'needs_review' ? ' · 需确认' : ' · 风险待确认')
+    if (risk !== 'low') {
+      a[caution] = 'confirm'
+      a.review ||= fastProvider.name + (risk === 'needs_review' ? ' · 需确认' : ' · 风险待确认')
+    }
     return a
   },
   async revalidatePlan(a, task, signal) {
@@ -934,10 +954,15 @@ const host = {
     await request('perform', { action: a, speed: cfg.speed }, signal)
     timing(a.name, started)
   },
-  preview(a) {
+  // One yes for a whole list of steps: what is at their places? See step-check.mjs.
+  survey: (a, steps, signal) => unmarked(signal, () => stepCheck.survey(a, steps, signal)),
+  stepRisk: (a, step, seen, signal) => unmarked(signal, () => stepCheck.stepRisk(a, step, seen, signal)),
+  secureField: () => control?.driver.secure?.() === true,
+  preview(a, steps) {
     // Ask for the permission now, not after the user has approved the click.
     if (!session.config.guide) control?.driver.ready?.()
-    if (a.x != null)
+    if (steps) previewList(steps)
+    else if (a.x != null)
       mark({
         name: 'mark',
         x: a.x,
@@ -961,7 +986,11 @@ const host = {
   exit: closeSession,
 }
 
+let asking = false // The pill has a card open: a question or a break.
 const session = new Session(host, (state) => {
+  const open = state.phase === 'review' || state.phase === 'paused'
+  if (asking && !open) pill?.answered()
+  asking = open
   const agent = jobs.follow(state, session.task)
   // A question from an AI app waits until FreeDive has nothing else to do.
   if (ask && control && restful(state.phase)) return showAsk()
@@ -980,8 +1009,53 @@ const session = new Session(host, (state) => {
   )
 })
 
+// Until when a picture of the screen can have FreeDive's own marks in it.
+const inked = { preview: 0, lasting: 0 }
 function mark(a) {
-  if (overlay && !overlay.isDestroyed()) overlay.webContents.send('mark', a)
+  if (!overlay || overlay.isDestroyed()) return
+  overlay.webContents.send('mark', a)
+  const soon = performance.now() + 60
+  if (a.preview) inked.preview = Infinity
+  else if (a.name === 'clear') inked.preview = inked.lasting = soon
+  else if (a.name === 'clearPreview') inked.preview = Math.min(inked.preview, soon)
+  else if (a.name !== 'hide') inked.lasting = soon + 12000
+}
+
+// A mark can cover the name of a button, and its label can look like one. So can a
+// card that still closes after the user's answer.
+async function unmarked(signal, look) {
+  while (pill.closes()) await delay(16, signal)
+  mark({ name: 'hide', on: true })
+  try {
+    const left = Math.max(inked.preview, inked.lasting) - performance.now()
+    if (left > 0) await delay(Math.min(60, left), signal)
+    return await look()
+  } finally {
+    mark({ name: 'hide', on: false })
+  }
+}
+
+// A ring at the place of each step in the list, with its number there.
+function previewList(steps) {
+  const { width, height } = control.area
+  const rings = []
+  steps.forEach(({ x, y }, i) => {
+    if (x == null) return
+    const near = rings.find((o) => Math.hypot((o.x - x) * width, (o.y - y) * height) < 8000)
+    if (near) near.label += ', ' + (i + 1)
+    else rings.push({ x, y, label: String(i + 1) })
+  })
+  const size = (all) => (30 / all) * 1000
+  for (const ring of rings)
+    mark({
+      name: 'mark',
+      ...ring,
+      shape: 'circle',
+      width: size(width),
+      height: size(height),
+      color: 'amber',
+      preview: true,
+    })
 }
 
 // Only opt-in OCR can use a speculative frame. Neither the partial text
@@ -1260,6 +1334,7 @@ function makePanel() {
   win.setAlwaysOnTop(true, 'floating')
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
   pill.open()
+  inked.preview = inked.lasting = 0
   overlay = new BrowserWindow({
     ...control.area,
     frame: false,
@@ -1411,9 +1486,13 @@ function showAsk() {
     ask: true,
     countdownMs: 0,
     text: zh ? `${callAgent(ask.name)} 想使用 FreeDive` : `${ask.name} wants to use FreeDive`,
-    review: zh
-      ? '它可以查看你的主屏并提出操作。每次点击都会先问你。'
-      : 'It can see your main screen and suggest steps. You approve every click.',
+    review: lists
+      ? zh
+        ? '它可以查看你的主屏并提出操作。点击和输入都要先经你同意。'
+        : 'It can see your main screen and suggest steps. Nothing is clicked or typed before your yes.'
+      : zh
+        ? '它可以查看你的主屏并提出操作。每次点击都会先问你。'
+        : 'It can see your main screen and suggest steps. You approve every click.',
   })
 }
 async function answerAsk(yes) {
@@ -1460,7 +1539,7 @@ function labelTray() {
 }
 
 async function configure(options, notify = true) {
-  const settings = executionSettings(options, config, !!goalVerifier, !!fastDecider)
+  const settings = executionSettings({ ...options, approveList: lists && listsWork }, config, !!goalVerifier, !!fastDecider)
   if (app.isPackaged && ((settings.brain === 'dual' && ['proxy', 'jev-proxy'].includes(base.dualDecider)) ||
       (options.verifyGoal && base.goalDecider === 'jev-proxy')))
     throw Error('安装版不支持内部决策代理。使用 Jev 请选择 jev 并设置 TYPESAFE_API_KEY')
@@ -1615,7 +1694,9 @@ function carryOut(agent, goal, submit) {
   mayAct()
   supersedeSpeech()
   const job = jobs.begin(agent, goal, submit)
-  return { ...session.state, job }
+  // The names that FreeDive has read are for the user only.
+  const { steps, ...state } = session.state
+  return { ...state, job }
 }
 
 async function openBridge(port, token) {
@@ -1630,6 +1711,7 @@ async function openBridge(port, token) {
       phase: session.state.phase,
       waiting: !!ask,
       job: jobs.view(),
+      ...(session.config.approveList && { lists }),
     }),
     start({ agent }) {
       if (!control) askAgent(agent || 'An AI app')
@@ -1700,6 +1782,8 @@ const HELP_PAGES = {
   openrouter: 'https://openrouter.ai/keys',
   ollama: 'https://ollama.com/download',
   lmstudio: 'https://lmstudio.ai',
+  lists: 'https://github.com/lusknchars/free-dive/blob/main/docs/getting-started.md#lists',
+  listsZh: 'https://github.com/lusknchars/free-dive/blob/main/docs/getting-started.zh-CN.md#lists',
 }
 
 const agentServer = () => serverCommand({ execPath: process.execPath, root, file: agentFile })
@@ -1830,6 +1914,23 @@ function register() {
             open: (link) => shell.openExternal(link),
             copy: (text) => clipboard.writeText(text),
           })
+        case 'approveList': {
+          lists = data === true
+          session.setApproveList(lists && !!control)
+          if (lists && pillSettings) pillSettings = { ...pillSettings, fastClicks: false }
+          if (!lists) return ''
+          // The card tells the user what this computer lacks for it.
+          const gap = await listGap(
+            app.getPreferredSystemLanguages()[0],
+            config.ocrLang,
+            systemOcr && !intelMac ? null : tesseractLanguages,
+          )
+          listsWork = !gap
+          // The pill may have started while FreeDive looked for Tesseract. With a gap,
+          // every step asks as it does without the switch.
+          session.setApproveList(lists && listsWork && !!control)
+          return gap
+        }
         case 'openHelp':
           if (typeof data === 'string' && Object.hasOwn(HELP_PAGES, data)) await shell.openExternal(HELP_PAGES[data])
           break

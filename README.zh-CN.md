@@ -18,7 +18,7 @@
   <br><sub>真实的小条，背景为纯色。其中的指令是为展示每一步而编的示例。</sub>
 </p>
 
-> **0.6.1 新功能：** 按名称点击最快提速到两倍，Mac 读取屏幕文字不再需要额外安装程序。0.6.0 带来了悬浮小条、[一行命令接入任意 AI 智能体](#agents)和深色界面。[更新内容](CHANGELOG.md) · [升级方法](docs/packaging.md#update)
+> **0.7.0 新功能：** 一次同意即可执行[整个步骤列表](docs/getting-started.zh-CN.md#lists)，需要你自己打开。发送、删除、付款和密码仍会每次询问。0.6.1 让按名称点击最快提速到两倍，0.6.0 带来了悬浮小条、[一行命令接入任意 AI 智能体](#agents)和深色界面。[更新内容](CHANGELOG.md) · [升级方法](docs/packaging.md#update)
 >
 > **覆盖常见桌面系统的安装包：** Intel 与 Apple 芯片 Mac、x64 与 Arm 版 Windows、x64 与 Arm64 版 Linux。
 
@@ -53,7 +53,7 @@ claude mcp add --scope user free-dive -- npx -y --allow-remote=all https://githu
 <p align="center"><img src="docs/media/ask-zh.png" width="448" alt="小条询问：Claude Code 想使用 FreeDive。它可以查看你的主屏并提出操作。每次点击都会先问你。以后再说，或允许。"></p>
 
 - **先问你。** 小条会显示是哪个应用想使用 FreeDive。点 **允许** 之前，不会分享任何内容。允许后，主屏截图会发给该应用和它背后的 AI 服务。
-- **每次点击和输入都由你确认。** 移动鼠标即可暂停，按 **Esc** 停止。
+- **每次点击和输入都由你确认。** 步骤较多时，可以打开[一次同意整个列表](docs/getting-started.zh-CN.md#lists)（默认关闭）。移动鼠标即可暂停，按 **Esc** 停止。
 - **电脑上还没有 FreeDive？** 智能体会提出帮你安装，等你同意后才开始。
 - **没有 Node.js？** 这行命令需要 Node.js 20.3 或更高版本。没有的话，点小条上的降落伞，在那里选择你的应用。
 
@@ -103,12 +103,13 @@ FreeDive 能操作普通桌面软件，不需要专门的画布或插件。视�
 
 ## 与 Open Skydive 的区别
 
-| | Open Skydive 0.4.0 | FreeDive 0.6.1 |
+| | Open Skydive 0.4.0 | FreeDive 0.7.0 |
 | --- | --- | --- |
 | 打开就是悬浮小条，没有设置窗口 | — | ✓ |
 | 一行命令接入 AI 智能体，无需下载源码 | — | ✓ |
 | 深色界面 | — | ✓ |
 | Mac 上读取屏幕文字无需额外程序 | — | ✓ |
+| 一次同意整个步骤列表，发送、删除、付款和密码仍单独询问 | — | ✓ |
 | Mac · Apple 芯片安装包 | ✓ | ✓ |
 | Mac · Intel 安装包 | — | ✓ |
 | Windows · x64 安装包 | ✓ | ✓ |

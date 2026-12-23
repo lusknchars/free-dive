@@ -4,6 +4,8 @@ import { delay, keys } from '../src/actions.mjs'
 const GUI_THREAD_INFO_SIZE = 72 // Win64 GUITHREADINFO
 const MOVE_POINT_SIZE = 24 // Win64 MOUSEMOVEPOINT
 const MOVE_POINTS = 64 // the most that Windows keeps
+const GWL_STYLE = -16
+const ES_PASSWORD = 0x20
 
 export const SM_XVIRTUALSCREEN = 76
 export const SM_YVIRTUALSCREEN = 77
@@ -51,6 +53,7 @@ function user32() {
   const lastInput = lib.func('int GetLastInputInfo(void *)')
   const guiThread = lib.func('int GetGUIThreadInfo(uint32_t, void *)')
   const className = lib.func('int GetClassNameW(uintptr_t, void *, int)')
+  const style = lib.func('int GetWindowLongW(uintptr_t, int)')
   const cursorPos = lib.func('int GetCursorPos(void *)')
   const history = lib.func('int GetMouseMovePointsEx(uint32_t, void *, void *, int, uint32_t)')
   const ask = lib.func('intptr_t SendMessageTimeoutW(uintptr_t, uint32_t, uintptr_t, void *, uint32_t, uint32_t, void *)')
@@ -75,6 +78,7 @@ function user32() {
       )
     },
     kind: (hwnd) => name.toString('utf16le', 0, className(hwnd, name, name.length / 2) * 2),
+    style: (hwnd) => style(hwnd, GWL_STYLE),
     // Both coordinates as one number, only to see whether the pointer has moved.
     pointer: () => (cursorPos(spot), spot.readBigInt64LE()),
     // Whether the mouse moved at this time. A hand that rests on it often moves
@@ -298,6 +302,11 @@ export function openWindows({ screen }, _display, api = user32(), now = () => pe
   return {
     foreground,
     focus: () => (closed ? null : api.focus()),
+    // The password fields of Windows itself. Browsers and new apps draw their own.
+    secure() {
+      const field = !closed && api.focus()
+      return !!field && /edit/i.test(api.kind(field)) && !!(api.style(field) & ES_PASSWORD)
+    },
     activate(target) {
       const hwnd = BigInt(target.split(':')[0])
       // A stale window handle can be reused by a different process.

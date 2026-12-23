@@ -2,6 +2,18 @@
 
 FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive) 0.4.0 (commit `cc2df15`). This file lists what FreeDive changes. For earlier history, see the Open Skydive repository.
 
+## 0.7.0 · one yes for a whole list
+
+**Updating?** Install the new version over the old one. All your settings stay. On a Mac, quit FreeDive first. macOS may ask for its permissions again. [Steps for each system](https://github.com/lusknchars/free-dive/blob/main/docs/packaging.md#update)
+
+- **One yes can cover a whole list of steps.** Click the parachute and switch on **Approve a whole list at once**. When several steps come together, from an AI app or from your own words, the pill shows them all, and you click **Approve all** once. This is off until you turn it on. [How it works](https://github.com/lusknchars/free-dive/blob/main/docs/getting-started.md#lists)
+- **Some steps still ask every time:** sending, sharing, deleting, paying, passwords and codes, buttons that confirm something, and keys such as Enter that can do the same. The list marks them with “asks again”.
+- **FreeDive looks before each click that your yes covers.** It reads the words at that place, on your computer. It asks you after all if the place has changed, or if it cannot tell what is there.
+- **AI apps know about it.** While the option is on, FreeDive asks them to send steps that belong together in one call. They can also mark a step that sends or buys something, and that step always asks. No AI app can turn the option on.
+- **Tesseract is found at once.** After you install it, FreeDive needs no restart any more. There is a [short guide](https://github.com/lusknchars/free-dive/blob/main/docs/packaging.md#tesseract) for each system.
+
+Windows and Macs with an Intel chip need Tesseract for the new option. On Debian and Ubuntu it normally comes with FreeDive. Without it, FreeDive asks before each step as before, and the switch says so.
+
 ## 0.6.1 · faster clicks
 
 **Updating?** Install the new version over the old one. All your settings stay. On a Mac, quit FreeDive first. macOS may ask for its permissions again. [Steps for each system](https://github.com/lusknchars/free-dive/blob/main/docs/packaging.md#update)
