@@ -8,6 +8,7 @@ import { execFile, fork, spawn } from 'node:child_process'
 import { appendFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync } from 'node:fs'
 import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -21,6 +22,7 @@ import { matchingLabels, readBoxes, recognize } from '../desktop/ocr.mjs'
 import { SystemOcr } from '../desktop/system-ocr.mjs'
 import { openWindows } from '../desktop/windows.mjs'
 import { openX11 } from '../desktop/x11.mjs'
+import { toPoint } from '../src/actions.mjs'
 import { mcpFiles, unpack } from './build-mcp.mjs'
 import { manifest, sha256 } from './stage-app.mjs'
 
@@ -115,6 +117,17 @@ async function point({ x, y }, press = false) {
   }
 }
 
+// The program whose window is at this point of a Windows screen.
+function ownerOf({ x, y }) {
+  const koffi = createRequire(import.meta.url)('koffi')
+  const user = koffi.load('user32.dll')
+  const at = user.func('uintptr_t WindowFromPoint(int64_t)')
+  const pid = [0]
+  const [left, top] = [x, y].map((value) => BigInt(Math.round(value * scale)))
+  user.func('uint32_t GetWindowThreadProcessId(uintptr_t, _Out_ uint32_t *)')(at((top << 32n) | left), pid)
+  return pid[0]
+}
+
 async function open(program, folder, args = [], more = {}) {
   const options = [`--user-data-dir=${folder}`, ...(mac ? ['--use-mock-keychain'] : []), ...args]
   const env = { ...process.env, ...more }
@@ -132,11 +145,34 @@ async function open(program, folder, args = [], more = {}) {
     const { x, y, width, height } = screen.getPrimaryDisplay().workArea
     return { x: x + Math.round(width / 2), y: y + Math.round(height / 4) }
   })
+  // During a question, FreeDive has a ring where each click will go, also on a screen with a taskbar.
+  const ringed = async (steps) => {
+    const layer = app.windows().find((one) => one.url().endsWith('/overlay.html'))
+    const whole = await app.evaluate(({ screen }) => screen.getPrimaryDisplay().bounds)
+    const at = await (await app.browserWindow(layer)).evaluate((win) => win.getContentBounds())
+    const boxes = (all) => all.map((ring) => ring.getBoundingClientRect().toJSON())
+    const rings = (await layer.locator('.preview ellipse').evaluateAll(boxes)).map((box) => ({
+      x: at.x + box.x + box.width / 2,
+      y: at.y + box.y + box.height / 2,
+    }))
+    const places = steps.filter((step) => step.x != null).map((step) => toPoint(step, whole))
+    const right = (p, i) => Math.abs(rings[i].x - p.x) < 2 && Math.abs(rings[i].y - p.y) < 2
+    assert.ok(rings.length === places.length && places.every(right), JSON.stringify({ rings, places, at, whole }))
+    if (places.length) say(`${places.length} of ${places.length} rings are where the clicks will go`)
+  }
+  // And its question is above all other windows. Windows can put it behind them.
+  const above = async () => {
+    if (!windows) return
+    const pill = await place('#pill')
+    await point(pill) // The pill lets clicks through until the pointer is on it.
+    const own = await app.evaluate(() => process.pid) // app.process() is only the shell that starts it.
+    assert.equal(ownerOf(pill), own, 'Another window covers the pill')
+  }
   const close = async () => {
     await app.close()
     assert.deepEqual(errors, [])
   }
-  return { page, place, middle, close }
+  return { page, place, middle, ringed, above, close }
 }
 
 async function clearScreen() {
@@ -391,7 +427,7 @@ async function write(program) {
   const text = 'Written by an AI app through FreeDive: 3 cafés (100 %) ✓'
   const copied = 'Copied by a person before that: 2 cafés ✓'
   writeFileSync(note, '')
-  const { page, press, call, leave, close } = await letIn(program, join(work, 'write'))
+  const { page, press, call, leave, ringed, above, close } = await letIn(program, join(work, 'write'))
   const editor = await edit(note)
   async function step(goal, action) {
     let ended = null
@@ -400,6 +436,8 @@ async function write(program) {
     if (!ended) {
       await pause(900)
       await picture(goal.toLowerCase().replaceAll(' ', '-'))
+      await above()
+      await ringed([action])
       await press('#allow')
     }
     const { error, data } = await result
@@ -473,7 +511,7 @@ async function list(program) {
   if (mac) return
 
   // It stays on after a restart.
-  const { page, press, call, leave, close } = await letIn(program, folder)
+  const { page, press, call, leave, ringed, above, close } = await letIn(program, folder)
   const file = join(work, 'list.txt')
   const typed = 'one yes for four steps'
   const names = ['Preview', 'Rename', 'Send']
@@ -509,14 +547,18 @@ async function list(program) {
       const large = await page.evaluate(enlarge, (await call('freedive_observe')).image)
       const [preview, rename, send] = placesOf(names, await recognize(large, AbortSignal.timeout(30_000)))
       const keys = [{ name: 'type', text: typed }, { name: 'key', key: 'primary+s' }]
-      const result = act('Change the note', [preview, rename, ...keys, send])
+      const steps = [preview, rename, ...keys, send]
+      const result = act('Change the note', steps)
       await asked('Do these 5 steps?')
       assert.deepEqual(await again(), [false, false, false, false, true])
       await picture('one-yes-for-a-list')
+      await above()
+      await ringed(steps)
       await press('#allow')
       const yes = performance.now()
       const next = await asked('This can send something')
       await picture('sending-asks-again')
+      await ringed([send])
       const saved = readFileSync(file, 'utf8')
       assert.ok(saved.includes(typed), saved)
       assert.equal(saved.replace(typed, '').trimEnd(), text.trimEnd())

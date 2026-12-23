@@ -1,4 +1,4 @@
 const { contextBridge, ipcRenderer } = require('electron')
 contextBridge.exposeInMainWorld('overlay', {
-  listen: (callback) => ipcRenderer.on('mark', (_, action) => callback(action)),
+  listen: (callback) => ipcRenderer.on('mark', (_, action, area) => callback(action, area)),
 })

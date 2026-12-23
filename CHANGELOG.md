@@ -11,6 +11,7 @@ FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive)
 - **FreeDive looks before each click that your yes covers.** It reads the words at that place, on your computer. It asks you after all if the place has changed, or if it cannot tell what is there.
 - **AI apps know about it.** While the option is on, FreeDive asks them to send steps that belong together in one call. They can also mark a step that sends or buys something, and that step always asks. No AI app can turn the option on.
 - **Tesseract is found at once.** After you install it, FreeDive needs no restart any more. There is a [short guide](https://github.com/lusknchars/free-dive/blob/main/docs/packaging.md#tesseract) for each system.
+- **Marks in the right place on Windows.** The rings that show where a click will go sat a little too high on a screen with a taskbar. The clicks themselves were right.
 
 Windows and Macs with an Intel chip need Tesseract for the new option. On Debian and Ubuntu it normally comes with FreeDive. Without it, FreeDive asks before each step as before, and the switch says so.
 

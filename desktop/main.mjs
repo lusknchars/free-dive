@@ -1012,8 +1012,13 @@ const session = new Session(host, (state) => {
 // Until when a picture of the screen can have FreeDive's own marks in it.
 const inked = { preview: 0, lasting: 0 }
 function mark(a) {
-  if (!overlay || overlay.isDestroyed()) return
-  overlay.webContents.send('mark', a)
+  if (!control || !overlay || overlay.isDestroyed()) return
+  // Windows keeps this window off the taskbar, so the marks need the place of the whole
+  // screen in it. If it covered everything, Windows would take it for a full-screen app
+  // and put the taskbar, and all that floats with it, behind the other windows.
+  const { x, y, width, height } = control.area
+  const at = overlay.getContentBounds()
+  overlay.webContents.send('mark', a, { left: x - at.x, top: y - at.y, width, height })
   const soon = performance.now() + 60
   if (a.preview) inked.preview = Infinity
   else if (a.name === 'clear') inked.preview = inked.lasting = soon
@@ -1331,7 +1336,8 @@ function reveal() {
 
 function makePanel() {
   win.setResizable(false)
-  win.setAlwaysOnTop(true, 'floating')
+  // On Windows, a floating window is above the others only as long as the taskbar is.
+  win.setAlwaysOnTop(true, process.platform === 'win32' ? 'pop-up-menu' : 'floating')
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
   pill.open()
   inked.preview = inked.lasting = 0
