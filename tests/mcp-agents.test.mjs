@@ -156,6 +156,35 @@ test('a live step is answered with the way it ended', async (t) => {
   assert.deepEqual([status.connected, status.last_step.outcome], [true, 'refused'])
 })
 
+test('one yes can cover a list of steps from an AI app, but not the ones it flags', async (t) => {
+  const launcher = { open: async () => ({ desktop: (app.desktop = true), lists: true }) }
+  const { app, server, act } = await pair(t, { lists: true, desktop: false, launcher })
+  // The AI app hears of it before its first step. It cannot choose it.
+  const { note } = read(await server.runTool('freedive_observe'))
+  assert.match(note, /a whole list of steps at once/)
+  assert.ok(read(await server.runTool('freedive_status')).note.endsWith(note))
+
+  const order = { ...CLICK[0], x: 900, review: 'Places the order.\nIt costs 20 euros. ' + 'x'.repeat(200) }
+  const answer = act({ actions: [CLICK[0], { name: 'type', text: 'Ada' }, SCROLL[0], { ...CLICK[0], x: 100 }, order] })
+  const ask = () => until(() => app.session.state.phase === 'review' && app.session.state)
+  const { id, steps } = await ask()
+  assert.deepEqual(steps.map((line) => line.asks), [false, false, false, false, true])
+  app.answer(true)
+  const alone = await until(() => app.session.state.id !== id && ask())
+  assert.deepEqual(app.done, ['click', 'type', 'scroll', 'click'])
+  assert.equal(alone.steps, undefined)
+  assert.match(alone.review, /^Places the order\. It costs 20 euros\. x+$/)
+  app.answer(false)
+  const result = await answer
+  assert.equal(read(result).outcome, 'refused')
+  assert.doesNotMatch(JSON.stringify(result), /asks/)
+  assert.equal(app.done.length, 4)
+
+  const usual = await pair(t, { launcher: { open: async () => {} } })
+  assert.equal(read(await usual.server.runTool('freedive_observe')).note, undefined)
+  assert.match(read(await usual.server.runTool('freedive_status')).note, /approves each click/)
+})
+
 test('a step that takes longer is answered in time, and the status tells its end', async (t) => {
   const { app, server, act } = await pair(t, { waitMs: 60 })
   const open = read(await act({ command: 'click "Save"' }).catch(() => act({ actions: CLICK })))

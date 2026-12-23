@@ -8,25 +8,34 @@ export const TOKEN = 'a'.repeat(64)
 export const PICTURE =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
 
-export async function fakeApp({ perform = async () => {}, desktop = true, port = 0 } = {}) {
+export async function fakeApp({ perform = async () => {}, desktop = true, port = 0, lists = false } = {}) {
   const jobs = createJobs()
   const app = { desktop, waiting: false, asked: [], seen: [], marks: [], steps: [], done: [] }
+  // With one yes for a whole list, only the steps that are flagged ask alone here.
+  const flag = async (a) => a.review ?? ''
+  const survey = async (a, steps) => ({
+    risks: await Promise.all(steps.map((step, i) => flag(i ? step : a))),
+    names: steps.map(() => ''),
+    seen: new Map(),
+  })
   const act = async (a, _config, signal) => {
     await perform(a, signal)
     app.done.push(a.name)
   }
-  const session = new Session({ perform: act, plan: async () => [], focusToken: () => 1 }, (state) => {
+  const host = { perform: act, plan: async () => [], focusToken: () => 1, survey, stepRisk: flag }
+  const session = new Session(host, (state) => {
     const agent = jobs.follow(state, session.task)
     app.steps.push({ phase: state.phase, agent })
   })
-  session.config = { ...session.config, desktop: true, countdown: false, mode: 'local' }
+  session.config = { ...session.config, desktop: true, countdown: false, mode: 'local', approveList: lists }
   const mayAct = () => {
     if (!app.desktop) throw Error('控制已关闭')
   }
   const carryOut = (agent, goal, submit) => {
     mayAct()
     const job = jobs.begin(agent, goal, submit)
-    return { ...session.state, job }
+    const { steps, ...state } = session.state
+    return { ...state, job }
   }
   const bridge = await startBridge({
     port,
@@ -37,6 +46,7 @@ export async function fakeApp({ perform = async () => {}, desktop = true, port =
       phase: session.state.phase,
       waiting: app.waiting,
       job: jobs.view(),
+      ...(lists && { lists }),
     }),
     start: ({ agent }) => {
       app.asked.push(agent)
