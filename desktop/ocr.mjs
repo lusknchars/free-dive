@@ -161,7 +161,8 @@ export function readTsv(bytes, signal, language, mode) {
   signal.throwIfAborted()
   if (!/^[a-zA-Z0-9_+]{2,60}$/.test(language)) throw Error('Invalid OCR language')
   return new Promise((resolve, reject) => {
-    tesseract ??= findTesseract()
+    // Someone may install it while FreeDive runs, so only a place that is found stays.
+    if (!tesseract || tesseract === 'tesseract') tesseract = findTesseract()
     const child = execFile(
       tesseract,
       ['stdin', 'stdout', '-l', language, '--psm', mode, 'tsv'],

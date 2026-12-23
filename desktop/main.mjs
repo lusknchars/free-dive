@@ -37,7 +37,7 @@ import {
   resolveLabel,
 } from './ocr.mjs'
 import { SystemOcr, textReaders } from './system-ocr.mjs'
-import { createStepCheck, listGap, pixelReader, understands } from './step-check.mjs'
+import { createStepCheck, listGap, pixelReader } from './step-check.mjs'
 import { screenRows, textPlan } from './text-model.mjs'
 import { executionSettings, nativePlanner as createNativePlanner, visualReviewer } from './native-route.mjs'
 import { landmarks } from './landmarks.mjs'
@@ -190,6 +190,7 @@ let wanted = null // What to do as soon as the pill can be seen.
 let ask = null // An AI app that waits for a yes.
 const jobs = createJobs() // What AI apps have sent.
 let lists = false // One yes for a whole list of steps. Only the user's own switch sets this.
+let listsWork = false // This computer can read its screen well enough for that.
 let pageLang = 'en'
 let comeback, tray
 let win,
@@ -205,9 +206,9 @@ const ocr = createOcrReader(readers.screen)
 const stepCheck = createStepCheck({
   // Without the permission, macOS would open its question at every look.
   ready: () =>
+    listsWork &&
     !readers.slow &&
-    (process.platform !== 'darwin' || systemPreferences.getMediaAccessStatus('screen') === 'granted') &&
-    understands(app.getPreferredSystemLanguages()[0], config.ocrLang),
+    (process.platform !== 'darwin' || systemPreferences.getMediaAccessStatus('screen') === 'granted'),
   place: (a) => toPoint(a, control.area),
   pointer: () => control.pointer(),
   closeUps: (points, signal) => closeUps(electron, control, pill, points, signal),
@@ -1485,7 +1486,7 @@ function showAsk() {
     ask: true,
     countdownMs: 0,
     text: zh ? `${callAgent(ask.name)} 想使用 FreeDive` : `${ask.name} wants to use FreeDive`,
-    review: lists
+    review: lists && listsWork
       ? zh
         ? '它可以查看你的主屏并提出操作。点击和输入都要先经你同意。'
         : 'It can see your main screen and suggest steps. Nothing is clicked or typed before your yes.'
@@ -1710,7 +1711,7 @@ async function openBridge(port, token) {
       phase: session.state.phase,
       waiting: !!ask,
       job: jobs.view(),
-      ...(lists && { lists }),
+      ...(lists && listsWork && { lists }),
     }),
     start({ agent }) {
       if (!control) askAgent(agent || 'An AI app')
@@ -1913,18 +1914,20 @@ function register() {
             open: (link) => shell.openExternal(link),
             copy: (text) => clipboard.writeText(text),
           })
-        case 'approveList':
+        case 'approveList': {
           lists = data === true
           session.setApproveList(lists && !!control)
           if (lists && pillSettings) pillSettings = { ...pillSettings, fastClicks: false }
+          if (!lists) return ''
           // The card tells the user what this computer lacks for it.
-          return lists
-            ? await listGap(
-                app.getPreferredSystemLanguages()[0],
-                config.ocrLang,
-                systemOcr && !intelMac ? null : tesseractLanguages,
-              )
-            : ''
+          const gap = await listGap(
+            app.getPreferredSystemLanguages()[0],
+            config.ocrLang,
+            systemOcr && !intelMac ? null : tesseractLanguages,
+          )
+          listsWork = !gap
+          return gap
+        }
         case 'openHelp':
           if (typeof data === 'string' && Object.hasOwn(HELP_PAGES, data)) await shell.openExternal(HELP_PAGES[data])
           break
