@@ -63,7 +63,7 @@ function say(id, text, error = false) {
   $(id).dataset.error = error ? 'yes' : 'no'
 }
 
-export function createHub({ call, state, changed, connected, install, settings, practice }) {
+export function createHub({ call, state, changed, connected, install, settings, practice, approveLists }) {
   const card = $('hub')
   let agents = null // What the main process knows about the AI apps.
   let editing = false // The field for a key is open.
@@ -261,6 +261,7 @@ export function createHub({ call, state, changed, connected, install, settings, 
       : t('点击小条，说出你想做的事，或直接打字。')
     showVoice(now)
     showModel(now)
+    $('hubList').checked = now.lists
     changed()
   }
   function open(part) {
@@ -284,6 +285,7 @@ export function createHub({ call, state, changed, connected, install, settings, 
   }
   $('hubClose').onclick = close
   $('hubVoiceGet').onclick = () => install()
+  $('hubList').onchange = () => approveLists($('hubList').checked)
   $('hubMore').onclick = () => settings()
   $('hubPractice').onclick = () => practice(false)
   $('hubOther').onclick = () => practice(true)

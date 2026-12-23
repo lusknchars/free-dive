@@ -46,6 +46,9 @@ let acting,
   voiceState = 'idle',
   hideTimer,
   countdownTimer
+// One yes for a whole list of steps, if the user wants that. The main process knows it
+// only from this page, so no AI app can switch it on.
+let lists = !!native && localStorage.getItem('approveList') === 'yes'
 const local = native
   ? null
   : new Session(
@@ -224,6 +227,13 @@ function render(state) {
     $('status').replaceChildren(lead, says)
     $('status').title = says
   }
+  const steps = (review && state.steps) || []
+  if (state.id !== reviewId) {
+    $('steps').replaceChildren(...steps.map(stepLine))
+    $('steps').scrollTop = 0
+  }
+  $('steps').hidden = !steps.length
+  $('why').hidden = steps.length > 0
   reviewId = state.id
   $('review').hidden = !review
   $('resume').hidden = phase !== 'paused'
@@ -231,7 +241,7 @@ function render(state) {
   countdown = review && state.countdownMs > 0 ? state.countdownMs : 0
   if (review) {
     const ms = countdown
-    $('allow').textContent = t(state.ask ? '允许' : ms ? '立即执行' : '确认执行')
+    $('allow').textContent = t(state.ask ? '允许' : steps.length ? '全部允许' : ms ? '立即执行' : '确认执行')
     $('deny').textContent = t(state.ask ? '以后再说' : '取消')
     if (ms) {
       const deadline = performance.now() + ms
@@ -254,6 +264,35 @@ function render(state) {
       pill.sync()
     }, 5000)
   refresh()
+  fadeSteps()
+}
+
+// One step of a list that needs a single yes.
+function stepLine({ text, asks }) {
+  const line = document.createElement('li')
+  line.textContent = t(withKeyCap(text))
+  if (asks) {
+    const again = document.createElement('small')
+    again.textContent = t('会再问你')
+    line.append(' ', again)
+  }
+  return line
+}
+
+// A long list fades out where there is more of it.
+function fadeSteps() {
+  const { scrollTop, scrollHeight, clientHeight } = $('steps')
+  $('steps').toggleAttribute('data-above', scrollTop > 4)
+  $('steps').toggleAttribute('data-below', scrollHeight - scrollTop - clientHeight > 4)
+}
+$('steps').onscroll = fadeSteps
+
+function approveLists(on) {
+  lists = on
+  localStorage.setItem('approveList', on ? 'yes' : 'no')
+  if (on) cfg.fastClicks = false
+  call('approveList', on).catch(report)
+  hub?.refresh()
 }
 
 // People approve keys by the name on their keyboard.
@@ -394,6 +433,7 @@ function notice() {
   $('fastClicks').disabled = dual || $('continuous').checked
   if ($('fastClicks').disabled) $('fastClicks').checked = false
   $('fastBox').hidden = !desktop || $('guide').checked || $('fastClicks').disabled
+  $('listBox').hidden = $('listNote').hidden = !native || !desktop || $('guide').checked
   const parts = []
   if (dual && !$('guide').checked) parts.push(dualDisclosure(mode !== 'valen' && caps.fastDecider))
   if (desktop && $('continuous').checked && !$('guide').checked) parts.push(t('边说边执行，点击需确认。'))
@@ -548,6 +588,7 @@ function showSettings(desktop = cfg.desktop) {
   $('modelHelp').hidden = !native || cfg.desktop
   $('settings').scrollTop = 0
   $('fastClicks').checked = cfg.fastClicks
+  $('approveList').checked = lists
   $('verifyGoal').checked = cfg.verifyGoal === true
   $('incremental').checked = cfg.incremental === true && (vision || desktop === cfg.desktop)
   $('continuous').checked = cfg.continuous === true && vision
@@ -841,6 +882,7 @@ if (native) {
   document.querySelector('.traffic').hidden = false
   native.listen(event)
   caps = await call('boot', en ? 'en' : 'zh')
+  call('approveList', lists).catch(report)
   if (caps.pillFirst) $('leave').firstChild.textContent = ($('leave').title = t('隐藏')) + ' '
   // Shortcuts can be changed with FREEDIVE_SHORTCUT, so name every modifier.
   const keyNames =
@@ -1078,12 +1120,13 @@ if (native) {
   })
   hub = createHub({
     call,
-    state: () => ({ caps, cfg, voiceState }),
+    state: () => ({ caps, cfg, voiceState, lists }),
     changed: () => pill.sync(),
     connected,
     install: installVoice,
     settings: () => showSettings(),
     practice: (home) => openWindow(home).catch(report),
+    approveLists,
   })
   $('home').onclick = async () => {
     if (settingsOpen) closeSettings()
@@ -1364,6 +1407,7 @@ $('apply').onclick = async () => {
     const choice = $('mode').value
     const verifyGoal = !$('verifyGoalBox').hidden && $('verifyGoal').checked
     const continuous = !verifyGoal && canRunSteps() && $('continuous').checked
+    if (!$('listBox').hidden && $('approveList').checked !== lists) approveLists($('approveList').checked)
     await call('configure', {
       region,
       localOcr: !$('ocrBox').hidden && $('localOcr').checked,
@@ -1420,7 +1464,13 @@ function changeScope() {
 }
 $('mode').onchange = changeRoute
 for (const id of ['target', 'localOcr']) $(id).onchange = changeScope
-for (const id of ['brain', 'fastClicks', 'verifyGoal', 'quick']) $(id).onchange = notice
+for (const id of ['brain', 'verifyGoal', 'quick']) $(id).onchange = notice
+// One yes for a list replaces clicks without any question, and the other way round.
+for (const [id, other] of [['fastClicks', 'approveList'], ['approveList', 'fastClicks']])
+  $(id).onchange = () => {
+    if ($(id).checked) $(other).checked = false
+    notice()
+  }
 $('instructions').oninput = notice
 $('guide').onchange = () => {
   $('continuous').checked = false

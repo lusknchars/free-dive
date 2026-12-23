@@ -231,13 +231,15 @@
         <label class="setting" id="ocrBox" for="localOcr" hidden>本地文字定位<input type="checkbox" id="localOcr"></label>
         <label class="setting" for="guide">只标注，不操作<input type="checkbox" id="guide"></label>
         <label class="setting" id="fastBox" hidden for="fastClicks">允许普通单击免确认<input type="checkbox" id="fastClicks"></label>
+        <label class="setting" id="listBox" hidden for="approveList">一次批准整个步骤列表<input type="checkbox" id="approveList" aria-describedby="listNote"></label>
+        <p id="listNote" hidden>发送、删除、付款和密码仍会每次询问。</p>
         <label class="setting" id="verifyGoalBox" hidden for="verifyGoal">用决策模型核对任务结果<input type="checkbox" id="verifyGoal"></label>
         <label id="preferences" for="instructions">自定义模型指令
           <textarea placeholder="例如：每次只执行一步，用中文回答" id="instructions" maxlength="1200" rows="2"></textarea></label>
       </details>
       <details id="agentsBox" hidden>
         <summary>AI 应用与智能体 (MCP)<span id="agentsState"></span></summary>
-        <p class="agentsText">让 Claude、Cursor、Codex、VS Code 等 AI 应用通过 FreeDive 查看屏幕并操作电脑。每次点击仍需你确认。</p>
+        <p class="agentsText">让 Claude、Cursor、Codex、VS Code 等 AI 应用通过 FreeDive 查看屏幕并操作电脑。点击和输入前仍会先问你。</p>
         <label class="setting" for="agentsOn">允许 AI 应用使用 FreeDive<input type="checkbox" id="agentsOn"></label>
         <p id="agentsStatus" role="status"></p>
         <p class="agentsHead" id="agentsHead">一键添加</p>
@@ -279,7 +281,7 @@
       </section>
       <section>
         <h3>接入你的 AI 应用</h3>
-        <p>它可以使用这台电脑。每次点击都会先问你。</p>
+        <p>它可以使用这台电脑。点击和输入前会先问你。</p>
         <div class="hubChips"><span id="hubApps"></span><button id="hubCopy"><i data-icon="plug"></i>其他应用</button></div>
         <p id="hubAppNote" role="status" hidden></p>
       </section>
@@ -302,6 +304,10 @@
         <p id="hubConsent"></p>
         <button id="hubOther" class="hubLink">Ollama、LM Studio 或其他服务</button>
       </section>
+      <section>
+        <div class="hubRow"><h3><label for="hubList">一次批准整个步骤列表</label></h3><input type="checkbox" id="hubList" aria-describedby="hubListNote"></div>
+        <p id="hubListNote">发送、删除、付款和密码仍会每次询问。</p>
+      </section>
       <div class="hubFoot">
         <button id="hubMore">全部设置</button><button id="hubPractice">练习画布</button><button id="hubQuit">退出 FreeDive</button>
       </div>
@@ -317,7 +323,8 @@
           <details id="activity" hidden><summary id="runSummary"></summary><div id="workflow"></div></details>
           <div id="review" hidden>
             <p id="why"></p>
-            <button id="deny">取消</button><button id="allow" class="solid">确认执行</button>
+            <ol id="steps" hidden></ol>
+            <button id="deny">取消</button><button id="allow" class="solid" aria-describedby="steps">确认执行</button>
           </div>
           <button id="resume" class="solid" hidden>继续执行<i data-icon="play"></i></button>
           <button id="grant" class="outline" hidden>打开系统设置</button>

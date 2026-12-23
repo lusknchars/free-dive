@@ -728,6 +728,7 @@ input[type='checkbox']:disabled {
   color: var(--bad);
 }
 #voiceNote,
+#listNote,
 #incrementalNote {
   font-size: 12px;
   padding-top: 6px;

@@ -9,6 +9,17 @@ function contains(rect, p) {
   return p.x >= rect.x && p.x < rect.x + rect.width && p.y >= rect.y && p.y < rect.y + rect.height
 }
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+// The smallest rectangle around everything that a step with the pointer touches.
+function reach(a, area) {
+  const from = toPoint(a, area)
+  const to = a.x2 == null ? from : toPoint({ x: a.x2, y: a.y2 }, area)
+  return {
+    x: Math.min(from.x, to.x),
+    y: Math.min(from.y, to.y),
+    width: Math.abs(from.x - to.x) + 1,
+    height: Math.abs(from.y - to.y) + 1,
+  }
+}
 // What only a person does in a window. It also gets moves that nobody made.
 const personal = /^(mouse(Down|Up|Wheel)|pointer(Down|Up)|touch|rawKeyDown|key(Down|Up))/
 // A hand that has just clicked in FreeDive still moves the pointer a little.
@@ -192,6 +203,8 @@ export class Control {
       else await this.driver.type(a.text, signal, assertFocus)
       return
     }
+    // The card with the question can still be over that place while it closes.
+    while (a.x != null && this.panel.closes?.(reach(a, this.area))) await delay(16, signal)
     // While FreeDive moves the pointer, the last bit of movement after a click on
     // Approve looks like a person who takes over. Let that hand come to rest first.
     const patience = performance.now() + PATIENCE

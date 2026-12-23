@@ -985,7 +985,11 @@ const host = {
   exit: closeSession,
 }
 
+let asking = false // The pill has a card open: a question or a break.
 const session = new Session(host, (state) => {
+  const open = state.phase === 'review' || state.phase === 'paused'
+  if (asking && !open) pill?.answered()
+  asking = open
   const agent = jobs.follow(state, session.task)
   // A question from an AI app waits until FreeDive has nothing else to do.
   if (ask && control && restful(state.phase)) return showAsk()
@@ -1016,8 +1020,10 @@ function mark(a) {
   else if (a.name !== 'hide') inked.lasting = soon + 12000
 }
 
-// A mark can cover the name of a button, and its label can look like one.
+// A mark can cover the name of a button, and its label can look like one. So can a
+// card that still closes after the user's answer.
 async function unmarked(signal, look) {
+  while (pill.closes()) await delay(16, signal)
   mark({ name: 'hide', on: true })
   try {
     const left = Math.max(inked.preview, inked.lasting) - performance.now()
@@ -1908,6 +1914,7 @@ function register() {
         case 'approveList':
           lists = data === true
           session.setApproveList(lists && !!control)
+          if (lists && pillSettings) pillSettings = { ...pillSettings, fastClicks: false }
           break
         case 'openHelp':
           if (typeof data === 'string' && Object.hasOwn(HELP_PAGES, data)) await shell.openExternal(HELP_PAGES[data])
