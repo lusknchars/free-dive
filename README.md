@@ -18,6 +18,8 @@
   <br><sub>The real pill on a plain background. The request is an example, made up to show each step.</sub>
 </p>
 
+> **Next version, already in the code: total hands-free.** Say “FreeDive, scroll down” and it does it. Yes, no and stop work by voice too, so after one switch there is nothing left to touch. [How it works](docs/getting-started.md#hands-free)
+>
 > **New in 0.7.0:** one yes can cover [a whole list of steps](docs/getting-started.md#lists), if you turn that on. Sending, deleting, paying and passwords still ask every time. 0.6.1 made clicks by name up to twice as fast, and 0.6.0 brought the pill, [one line for any AI agent](#agents) and the dark look. [What changed](CHANGELOG.md) · [Updating](docs/packaging.md#update)
 >
 > **Installers for every common desktop:** Intel and Apple silicon Macs, Windows on x64 and Arm, and Linux on x64 and Arm64.

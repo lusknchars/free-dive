@@ -12,6 +12,7 @@ FreeDive opens as a small pill at the bottom of your screen. The first time, thi
 | --- | --- |
 | Type a request | Press **Control+Space**, type, press Enter. Pointing at the pill opens it too. |
 | Talk | Click the pill and speak. This needs the free [speech pack](#speech), once. |
+| Touch nothing at all | Turn on [hands-free](#hands-free) and just say its name. |
 | Say yes or no | FreeDive shows each step first. Click **Approve** or **Cancel**. One yes can also cover [a whole list](#lists). |
 | Pause | Move the mouse. **Resume** goes on. |
 | Stop | Press **Esc**. Press it twice within one second to put the pill away. |
@@ -20,6 +21,41 @@ FreeDive opens as a small pill at the bottom of your screen. The first time, thi
 | Open the card again | Click the parachute. |
 
 On a Mac, the first tasks ask for two [permissions](packaging.md#mac-first-launch). If one is missing, the pill has a button that opens the right settings page.
+
+<a id="hands-free"></a>
+
+### Hands-free: nothing to touch
+
+*This comes with the version after 0.7.0. If you want it now, [run FreeDive from source](../README.md#build).*
+
+Your voice starts a command, answers the questions of FreeDive and stops it. Turn this on once: click the parachute, then switch on **Hands-free**. If the [speech pack](#speech) is missing, FreeDive gets it first (134 MB).
+
+| You say | FreeDive does |
+| --- | --- |
+| “FreeDive, scroll down.” | It scrolls right away. |
+| “New tab.” | For eight seconds after a command, the next one needs no name. |
+| “FreeDive, click on Save.” | It finds the button by its name and clicks it. |
+| “FreeDive, type npm run build, then press enter.” | It does one step after the other. |
+| “Stop.” | It stops at once. This never needs the name. |
+| “FreeDive, continue.” | It goes on after you have moved the mouse. |
+| “Yes.” or “No.” | It takes this as your answer. The pill always shows what to say. |
+
+<img src="media/free-en.png" width="448" alt="The pill asks: Claude, Click “Send”. This can send something. Say “yes maple” or “no”. The buttons are Cancel and Approve.">
+
+- **What you say is your yes.** Your own command runs without a second question. FreeDive still asks before it clicks a button that sends, deletes, buys or confirms something, before passwords and dangerous lines in a terminal, and when it cannot tell what a button does. It also asks about every step that an AI app or an AI model suggests.
+- **Some answers need a word that only you can see.** For risky steps, and for everything from an AI app, the pill shows a word. Say both, for example “yes maple”. A video, a phone call or somebody in the next room does not know that word. “No” and “stop” always work alone.
+- **It listens only for its name.** The microphone stays open while the pill is on the screen. Your computer does the listening, without the internet. Whatever is not meant for FreeDive is dropped at once: it is not shown, saved or sent. On a Mac, the orange dot at the top of the screen shows that the microphone is open.
+- **You can close its ears.** Click the microphone button in the pill, or put the pill away. On a locked screen it does not listen either.
+
+**What to know before you turn it on**
+
+- Your hands are needed once: for this switch and, on a Mac, for the [permissions](packaging.md#mac-first-launch). After a restart of the computer, open FreeDive again, or add it to the apps that start with your computer.
+- Anyone who can talk to your computer can give it harmless commands, such as scrolling.
+- Say the name at the start of a sentence. In the middle of one it does not count.
+- “Press enter” is your own decision, too. In a chat it sends the message.
+- Without an [AI model](#model), FreeDive knows short commands: scroll, click something by its name, type, press a key, copy, save, undo, find, new tab. It cannot open an app by its name yet.
+- To click a button by its name, FreeDive has to read the screen. On Windows, Linux and Macs with an Intel chip this needs [Tesseract](packaging.md#tesseract), as it does without hands-free.
+- On a Mac with Apple silicon it acts about half a second after your last word, and it uses about 5 % of one processor core while it waits. We measured this with computer voices, not with people yet.
 
 <a id="lists"></a>
 
