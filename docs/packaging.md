@@ -58,6 +58,17 @@ Install the new version over the old one. Your model connection, settings file, 
 - **On a Mac, permissions may need a new switch.** They belong to one exact copy of the app. If FreeDive asks for Accessibility or Screen Recording although it is already on, turn it off and on again in **System Settings → Privacy & Security**. If that does not help, remove FreeDive from that list with the minus button and let it ask again. macOS may also ask for your login password once, so that the new version can read your saved model key.
 - **AI apps need a restart** to get the new tools. A setup with `FREEDIVE_MCP_PORT` and `FREEDIVE_MCP_TOKEN` keeps working, and the names of the old tools are the same. New setups need only [one line](mcp.md#one-line).
 
+### What we checked for 0.7.0
+
+The same builds and the same tries on five fresh machines as [for 0.6.1](#what-we-checked-for-061), and the new switch in the installed app:
+
+- **Approve a whole list at once** is off in a new profile. A real click turns it on, and it stays on after a restart.
+- On Windows x64 and on Ubuntu, with Tesseract, an AI app sends five steps for a text editor: two clicks, a line of text, **Ctrl+S** and a click on “Send”. One real click on **Approve all** covers the first four, and the saved file has to be right. Then FreeDive asks again before “Send”, and **Cancel** ends the list.
+- Each ring has to be where its click goes, also on a Windows screen with a taskbar.
+- On Windows 11 on Arm, without Tesseract, the switch says what is missing, and FreeDive still asks before each step.
+
+**Not checked in the finished app:** a whole list on a Mac. GitHub's Macs give no app the permission to click, so the try there ends at the switch and its hint.
+
 ### What we checked for 0.6.1
 
 The same builds and the same tries on five fresh machines as [for 0.6.0](#what-we-checked-for-060), with two additions. The installed app reads the text in a picture on the Intel Mac without another program. On Windows and Ubuntu each try ends with one more click, to see that the shorter wait still reaches its place. On Ubuntu we also ran 0.6.0 and 0.6.1 in turn, with clicks by name in the real app. Each click hit its target, and a target that had moved got no click. We timed the faster steps on a Mac with Apple silicon. [Numbers and method](performance.md#faster-clicks)
