@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createStepCheck, pixelReader, understands } from '../desktop/step-check.mjs'
+import { createStepCheck, listGap, pixelReader, understands } from '../desktop/step-check.mjs'
 import { ocrTarget, treeTarget } from '../src/actions.mjs'
 import { reasons } from '../src/risk.mjs'
 import { box, drawing, letters, reader } from './drawing.mjs'
@@ -156,6 +156,26 @@ test('a computer in a language that FreeDive cannot read keeps asking for every 
     assert.equal(understands(locale, 'eng'), false, locale)
     assert.equal(understands(locale, 'eng+' + reader), true, locale)
   }
+})
+
+test('the switch for lists knows what this computer still lacks', async () => {
+  const has = (...names) => async () => names
+  const missing = async () => {
+    throw Error('spawn tesseract ENOENT')
+  }
+  // An Apple silicon Mac reads by itself.
+  assert.equal(await listGap('en-US', 'eng', null), '')
+  assert.equal(await listGap('zh-Hans-CN', 'eng', null), 'language')
+  assert.equal(await listGap('zh-Hans-CN', 'eng+chi_sim', null), '')
+  // Everyone else needs Tesseract, and its data for the letters on the screen.
+  assert.equal(await listGap('en-US', 'eng', missing), 'reader')
+  assert.equal(await listGap('en-US', 'eng', has()), 'reader')
+  assert.equal(await listGap('pt-BR', 'eng', has('eng', 'osd')), '')
+  assert.equal(await listGap('en-US', 'eng', has('osd')), 'language')
+  assert.equal(await listGap('en-US', 'eng+chi_sim', has('eng')), '')
+  assert.equal(await listGap('zh-CN', 'eng+chi_sim', has('eng')), 'language')
+  assert.equal(await listGap('zh-CN', 'eng+chi_sim', has('eng', 'chi_sim')), '')
+  assert.equal(await listGap('eu-ES', 'eng', has('eng')), 'language')
 })
 
 test('a close-up is enlarged for Tesseract only, and its words are boxes in pixels', async () => {

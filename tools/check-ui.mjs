@@ -196,6 +196,7 @@ try {
           if (op !== 'layout')
             window.calls.push(data === undefined ? { op } : typeof data === 'object' ? { op, ...data } : { op, data })
           if (op === 'openPill') window.receive('configured', { ...settings, desktop: true })
+          if (op === 'approveList') return data ? window.lacks : ''
           if (op === 'boot') return caps
         },
       }
@@ -334,6 +335,26 @@ try {
     assert.deepEqual(applied.map((o) => o.op).filter((op) => op !== 'pause'), ['approveList', 'configure'])
     assert.equal(applied.find((o) => o.op === 'approveList').data, false)
     assert.equal(await page.evaluate(() => localStorage.getItem('approveList')), 'no')
+    // On a computer that lacks something for it, the note says so and leads to the guide.
+    const plain = 'Sending, deleting, paying and passwords still ask every time.'
+    const note = $('#hubListNote')
+    await emit('hub')
+    assert.equal(await note.innerText(), plain)
+    assert(await $('#hubListHelp').isHidden())
+    await page.evaluate(() => (window.lacks = 'reader'))
+    await $('#hubList').check()
+    await $('#hubListHelp').waitFor()
+    assert.match(await note.innerText(), /^This needs Tesseract, .+ FreeDive asks before each step\.$/)
+    await calls()
+    await $('#hubListHelp').click()
+    assert.deepEqual(await calls(), [{ op: 'openHelp', data: 'lists' }])
+    await $('#hubClose').click()
+    await page.evaluate(() => (window.lacks = ''))
+    await emit('hub')
+    await $('#hubListHelp').waitFor({ state: 'hidden' })
+    assert.equal(await note.innerText(), plain)
+    await $('#hubList').uncheck()
+    await $('#hubClose').click()
     // Marks alone need no yes, so there is nothing to choose.
     await emit('hub')
     await $('#hubMore').click()

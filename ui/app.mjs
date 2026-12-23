@@ -49,6 +49,12 @@ let acting,
 // One yes for a whole list of steps, if the user wants that. The main process knows it
 // only from this page, so no AI app can switch it on.
 let lists = !!native && localStorage.getItem('approveList') === 'yes'
+let listGap = '' // What this computer lacks for it, as the main process says.
+const listNotes = {
+  reader: '这需要 Tesseract，一款读取屏幕文字的免费程序。在此之前，FreeDive 每一步都会先问你。',
+  language: 'FreeDive 还看不懂这台电脑的语言，所以每一步仍会先问你。',
+}
+const listNote = () => t((lists && listNotes[listGap]) || '发送、删除、付款和密码仍会每次询问。')
 const local = native
   ? null
   : new Session(
@@ -291,8 +297,17 @@ function approveLists(on) {
   lists = on
   localStorage.setItem('approveList', on ? 'yes' : 'no')
   if (on) cfg.fastClicks = false
-  call('approveList', on).catch(report)
+  sendLists()
   hub?.refresh()
+}
+function sendLists() {
+  call('approveList', lists)
+    .then((gap) => {
+      listGap = gap || ''
+      hub?.refresh()
+      if (settingsOpen) notice()
+    })
+    .catch(report)
 }
 
 // People approve keys by the name on their keyboard.
@@ -434,6 +449,7 @@ function notice() {
   if ($('fastClicks').disabled) $('fastClicks').checked = false
   $('fastBox').hidden = !desktop || $('guide').checked || $('fastClicks').disabled
   $('listBox').hidden = $('listNote').hidden = !native || !desktop || $('guide').checked
+  $('listNote').textContent = listNote()
   const parts = []
   if (dual && !$('guide').checked) parts.push(dualDisclosure(mode !== 'valen' && caps.fastDecider))
   if (desktop && $('continuous').checked && !$('guide').checked) parts.push(t('边说边执行，点击需确认。'))
@@ -882,7 +898,7 @@ if (native) {
   document.querySelector('.traffic').hidden = false
   native.listen(event)
   caps = await call('boot', en ? 'en' : 'zh')
-  call('approveList', lists).catch(report)
+  sendLists()
   if (caps.pillFirst) $('leave').firstChild.textContent = ($('leave').title = t('隐藏')) + ' '
   // Shortcuts can be changed with FREEDIVE_SHORTCUT, so name every modifier.
   const keyNames =
@@ -1120,7 +1136,7 @@ if (native) {
   })
   hub = createHub({
     call,
-    state: () => ({ caps, cfg, voiceState, lists }),
+    state: () => ({ caps, cfg, voiceState, lists, listNote: listNote(), listGap: lists && listGap }),
     changed: () => pill.sync(),
     connected,
     install: installVoice,

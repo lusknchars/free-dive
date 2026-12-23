@@ -37,14 +37,14 @@ import {
   resolveLabel,
 } from './ocr.mjs'
 import { SystemOcr, textReaders } from './system-ocr.mjs'
-import { createStepCheck, pixelReader, understands } from './step-check.mjs'
+import { createStepCheck, listGap, pixelReader, understands } from './step-check.mjs'
 import { screenRows, textPlan } from './text-model.mjs'
 import { executionSettings, nativePlanner as createNativePlanner, visualReviewer } from './native-route.mjs'
 import { landmarks } from './landmarks.mjs'
 import { indexDeepSeek } from './deepseek-vision.mjs'
 import { ControlIndex } from './control-index.mjs'
 import { createGoalVerifier, nativeGoalVerifier, planWithGoalCheck, requiresSave } from './goal-check.mjs'
-import { MAC_SETTINGS_URLS, runDoctor } from './doctor.mjs'
+import { MAC_SETTINGS_URLS, runDoctor, tesseractLanguages } from './doctor.mjs'
 import { modelFiles } from './speech.mjs'
 import { startBridge } from './bridge.mjs'
 import { sameWindowUrl } from './window-policy.mjs'
@@ -1781,6 +1781,8 @@ const HELP_PAGES = {
   openrouter: 'https://openrouter.ai/keys',
   ollama: 'https://ollama.com/download',
   lmstudio: 'https://lmstudio.ai',
+  lists: 'https://github.com/lusknchars/free-dive/blob/main/docs/getting-started.md#lists',
+  listsZh: 'https://github.com/lusknchars/free-dive/blob/main/docs/getting-started.zh-CN.md#lists',
 }
 
 const agentServer = () => serverCommand({ execPath: process.execPath, root, file: agentFile })
@@ -1915,7 +1917,14 @@ function register() {
           lists = data === true
           session.setApproveList(lists && !!control)
           if (lists && pillSettings) pillSettings = { ...pillSettings, fastClicks: false }
-          break
+          // The card tells the user what this computer lacks for it.
+          return lists
+            ? await listGap(
+                app.getPreferredSystemLanguages()[0],
+                config.ocrLang,
+                systemOcr && !intelMac ? null : tesseractLanguages,
+              )
+            : ''
         case 'openHelp':
           if (typeof data === 'string' && Object.hasOwn(HELP_PAGES, data)) await shell.openExternal(HELP_PAGES[data])
           break

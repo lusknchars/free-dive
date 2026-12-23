@@ -44,6 +44,17 @@ export function understands(locale, reader) {
   return !own || reader.split('+').some((name) => name.startsWith(own))
 }
 
+// Why one yes cannot cover a list on this computer: 'reader' without a program that
+// reads the screen, 'language' if FreeDive cannot tell what the buttons say, or ''.
+// `installed` asks Tesseract for its languages. A Mac with a fast reader of its own
+// needs no Tesseract, and so no question.
+export async function listGap(locale, reader, installed) {
+  const names = installed && (await installed().catch(() => []))
+  if (names && !names.length) return 'reader'
+  const able = reader.split('+').filter((name) => !names || names.includes(name))
+  return able.length && understands(locale, able.join('+')) ? '' : 'language'
+}
+
 // Reads the words in a small picture of the screen, as boxes in its pixels. The
 // text reader of a Mac likes the picture as it is, Tesseract wants it enlarged.
 export function pixelReader(nativeImage, readers, language) {

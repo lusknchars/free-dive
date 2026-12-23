@@ -274,6 +274,11 @@ const translations = {
   允许普通单击免确认: 'Click without asking me (risky)',
   一次批准整个步骤列表: 'Approve a whole list at once',
   '发送、删除、付款和密码仍会每次询问。': 'Sending, deleting, paying and passwords still ask every time.',
+  '这需要 Tesseract，一款读取屏幕文字的免费程序。在此之前，FreeDive 每一步都会先问你。':
+    'This needs Tesseract, a free program that reads the screen. Until then, FreeDive asks before each step.',
+  'FreeDive 还看不懂这台电脑的语言，所以每一步仍会先问你。':
+    'FreeDive cannot read the language of this computer yet, so it still asks before each step.',
+  怎么设置: 'How to set it up',
   自定义模型指令: 'Custom model instructions',
   '例如：每次只执行一步，用中文回答': 'Example: work one step at a time.',
   重置记忆: 'Forget history',

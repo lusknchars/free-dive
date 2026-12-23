@@ -25,6 +25,24 @@ function checkNode(version = process.versions.node) {
   }
 }
 
+// The languages that the installed Tesseract can read. Throws if there is none.
+export async function tesseractLanguages({
+  exec = execFileAsync,
+  env = process.env,
+  platform = process.platform,
+  exists,
+} = {}) {
+  const { stdout } = await exec(findTesseract({ env, platform, exists }), ['--list-langs'], {
+    timeout: 3000,
+    windowsHide: true,
+    env: tesseractEnv(env),
+  })
+  return String(stdout)
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter((s) => s && !s.startsWith('List of available'))
+}
+
 async function checkTesseract(exec, env, platform, arch, exists) {
   // A Mac reads the screen by itself, unless the settings name a Tesseract. That
   // is slow on an Intel Mac, so a Tesseract that is installed goes first there.
@@ -38,15 +56,7 @@ async function checkTesseract(exec, env, platform, arch, exists) {
     }
   if (builtIn && arch !== 'x64') return builtIn
   try {
-    const { stdout } = await exec(findTesseract({ env, platform, exists }), ['--list-langs'], {
-      timeout: 3000,
-      windowsHide: true,
-      env: tesseractEnv(env),
-    })
-    const langs = String(stdout)
-      .split(/\r?\n/)
-      .map((s) => s.trim())
-      .filter((s) => s && !s.startsWith('List of available'))
+    const langs = await tesseractLanguages({ exec, env, platform, exists })
     const hasEng = langs.includes('eng')
     const hasZh = langs.includes('chi_sim')
     return {

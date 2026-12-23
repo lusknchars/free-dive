@@ -262,6 +262,8 @@ export function createHub({ call, state, changed, connected, install, settings, 
     showVoice(now)
     showModel(now)
     $('hubList').checked = now.lists
+    $('hubListNote').textContent = now.listNote
+    $('hubListHelp').hidden = !now.listGap
     changed()
   }
   function open(part) {
@@ -271,6 +273,7 @@ export function createHub({ call, state, changed, connected, install, settings, 
       say('hubAppNote', '')
       say('hubKeyNote', '')
       loadApps()
+      if (state().lists) approveLists(true) // What was missing may be there by now.
     }
     refresh()
     if (part === 'voice') $('hubVoice').scrollIntoView({ block: 'nearest' })
@@ -286,6 +289,7 @@ export function createHub({ call, state, changed, connected, install, settings, 
   $('hubClose').onclick = close
   $('hubVoiceGet').onclick = () => install()
   $('hubList').onchange = () => approveLists($('hubList').checked)
+  $('hubListHelp').onclick = () => call('openHelp', en ? 'lists' : 'listsZh').catch(() => {})
   $('hubMore').onclick = () => settings()
   $('hubPractice').onclick = () => practice(false)
   $('hubOther').onclick = () => practice(true)
