@@ -120,7 +120,7 @@ jobs:
         continue-on-error: true
         run: |
           $file = "$env:RUNNER_TEMP\tesseract.exe"
-          Invoke-WebRequest https://github.com/tesseract-ocr/tesseract/releases/download/5.5.6/tesseract-ocr-w64-setup-5.5.6.20261219.exe -OutFile $file
+          curl.exe -fsSL --retry 6 --retry-all-errors --retry-delay 5 -o $file https://github.com/tesseract-ocr/tesseract/releases/download/5.5.6/tesseract-ocr-w64-setup-5.5.6.20261219.exe
           if ((Get-FileHash $file).Hash -ne '094084a2c183be3b2d834ae5e15a942ebb85695ea164b1364e50d650c931d7e8') { throw 'This is not the file we know' }
           Start-Process $file /S -Wait
           & "$env:ProgramFiles\Tesseract-OCR\tesseract.exe" --list-langs

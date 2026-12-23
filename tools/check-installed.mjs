@@ -369,8 +369,14 @@ async function letIn(program, folder) {
   return { ...app, press, ...(await connect({ FREEDIVE_BRIDGE_FILE: bridgeFile(folder) })) }
 }
 
-async function edit(file) {
-  const editor = spawn(windows ? 'notepad.exe' : 'mousepad', [file], { stdio: 'ignore' })
+// Larger letters are for Tesseract: it misses words in the small ones that editors start with.
+async function edit(file, larger = 1) {
+  if (windows) {
+    const size = ['/v', 'iPointSize', '/t', 'REG_DWORD', '/d', String(Math.round(110 * larger)), '/f']
+    await exec('reg', ['add', 'HKCU\\Software\\Microsoft\\Notepad', ...size])
+  }
+  const env = { ...process.env, GDK_DPI_SCALE: String(larger) }
+  const editor = spawn(windows ? 'notepad.exe' : 'mousepad', [file], { env, stdio: 'ignore' })
   if (windows) {
     const title = () => exec('powershell', ['-NoProfile', '-Command', '(Get-Process notepad).MainWindowTitle'])
     const ready = async () => (await title().catch(() => ({ stdout: '' }))).stdout.includes(basename(file))
@@ -445,7 +451,7 @@ async function list(program) {
   const typed = 'one yes for four steps'
   const text = ['', 'Preview', '', '', 'Rename', '', '', 'Send', ''].join(windows ? '\r\n' : '\n')
   writeFileSync(file, text)
-  const editor = await edit(file)
+  const editor = await edit(file, 1.6)
   let ended
   function act(goal, actions) {
     ended = null
@@ -474,7 +480,7 @@ async function list(program) {
     if (reads) {
       const { ocr } = (await call('freedive_observe', { include_ocr: true })).data
       const click = (name) => {
-        const box = ocr.find((o) => o.text === name)
+        const box = ocr.find((o) => o.text.toLowerCase() === name.toLowerCase())
         assert.ok(box, `No "${name}" in: ${ocr.map((o) => o.text).join(' | ')}`)
         return { name: 'click', x: box.x, y: box.y }
       }
