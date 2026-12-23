@@ -77,6 +77,11 @@ function macApi({ systemPreferences }) {
   const lookupSel = sel('runningApplicationWithProcessIdentifier:')
   const activateSel = sel('activateWithOptions:')
   const keyFor = layoutLookup(koffi, cf, release)
+  let secure
+  try {
+    const carbon = koffi.load('/System/Library/Frameworks/Carbon.framework/Carbon')
+    secure = carbon.func('bool IsSecureEventInputEnabled()')
+  } catch {} // The words on the screen still tell where a password goes.
   function emit(event, configure) {
     if (!event) throw Error('无法生成系统事件')
     try {
@@ -88,6 +93,7 @@ function macApi({ systemPreferences }) {
   }
   return {
     trusted: (prompt) => systemPreferences.isTrustedAccessibilityClient(prompt),
+    secure,
     close() {
       release(source)
       keyFor.close()
@@ -228,6 +234,8 @@ export function openMac(platform, _display, api = macApi(platform)) {
   return {
     ready: permit,
     foreground,
+    // An app has asked macOS to protect what is typed, as every password field does.
+    secure: () => !closed && api.secure?.() === true,
     activate(id) {
       if (
         closed ||

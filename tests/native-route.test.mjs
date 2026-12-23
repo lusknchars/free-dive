@@ -57,6 +57,17 @@ test('Dual cannot bypass review even with early execution disabled or legacy fas
   }
 })
 
+test('one yes for a list is off by default, needs the desktop and takes the place of free clicks', () => {
+  assert.equal(executionSettings(desktop, config).approveList, false)
+  const options = { ...desktop, continuous: false, fastClicks: true }
+  assert(executionSettings(options, config).fastClicks)
+  const cfg = executionSettings({ ...options, approveList: true }, config)
+  assert(cfg.approveList && !cfg.fastClicks)
+  assert(needsReview(click, cfg))
+  for (const change of [{ desktop: false }, { approveList: 'yes' }, { approveList: undefined }])
+    assert.equal(executionSettings({ ...options, approveList: true, ...change }, config).approveList, false)
+})
+
 test('advance capture needs explicit consent on a supported DeepSeek desktop', () => {
   const options = { ...desktop, prelocate: true, region: { x: 5, y: 6 } }
   assert(executionSettings(options, config).prelocate)

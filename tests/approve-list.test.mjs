@@ -213,6 +213,17 @@ test('a password field that appears while text is typed stops the typing', async
   assert.equal((await play()).phase, 'done')
 })
 
+test('switched on, it takes the place of clicks that never ask', async (t) => {
+  const { session, play, questions } = start(t, { config: { approveList: false, fastClicks: true } })
+  session.submitActions([click(1), click(2)])
+  assert.equal((await play()).phase, 'done')
+  assert.deepEqual(questions(), [])
+  session.setApproveList(true)
+  session.submitActions([click(1), click(2)])
+  assert.equal((await play()).phase, 'done')
+  assert.deepEqual(questions(), ['执行这 2 步？'])
+})
+
 test('taking over or switching the option off ends the yes', async (t) => {
   const { session, world, play, questions } = start(t, { config: { mode: 'local' } })
   world.after = (a) => {

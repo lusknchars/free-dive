@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createStepCheck, pixelReader } from '../desktop/step-check.mjs'
+import { createStepCheck, pixelReader, understands } from '../desktop/step-check.mjs'
 import { ocrTarget, treeTarget } from '../src/actions.mjs'
 import { reasons } from '../src/risk.mjs'
 import { box, drawing, letters, reader } from './drawing.mjs'
@@ -139,6 +139,23 @@ test('no picture, no permission and no words end in a question, a stop ends the 
   const stopped = AbortSignal.abort()
   await assert.rejects(check.survey(click(1), [click(1)], stopped), { name: 'AbortError' })
   await assert.rejects(check.stepRisk(step, step, seen, stopped), { name: 'AbortError' })
+})
+
+test('a computer in a language that FreeDive cannot read keeps asking for every step', () => {
+  const known = ['en-US', 'en-BR', 'pt-PT', 'de', 'fr_CA', 'es-419', 'nb-NO', 'C', 'POSIX', 'en_US.UTF-8']
+  for (const locale of known) assert.equal(understands(locale, 'eng'), true, locale)
+  for (const locale of [undefined, '', 'eu-ES', 'fa-IR', 'xx'])
+    assert.equal(understands(locale, 'eng'), false)
+  // Letters of their own need a text reader that knows them.
+  for (const [locale, reader] of [
+    ['zh-Hans-CN', 'chi_sim'],
+    ['ja-JP', 'jpn'],
+    ['ru-RU', 'rus'],
+    ['el', 'ell'],
+  ]) {
+    assert.equal(understands(locale, 'eng'), false, locale)
+    assert.equal(understands(locale, 'eng+' + reader), true, locale)
+  }
 })
 
 test('a close-up is enlarged for Tesseract only, and its words are boxes in pixels', async () => {

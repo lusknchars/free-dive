@@ -328,9 +328,11 @@ export class Session {
   }
 
   // The switch for one yes to a whole list. Off works at once, also in a running task.
+  // On, it replaces the switch that lets every click pass.
   setApproveList(on) {
     this.config.approveList = on
-    if (!on && this.task) this.task.approved = null
+    if (on) this.config.fastClicks = false
+    else if (this.task) this.task.approved = null
   }
 
   escape(now = performance.now()) {

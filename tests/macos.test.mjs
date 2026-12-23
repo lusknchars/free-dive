@@ -133,6 +133,17 @@ test('macOS asks for the permission only when FreeDive wants to click or type', 
   assert.deepEqual(env.events, [['wheel', -10]])
 })
 
+test('macOS says when an app protects what is typed, such as in a password field', () => {
+  const { driver, api } = fixture()
+  assert.equal(driver.secure(), false) // This Mac cannot tell.
+  api.secure = () => false
+  assert.equal(driver.secure(), false)
+  api.secure = () => true
+  assert.equal(driver.secure(), true)
+  driver.close()
+  assert.equal(driver.secure(), false)
+})
+
 test('macOS shortcuts enforce the allowlist and refuse delivery while modifiers are held', () => {
   const { env, driver } = fixture()
   driver.key('primary+shift+z')

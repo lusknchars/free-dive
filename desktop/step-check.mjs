@@ -4,6 +4,7 @@
 // this computer, and whatever goes wrong here ends in a question.
 import { ocrTarget, treeTarget, visibleOnly } from '../src/actions.mjs'
 import { ownRisk, reasons, riskyQuestion, secretWords } from '../src/risk.mjs'
+import { languages } from '../src/risk-words.mjs'
 import { lookAt, sameLook } from './place.mjs'
 
 const clicks = new Set(['click', 'doubleClick', 'rightClick'])
@@ -11,6 +12,37 @@ const clicks = new Set(['click', 'doubleClick', 'rightClick'])
 // A name that was just read on the screen needs no second look. A bare position
 // does, and so does a name that the app itself has given to a control.
 const unseen = (a) => a.name === 'type' || (clicks.has(a.name) && (!a[ocrTarget] || !!a[treeTarget]))
+
+// Languages with letters of their own, and what a text reader must have to see them.
+const letters = new Map(
+  Object.entries({
+    zh: 'chi',
+    ja: 'jpn',
+    ko: 'kor',
+    ru: 'rus',
+    uk: 'ukr',
+    bg: 'bul',
+    sr: 'srp',
+    el: 'ell',
+    ar: 'ara',
+    he: 'heb',
+    iw: 'heb',
+    hi: 'hin',
+    th: 'tha',
+  }),
+)
+
+// Can FreeDive tell what the buttons of this computer say? `locale` is the language
+// of the system, such as pt-BR, and `reader` that of the text reader, eng+rus.
+export function understands(locale, reader) {
+  const code = String(locale ?? '')
+    .toLowerCase()
+    .split(/[-_.@]/)[0]
+  if (code === 'c' || code === 'posix') return true // Linux in plain English.
+  if (!languages.has(code)) return false
+  const own = letters.get(code)
+  return !own || reader.split('+').some((name) => name.startsWith(own))
+}
 
 // Reads the words in a small picture of the screen, as boxes in its pixels. The
 // text reader of a Mac likes the picture as it is, Tesseract wants it enlarged.

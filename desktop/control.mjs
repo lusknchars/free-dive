@@ -55,6 +55,15 @@ export class Control {
     return this.panel.isFocused() || (this.os === 'linux' && !!id && id === this.panel.xid?.())
   }
 
+  /** Where the pointer is, or null while it is on the pill or outside the work area. */
+  pointer() {
+    return this.onPanel(this.sample) || !contains(this.area, this.sample) ? null : this.sample
+  }
+
+  onPanel(p) {
+    return this.panel.covers?.(p) ?? contains(this.panel.getBounds(), p)
+  }
+
   /** The window that has the keyboard, or had it before the pill. */
   front() {
     const id = this.driver.foreground()
@@ -77,7 +86,7 @@ export class Control {
       return
     }
     if (current.esc) return
-    const onPanel = this.panel.covers?.(current) ?? contains(this.panel.getBounds(), current)
+    const onPanel = this.onPanel(current)
     const id = this.driver.foreground()
     const inPanel = this.panelFocused(id)
     if (id && !inPanel) this.target = id
