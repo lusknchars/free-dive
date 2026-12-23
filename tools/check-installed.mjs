@@ -9,11 +9,12 @@ import { appendFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync } 
 import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { promisify } from 'node:util'
 import { _electron } from 'playwright-core'
 import { answerFile, bridgeFile, readAnswer } from '../desktop/agents.mjs'
+import { tesseractLanguages } from '../desktop/doctor.mjs'
 import { createLauncher, pause, userData } from '../desktop/launcher.mjs'
 import { openMac } from '../desktop/macos.mjs'
 import { matchingLabels, readBoxes } from '../desktop/ocr.mjs'
@@ -357,19 +358,35 @@ async function readText(program) {
 
 // --- The AI app writes and saves a note, and the user approves each step ---
 
+// FreeDive in a folder of its own, and an AI app that the user lets in.
+async function letIn(program, folder) {
+  const app = await open(program, folder, ['--agent=Claude Code'])
+  const press = async (selector) => point(await app.place(selector), true)
+  await app.page.waitForSelector('#pill[data-view=review]')
+  await pause(800)
+  await press('#allow')
+  await until('the yes', () => existsSync(bridgeFile(folder)))
+  return { ...app, press, ...(await connect({ FREEDIVE_BRIDGE_FILE: bridgeFile(folder) })) }
+}
+
+async function edit(file) {
+  const editor = spawn(windows ? 'notepad.exe' : 'mousepad', [file], { stdio: 'ignore' })
+  if (windows) {
+    const title = () => exec('powershell', ['-NoProfile', '-Command', '(Get-Process notepad).MainWindowTitle'])
+    const ready = async () => (await title().catch(() => ({ stdout: '' }))).stdout.includes(basename(file))
+    await until('the editor', ready, 60_000)
+  }
+  await pause(windows ? 2000 : 5000)
+  return editor
+}
+
 async function write(program) {
-  const folder = join(work, 'write')
   const note = join(work, 'note.txt')
   const text = 'Written by an AI app through FreeDive: 3 cafés (100 %) ✓'
   const copied = 'Copied by a person before that: 2 cafés ✓'
   writeFileSync(note, '')
-  const { page, place, close } = await open(program, folder, ['--agent=Claude Code'])
-  await page.waitForSelector('#pill[data-view=review]')
-  await pause(800)
-  await point(await place('#allow'), true)
-  await until('the yes', () => existsSync(bridgeFile(folder)))
-  const { call, leave } = await connect({ FREEDIVE_BRIDGE_FILE: bridgeFile(folder) })
-  const editor = spawn(windows ? 'notepad.exe' : 'mousepad', [note], { stdio: 'ignore' })
+  const { page, press, call, leave, close } = await letIn(program, join(work, 'write'))
+  const editor = await edit(note)
   async function step(goal, action) {
     let ended = null
     const result = call('freedive_act', { live: true, goal, actions: [action] }).then((value) => (ended = value))
@@ -377,18 +394,12 @@ async function write(program) {
     if (!ended) {
       await pause(900)
       await picture(goal.toLowerCase().replaceAll(' ', '-'))
-      await point(await place('#allow'), true)
+      await press('#allow')
     }
     const { error, data } = await result
     if (data?.outcome !== 'done') throw Error(`${goal}: ${error ?? `${data.outcome}, ${data.text}`}`)
   }
   try {
-    if (windows) {
-      const title = () => exec('powershell', ['-NoProfile', '-Command', '(Get-Process notepad).MainWindowTitle'])
-      const ready = async () => (await title().catch(() => ({ stdout: '' }))).stdout.includes('note.txt')
-      await until('the editor', ready, 60_000)
-    }
-    await pause(windows ? 2000 : 5000)
     // On Linux, FreeDive types through the clipboard. What was copied has to be there afterwards.
     if (!windows) spawn('xclip', ['-selection', 'clipboard'], { stdio: ['pipe', 'ignore', 'ignore'] }).stdin.end(copied)
     await step('Write a note', { name: 'type', text })
@@ -400,6 +411,98 @@ async function write(program) {
     say('an AI app has written and saved a note without a wrong letter, with a real click for each step')
     await step('Click into the note', { name: 'click', x: 500, y: 300 })
     say('a click of FreeDive has reached its place')
+    assert.equal(await leave(), 0)
+  } finally {
+    editor.kill()
+  }
+  await close()
+}
+
+// --- One yes covers a list of steps, but never the one that sends something ---
+
+async function list(program) {
+  const folder = join(work, 'list')
+  // Only a Mac with Apple silicon needs no Tesseract for this.
+  const reads = (mac && process.arch === 'arm64') || (await tesseractLanguages().catch(() => [])).includes('eng')
+  const first = await open(program, folder)
+  await first.page.waitForSelector('body.desktop #hub:not([hidden])')
+  await pause(800)
+  await first.page.locator('#hubList').scrollIntoViewIfNeeded()
+  await point(await first.place('#hubList'), true)
+  await pause(3000)
+  await picture('the-switch-for-lists')
+  assert.ok(await first.page.locator('#hubList').isChecked())
+  const hint = await first.page.locator('#hubListNote').innerText()
+  assert.match(hint, reads ? /^Sending, deleting, paying and passwords still ask/ : /^This needs Tesseract/)
+  await first.close()
+  say(`the switch says: ${hint}`)
+  // Only a person can turn on Accessibility on a Mac.
+  if (mac) return
+
+  // It stays on after a restart.
+  const { page, press, call, leave, close } = await letIn(program, folder)
+  const file = join(work, 'list.txt')
+  const typed = 'one yes for four steps'
+  const text = ['', 'Preview', '', '', 'Rename', '', '', 'Send', ''].join(windows ? '\r\n' : '\n')
+  writeFileSync(file, text)
+  const editor = await edit(file)
+  let ended
+  function act(goal, actions) {
+    ended = null
+    return call('freedive_act', { live: true, goal, actions }).then((value) => (ended = value))
+  }
+  // Waits for a question with these words, for as long as a person takes to read it.
+  async function asked(words) {
+    let says = ''
+    const there = async () => {
+      if (ended) throw Error('It has ended')
+      says = (await page.locator('#pill[data-view=review] #feedback').allInnerTexts()).join()
+      return says.includes(words)
+    }
+    await until('the question', there).catch((error) => {
+      throw Error(`Expected "${words}", but ${error.message}. The pill: ${says}. The answer: ${JSON.stringify(ended)}`)
+    })
+    const at = performance.now()
+    await pause(900)
+    return at
+  }
+  const again = async () => (await page.locator('#steps li').allInnerTexts()).map((line) => line.includes('asks again'))
+  try {
+    // FreeDive first asks Tesseract what it can read.
+    const note = reads ? /approves a whole list of steps at once/ : /approves each click/
+    await until('the note for the AI app', async () => note.test((await call('freedive_status')).data.note))
+    if (reads) {
+      const { ocr } = (await call('freedive_observe', { include_ocr: true })).data
+      const click = (name) => {
+        const box = ocr.find((o) => o.text === name)
+        assert.ok(box, `No "${name}" in: ${ocr.map((o) => o.text).join(' | ')}`)
+        return { name: 'click', x: box.x, y: box.y }
+      }
+      const keys = [{ name: 'type', text: typed }, { name: 'key', key: 'primary+s' }]
+      const result = act('Change the note', [click('Preview'), click('Rename'), ...keys, click('Send')])
+      await asked('Do these 5 steps?')
+      assert.deepEqual(await again(), [false, false, false, false, true])
+      await picture('one-yes-for-a-list')
+      await press('#allow')
+      const yes = performance.now()
+      const next = await asked('This can send something')
+      await picture('sending-asks-again')
+      const saved = readFileSync(file, 'utf8')
+      assert.ok(saved.includes(typed), saved)
+      assert.equal(saved.replace(typed, '').trimEnd(), text.trimEnd())
+      await press('#deny')
+      assert.equal((await result).data?.outcome, 'refused')
+      say(`one yes has covered four steps, ${Math.round(next - yes)} ms until the question about "Send"`)
+    } else {
+      const result = act('Look at the note', [{ name: 'key', key: 'end' }, { name: 'key', key: 'home' }])
+      for (const words of ['Press End', 'Press Home']) {
+        await asked(words)
+        assert.deepEqual(await again(), [], 'A list without a look at the screen')
+        await press('#allow')
+      }
+      assert.equal((await result).data?.outcome, 'done')
+      say('without Tesseract every step still asks')
+    }
     assert.equal(await leave(), 0)
   } finally {
     editor.kill()
@@ -463,6 +566,7 @@ try {
   // Only a person can turn on Accessibility on a Mac.
   if (mac) await readText(program)
   else await write(program)
+  await list(program)
   if (windows) await update(program)
   if (!mac && !windows) await wayland(program)
   say('FreeDive works on this computer')
