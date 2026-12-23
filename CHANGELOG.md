@@ -12,6 +12,7 @@ FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive)
 - **Quick, and light on the computer.** On a Mac with Apple silicon, FreeDive acts 0.45 to 0.66 seconds after the last word, and it uses about 5 % of one processor core while it waits. We measured this with computer voices.
 - **More ways to say it**, also without hands-free: “click on the Save button”, “open the File menu”, “hit the return key”, “undo that”.
 - **Clearer questions.** For a click by name, the pill now names the button it wants to click. Before, it showed only the position.
+- **No question left behind.** When an AI app took a step back at once, the pill could still show its question. Now it goes away.
 
 Not tried yet: people's own voices with a real microphone, and hands-free on Windows and Linux machines.
 

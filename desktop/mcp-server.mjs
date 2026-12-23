@@ -585,10 +585,29 @@ export function createMcpServer({
     return job
   }
 
-  // Older versions of FreeDive, and the plain bridge, do not follow steps.
+  // FreeDive can have the steps before its answer names them. A call that is
+  // taken back in between waits for that name, or its question would stay.
+  async function handOver(send, signal) {
+    signal.throwIfAborted()
+    const cut = new AbortController()
+    let timer
+    const takenBack = () => (timer = setTimeout(() => cut.abort(signal.reason), 2000))
+    signal.addEventListener('abort', takenBack, { once: true })
+    try {
+      return await send(cut.signal)
+    } finally {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', takenBack)
+    }
+  }
+
   async function finish(res, args, signal, notify) {
     let job = res.state?.job
-    if (!job) return { content: [say(res)] }
+    // Older versions of FreeDive, and the plain bridge, do not follow steps.
+    if (!job) {
+      signal.throwIfAborted()
+      return { content: [say(res)] }
+    }
     try {
       signal.throwIfAborted()
       job = await follow(job, signal, notify)
@@ -754,7 +773,7 @@ export function createMcpServer({
         const planned = planLocal(cmd).filter((a) => a.name !== 'done')
         if (!planned.length || planned.length > 8) throw Error('Command did not produce 1 to 8 actions')
         await needScreen(signal, notify)
-        const { state } = await bridge.submit(cmd, signal)
+        const { state } = await handOver((sent) => bridge.submit(cmd, sent), signal)
         return finish({ mode: 'live', command: cmd, state: readable(state) }, args, signal, notify)
       }
       const raw = args.actions || (cmd ? planLocal(cmd).filter((a) => a.name !== 'done') : null)
@@ -783,7 +802,8 @@ export function createMcpServer({
       }
       if (!bridge) throw Error(NOT_RUNNING)
       await needScreen(signal, notify)
-      const { count, state } = await bridge.act(resolved, args.goal || 'MCP action', signal)
+      const goal = args.goal || 'MCP action'
+      const { count, state } = await handOver((sent) => bridge.act(resolved, goal, sent), signal)
       return finish({ mode: 'live', count, state: readable(state), descriptions }, args, signal, notify)
     }
 
