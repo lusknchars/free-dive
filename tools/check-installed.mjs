@@ -17,7 +17,7 @@ import { answerFile, bridgeFile, readAnswer } from '../desktop/agents.mjs'
 import { tesseractLanguages } from '../desktop/doctor.mjs'
 import { createLauncher, pause, userData } from '../desktop/launcher.mjs'
 import { openMac } from '../desktop/macos.mjs'
-import { matchingLabels, readBoxes } from '../desktop/ocr.mjs'
+import { matchingLabels, readBoxes, recognize } from '../desktop/ocr.mjs'
 import { SystemOcr } from '../desktop/system-ocr.mjs'
 import { openWindows } from '../desktop/windows.mjs'
 import { openX11 } from '../desktop/x11.mjs'
@@ -426,6 +426,33 @@ async function write(program) {
 
 // --- One yes covers a list of steps, but never the one that sends something ---
 
+// Runs in the page of the app: the same picture, twice as large.
+async function enlarge({ data, mimeType }) {
+  const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+  const image = await createImageBitmap(new Blob([bytes], { type: mimeType }))
+  const canvas = Object.assign(document.createElement('canvas'), { width: image.width * 2, height: image.height * 2 })
+  const pen = canvas.getContext('2d')
+  pen.imageSmoothingQuality = 'high'
+  pen.drawImage(image, 0, 0, canvas.width, canvas.height)
+  return canvas.toDataURL('image/png')
+}
+
+// The places of these words. They stand below each other in equal distances and in letters of
+// equal width, so two give the third.
+function placesOf(names, seen) {
+  const boxes = names.map((name) => seen.find((o) => o.text.toLowerCase() === name.toLowerCase()))
+  const found = boxes.flatMap((box, i) => (box ? [i] : []))
+  assert.ok(found.length > 1, `Only ${found.length} of ${names.join(', ')} in: ${seen.map((o) => o.text).join(' | ')}`)
+  const [a, b] = found
+  const step = (boxes[b].y - boxes[a].y) / (b - a)
+  const middle = (name) => boxes[a].x + (boxes[a].width / 2) * (name.length / names[a].length - 1)
+  return names.map((name, i) => {
+    if (boxes[i]) return { name: 'click', x: boxes[i].x, y: boxes[i].y }
+    say(`"${name}" was not read, so its place comes from the other words`)
+    return { name: 'click', x: Math.round(middle(name)), y: Math.round(boxes[a].y + (i - a) * step) }
+  })
+}
+
 async function list(program) {
   const folder = join(work, 'list')
   // Only a Mac with Apple silicon needs no Tesseract for this.
@@ -449,7 +476,8 @@ async function list(program) {
   const { page, press, call, leave, close } = await letIn(program, folder)
   const file = join(work, 'list.txt')
   const typed = 'one yes for four steps'
-  const text = ['', 'Preview', '', '', 'Rename', '', '', 'Send', ''].join(windows ? '\r\n' : '\n')
+  const names = ['Preview', 'Rename', 'Send']
+  const text = names.map((name) => `\n    ${name}\n`).join('\n').replaceAll('\n', windows ? '\r\n' : '\n')
   writeFileSync(file, text)
   const editor = await edit(file, 1.6)
   let ended
@@ -478,14 +506,10 @@ async function list(program) {
     const note = reads ? /approves a whole list of steps at once/ : /approves each click/
     await until('the note for the AI app', async () => note.test((await call('freedive_status')).data.note))
     if (reads) {
-      const { ocr } = (await call('freedive_observe', { include_ocr: true })).data
-      const click = (name) => {
-        const box = ocr.find((o) => o.text.toLowerCase() === name.toLowerCase())
-        assert.ok(box, `No "${name}" in: ${ocr.map((o) => o.text).join(' | ')}`)
-        return { name: 'click', x: box.x, y: box.y }
-      }
+      const large = await page.evaluate(enlarge, (await call('freedive_observe')).image)
+      const [preview, rename, send] = placesOf(names, await recognize(large, AbortSignal.timeout(30_000)))
       const keys = [{ name: 'type', text: typed }, { name: 'key', key: 'primary+s' }]
-      const result = act('Change the note', [click('Preview'), click('Rename'), ...keys, click('Send')])
+      const result = act('Change the note', [preview, rename, ...keys, send])
       await asked('Do these 5 steps?')
       assert.deepEqual(await again(), [false, false, false, false, true])
       await picture('one-yes-for-a-list')
