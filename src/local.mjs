@@ -1,5 +1,5 @@
 // Deterministic commands for offline use. No eval, OS shell or arbitrary key codes.
-import { action } from './actions.mjs'
+import { action, keys } from './actions.mjs'
 
 const point = /(-?\d+)\s*[,， ]\s*(-?\d+)/g
 
@@ -129,6 +129,50 @@ function unquoted(text) {
   return text.replace(/"[^"]*"|“[^”]*”|「[^」]*」/g, '""')
 }
 
+// People do not speak like a manual. "Click on the Save button" means “Save”, and "hit
+// the return key" means Enter. Nobody can say quotes, so quoted text stays as it is.
+const wordKeys = [
+  [/^save(?: (?:it|this|that|(?:the )?(?:file|document|changes)))?$/i, 'primary+s'],
+  [/^copy(?: (?:it|this|that|the selection))?$/i, 'primary+c'],
+  [/^undo (?:it|this|that)$/i, 'primary+z'],
+  [/^redo (?:it|this|that)$/i, 'primary+shift+z'],
+  [/^(?:go to |open )?the address bar$/i, 'primary+l'],
+]
+const modifier = /\b(?:control|ctrl|command|cmd|shift|alt|option|super|meta|f\d+)\b/i
+function plainly(s) {
+  if (/["“”「」]/.test(s)) return s
+  // An accent can turn "scroll down" into "he scrolled down".
+  s = s.replace(/^(?:(?:he|she|you|is|to) )?(scroll|click|press|hit|tap)(?:ed|s)? (?=\S)/i, '$1 ').replace(/,? please$/i, '')
+  const word = wordKeys.find(([pattern]) => pattern.test(s))
+  if (word) return 'press ' + word[1]
+  const menu = /^open (?:the )?(.+) menu$/i.exec(s)
+  if (menu) return 'click ' + menu[1]
+  const press = /^(?:press|hit|tap)(?: on)?(?: the)? (.+?)(?: key| button)?$/i.exec(s)
+  if (press) {
+    const key = keyName(press[1])
+    return (keys.has(key) || modifier.test(press[1]) ? 'press ' : 'click ') + press[1]
+  }
+  return s
+    .replace(/^((?:double[ -]?|right[ -]?)?click|circle|mark|highlight|point to)(?: on)? the (.+?)(?: (?:button|icon|link|menu|tab|field|option))?$/i, '$1 $2')
+    .replace(/^((?:double[ -]?|right[ -]?)?click|circle|mark|highlight) (?:on )?(?=\S)(.+?)(?: button)?$/i, '$1 $2')
+    .replace(/^(点击|单击|双击|右击|点一下|圈出|标注)(.+?)按钮$/, '$1$2')
+    .replace(/^点一下/, '点击')
+    .replace(/^(按下?)(?:一下)?(.+?)键$/, '$1$2')
+}
+
+function keyName(words) {
+  const key = words
+    .toLowerCase()
+    .replace(/^(?:arrow (up|down|left|right)|(up|down|left|right) arrow)$/, '$1$2')
+    .replace(/^(?:control|ctrl|command|cmd) shift ([a-z]|tab)$/, 'primary+shift+$1')
+    .replace(/^(?:control|ctrl|command|cmd) ([a-z])$/, 'primary+$1')
+    .replace(/^shift (tab|[a-z])$/, 'shift+$1')
+    .replace(/^page (up|down)$/, 'page$1')
+    .replace(/^(?:cmd|ctrl|command)\+/, 'primary+')
+  const names = { 回车: 'enter', 空格: 'space', 退格: 'backspace', return: 'enter', esc: 'escape', spacebar: 'space', 'space bar': 'space' }
+  return names[key] || key
+}
+
 export function withdrawn(text) {
   return /(?:算了|等等|先别|不要|别点|别动|别滚|取消|停一下|先停|\b(?:never ?mind|do not|don['’]t|cancel|hold on|stop|actually no)\b)/i.test(
     unquoted(text),
@@ -151,6 +195,7 @@ function annotationColor(text) {
 }
 
 function single(text, anchors, voice) {
+  if (voice) text = text.replace(/^\s*(?:(?:and|now|then|please)[, ]+)+(?=\S)/i, '')
   // ASR can add a final period to a key or label. Keep ellipses, quoted
   // labels and the original text used by dictation intact.
   const raw = text.trim().replace(/[。！!]+$/, '')
@@ -158,6 +203,7 @@ function single(text, anchors, voice) {
   if (voice && !/^(输入|type )/i.test(s)) {
     const said = spokenDigits(s)
     if ([...said.matchAll(point)].length > [...s.matchAll(point)].length) s = said
+    if (!anchors) s = plainly(s)
   }
   const fast = shortcut(s)
   if (fast) return [fast]
@@ -174,14 +220,7 @@ function single(text, anchors, voice) {
     return [{ name: 'type', text: digits && /^\d+$/.test(digits) ? digits : value }]
   }
   if (/^(按下|按|key |press )/i.test(s)) {
-    const key = s
-      .replace(/^(按下|按|key |press )\s*/i, '')
-      .toLowerCase()
-      .replace(/^(control|ctrl|command|cmd) ([a-z])$/, 'primary+$2')
-      .replace(/^shift (tab|[a-z])$/, 'shift+$1')
-      .replace(/^page (up|down)$/, 'page$1')
-      .replace(/^(cmd|ctrl|command)\+/, 'primary+')
-    return [{ name: 'key', key: { 回车: 'enter', 空格: 'space', 退格: 'backspace' }[key] || key }]
+    return [{ name: 'key', key: keyName(s.replace(/^(按下|按|key |press )\s*/i, '')) }]
   }
   const wait = /^(?:等待|wait)(?:\s*(\d+)(?:\s*(?:ms|毫秒))?)?$/i.exec(s)
   if (wait) return [{ name: 'wait', ms: Number(wait[1] ?? 600) }]
@@ -292,9 +331,19 @@ export function planLocal(text, anchors, { voice = false } = {}) {
   // Leave separators in quoted field values intact.
   const parts = []
   let start = 0
-  const separator = /"[^"]*"|“[^”]*”|「[^」]*」|\s*[;；]\s*|，?然后|,?\s+then,?\s+/gi
+  const separator = voice
+    ? /"[^"]*"|“[^”]*”|「[^」]*」|\s*[;；]\s*|，?然后|,?\s+(?:and\s+)?then,?\s+|,?\s+(?:and|than)\s+(?=(?:press|hit|click|double[ -]?click|right[ -]?click|type|scroll|save|copy|undo|select all|wait)\b)/gi
+    : /"[^"]*"|“[^”]*”|「[^」]*」|\s*[;；]\s*|，?然后|,?\s+then,?\s+/gi
   for (const match of text.matchAll(separator)) {
     if (/^["“「]/.test(match[0])) continue
+    // "and" is an ordinary word in a dictated text, unless a key ends it. "Than" is often
+    // how "then" is heard.
+    if (
+      /\b(?:and|than)\s+$/i.test(match[0]) &&
+      /^\s*(type |输入)/i.test(text.slice(start)) &&
+      !/^(?:press|hit) (?:the )?(?:enter|return|tab|escape|space)(?: key)?[.!]?$/i.test(text.slice(match.index + match[0].length))
+    )
+      continue
     // A comma after “then” can be ASR punctuation in a key sequence,
     // but is also ordinary prose in a dictated value.
     if (/\bthen,/i.test(match[0]) && (!voice || /^\s*(type |输入)/i.test(text.slice(start)))) continue

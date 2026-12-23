@@ -2,6 +2,20 @@
 
 FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive) 0.4.0 (commit `cc2df15`). This file lists what FreeDive changes. For earlier history, see the Open Skydive repository.
 
+## Unreleased · total hands-free
+
+- **Nothing to touch any more.** Click the parachute once and switch on **Hands-free**. From then on, say “FreeDive” and what to do, such as “FreeDive, scroll down” or “FreeDive, click on Save”. For eight seconds after a command, the next one needs no name. This is off until you turn it on. [How it works](https://github.com/lusknchars/free-dive/blob/main/docs/getting-started.md#hands-free)
+- **Yes, no and stop work by voice.** The pill shows what to say. “Stop” works at once and never needs the name.
+- **What you say yourself is your yes.** FreeDive still asks before it clicks a button that sends, deletes, buys or confirms something, before passwords and dangerous lines in a terminal, and when it cannot tell what a button does. Every step from an AI app or an AI model asks as before.
+- **A word that only you can see.** Risky steps, and everything from an AI app, need “yes” and a word that the pill shows, such as “yes maple”. So a video, a phone call or an AI app cannot say yes for you. The word is not in the pictures that FreeDive gives to an AI app.
+- **It listens on your computer, and only for its name.** Everything else is dropped at once: it is not shown, saved or sent. The microphone button closes it, and a hidden pill or a locked screen does not listen.
+- **Quick, and light on the computer.** On a Mac with Apple silicon, FreeDive acts 0.45 to 0.66 seconds after the last word, and it uses about 5 % of one processor core while it waits. We measured this with computer voices.
+- **More ways to say it**, also without hands-free: “click on the Save button”, “open the File menu”, “hit the return key”, “undo that”.
+- **Clearer questions.** For a click by name, the pill now names the button it wants to click. Before, it showed only the position.
+- **No question left behind.** When an AI app took a step back at once, the pill could still show its question. Now it goes away.
+
+Not tried yet: people's own voices with a real microphone, and hands-free on Windows and Linux machines.
+
 ## 0.7.0 · one yes for a whole list
 
 **Updating?** Install the new version over the old one. All your settings stay. On a Mac, quit FreeDive first. macOS may ask for its permissions again. [Steps for each system](https://github.com/lusknchars/free-dive/blob/main/docs/packaging.md#update)

@@ -274,6 +274,17 @@ const translations = {
   允许普通单击免确认: 'Click without asking me (risky)',
   一次批准整个步骤列表: 'Approve a whole list at once',
   '发送、删除、付款和密码仍会每次询问。': 'Sending, deleting, paying and passwords still ask every time.',
+  完全免手操作: 'Hands-free',
+  '麦克风保持打开，只等你说“FreeDive”。声音不会离开这台电脑。':
+    'The microphone stays open and waits for “FreeDive”. Your voice never leaves this computer.',
+  '先下载语音包（134 MB），然后开始聆听。声音不会离开这台电脑。':
+    'Downloads the voice pack first (134 MB), then starts to listen. Your voice never leaves this computer.',
+  '说“FreeDive，向下滚动”。随时可以说“停”。': 'Say “FreeDive, scroll down”. Say “stop” at any time.',
+  '说“FreeDive”，或直接打字…': 'Say “FreeDive” or type…',
+  '说“继续”，或输入新指令…': 'Say “continue” or type…',
+  '说“FreeDive，继续”…': 'Say “FreeDive, continue”…',
+  '说“是”或“不”。': 'Say “yes” or “no”.',
+  '说“FreeDive，是”或“不”。': 'Say “FreeDive, yes” or “no”.',
   '这需要 Tesseract，一款读取屏幕文字的免费程序。在此之前，FreeDive 每一步都会先问你。':
     'This needs Tesseract, a free program that reads the screen. Until then, FreeDive asks before each step.',
   'FreeDive 还看不懂这台电脑的语言，所以每一步仍会先问你。':

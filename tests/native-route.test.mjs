@@ -69,6 +69,9 @@ test('one yes for a list is off by default, needs the desktop and takes the plac
 })
 
 test('advance capture needs explicit consent on a supported DeepSeek desktop', () => {
+  assert.equal(executionSettings(desktop, config).handsFree, false)
+  assert.equal(executionSettings({ ...desktop, handsFree: true }, config).handsFree, true)
+  assert.equal(executionSettings({ ...desktop, desktop: false, handsFree: true }, config).handsFree, false)
   const options = { ...desktop, prelocate: true, region: { x: 5, y: 6 } }
   assert(executionSettings(options, config).prelocate)
   assert(executionSettings({ ...options, brain: 'dual' }, config).prelocate)

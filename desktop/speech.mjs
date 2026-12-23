@@ -53,11 +53,15 @@ export function pendingRepair(text, quietSamples, deferred) {
 // This is only used before the first sound. Pauses inside a turn go to the
 // recognizer unchanged, and no synthetic silence contributes to endpointing.
 export class SpeechLead {
-  #tail = new Float32Array(rate * 0.16)
+  #tail
   #count = 0
 
-  take(samples) {
-    const at = samples.findIndex((sample) => Math.abs(sample) >= 0.003)
+  constructor(seconds = 0.16) {
+    this.#tail = new Float32Array(rate * seconds)
+  }
+
+  take(samples, loud = 0.003) {
+    const at = samples.findIndex((sample) => Math.abs(sample) >= loud)
     const quiet = at < 0 ? samples : samples.subarray(0, at)
     const n = Math.min(quiet.length, this.#tail.length)
     if (n) {
@@ -75,6 +79,38 @@ export class SpeechLead {
   }
 }
 
+// How loud a room is when nobody speaks there. Hands-free, the microphone is open all day:
+// the recognizer rests until something is louder than the room, and a fan or a street does
+// not hide the end of a command. There is a gap in all speech, so the level falls at once
+// and rises slowly.
+export class Room {
+  quiet = 0 // How long there has been nothing to hear, in samples.
+  #level = 0
+  #floor = Infinity
+
+  hear(samples) {
+    for (let from = 0; from < samples.length; from += rate / 100) {
+      const part = samples.subarray(from, from + rate / 100)
+      let energy = 0
+      for (const value of part) energy += value * value
+      energy /= part.length
+      this.#level += (energy - this.#level) * (this.#floor === Infinity ? 1 : 0.1)
+      this.#floor = Math.min(Math.max(Math.sqrt(this.#level), 1e-4), this.#floor * 1.002)
+      this.quiet = energy >= this.voice ** 2 ? 0 : this.quiet + part.length
+    }
+  }
+
+  /** From here on it is more than the room. A single sample can be six times its level. */
+  get sound() {
+    return Math.max(0.003, this.#floor * 7)
+  }
+
+  /** From here on somebody speaks. */
+  get voice() {
+    return Math.max(0.01, this.#floor * 2.2)
+  }
+}
+
 // Use a disposable stream of the same recognizer to ask what a short,
 // uninterrupted command would mean if speech ended here. Keep microphone
 // samples out of JS history. Only the primary stream may emit a final.
@@ -83,11 +119,13 @@ class ShortCommandHint {
   quiet = 0
   used = false
   text = ''
+  flushed = false
 
-  push(decoder, samples, prefix, emit, continuous) {
+  push(decoder, samples, prefix, emit, continuous, room) {
+    const voice = room?.voice ?? 0.01
     let energy = 0
     for (const value of samples) energy += value * value
-    if (energy >= samples.length * 0.01 ** 2) {
+    if (energy >= samples.length * voice ** 2) {
       if (this.text) {
         this.text = ''
         emit(prefix, false)
@@ -129,7 +167,8 @@ class ShortCommandHint {
     // primary decoder's remaining lookahead. No synthetic time counts here.
     // A long phrase can use the primary recognizer's own prefix to flush
     // acoustic lookahead. It still needs a real pause and its own endpoint.
-    const spoken = continuous && prefix && this.voiced >= rate * 0.24
+    // Hands-free, a short "no" or "stop" has ended before the recognizer has a text for it.
+    const spoken = continuous && (prefix ? this.voiced >= rate * 0.24 : room && this.voiced >= rate * 0.1)
     if ((this.text || spoken) && !this.flushed && this.quiet >= rate * endpointSilence('fast')) {
       this.flushed = true
       return true
@@ -158,28 +197,36 @@ export class Speech {
     this.reset()
   }
 
+  /** 'always' is for a microphone that stays open all day. */
   setLookahead(enabled) {
-    this.lookahead = this.fast && enabled
-    this.lead = this.lookahead === 'continuous' ? new SpeechLead() : null
-    this.hint = this.lookahead ? new ShortCommandHint() : null
+    this.room = enabled === 'always' ? new Room() : null
+    this.lookahead = this.fast && (this.room ? 'continuous' : enabled)
+    this.listen()
   }
 
   reset() {
     this.stream = this.recognizer.createStream()
-    this.lead = this.lookahead === 'continuous' ? new SpeechLead() : null
     this.last = ''
     this.deferred = 0
+    this.listen()
+  }
+
+  listen() {
+    // A soft "f" can be hidden in the noise of a room.
+    if (this.room) this.lead = new SpeechLead(0.32)
+    else this.lead = this.lookahead === 'continuous' ? new SpeechLead() : null
     this.hint = this.lookahead ? new ShortCommandHint() : null
   }
 
   push(samples) {
     if (!samples.length) return
-    const { recognizer: decoder, stream } = this
-    const onset = this.lead ? this.lead.take(samples) : samples
+    const { recognizer: decoder, stream, room } = this
+    room?.hear(samples)
+    const onset = this.lead ? this.lead.take(samples, room?.sound) : samples
     if (!onset) return
     this.lead = null
     stream.acceptWaveform({ sampleRate: rate, samples: onset })
-    if (this.hint?.push(decoder, samples, this.last, this.onText, this.lookahead === 'continuous'))
+    if (this.hint?.push(decoder, samples, this.last, this.onText, this.lookahead === 'continuous', room))
       stream.acceptWaveform({ sampleRate: rate, samples: padding })
     while (decoder.isReady(stream)) {
       decoder.decode(stream)
@@ -198,12 +245,16 @@ export class Speech {
           continue
         }
         if (this.last) this.onText(this.last, true)
-        if (this.hint) {
+        // In a loud room the next word can already be in this stream. Then go on with it.
+        const over = !room || this.hint?.flushed || room.quiet >= rate
+        if (over && (room || this.hint)) {
           this.reset()
           return
         }
         decoder.reset(stream)
         this.last = ''
+        this.deferred = 0
+        if (this.hint) this.hint = new ShortCommandHint()
       }
     }
   }

@@ -210,6 +210,8 @@
         <button id="downloadVoice" class="outline">下载语音包</button>
       </div>
       <p id="voiceNote" role="status" hidden></p>
+      <label class="setting" id="freeBox" hidden for="handsFree">完全免手操作<input type="checkbox" id="handsFree" autocomplete="off" aria-describedby="freeNote"></label>
+      <p id="freeNote" hidden>麦克风保持打开，只等你说“FreeDive”。声音不会离开这台电脑。</p>
       <details id="advanced">
         <summary>语音与操作选项<span id="advancedMode"></span></summary>
         <div class="setting"><label id="speedLabel" for="speed">鼠标速度</label>
@@ -275,6 +277,10 @@
         <button id="hubClose" class="icon" title="关闭"><i data-icon="close"></i></button>
       </div>
       <p id="hubHint"></p>
+      <section>
+        <div class="hubRow"><h3><label for="hubFree">完全免手操作</label></h3><input type="checkbox" id="hubFree" autocomplete="off" aria-describedby="hubFreeNote"></div>
+        <p id="hubFreeNote" role="status">麦克风保持打开，只等你说“FreeDive”。声音不会离开这台电脑。</p>
+      </section>
       <section id="hubVoice" hidden>
         <div class="hubRow"><h3>语音输入</h3><button id="hubVoiceGet" class="hubGo"></button></div>
         <p id="hubVoiceNote" role="status"></p>
@@ -325,6 +331,7 @@
           <div id="review" hidden>
             <p id="why"></p>
             <ol id="steps" hidden></ol>
+            <p id="say" hidden></p>
             <button id="deny">取消</button><button id="allow" class="solid" aria-describedby="steps">确认执行</button>
           </div>
           <button id="resume" class="solid" hidden>继续执行<i data-icon="play"></i></button>

@@ -181,14 +181,21 @@ try {
   }
   // A click means the button it hits, also right after the pointer has come.
   // The pill alone, with a main process that only writes down what it is asked.
-  const openPill = async (lang = 'en') => {
+  const openPill = async (lang = 'en', { stored, ...more } = {}) => {
     const viewport = { width: 448, height: 700 }
     const page = await browser.newPage({ viewport, reducedMotion: 'reduce' })
     page.on('pageerror', (e) => failures.push(e.message))
-    await page.addInitScript(() => {
-      localStorage.setItem('met', 'yes')
+    // No check opens a real microphone.
+    await page.route('**/ui/media.mjs', (route) =>
+      route.fulfill({
+        contentType: 'text/javascript',
+        body: 'export async function openMic(){if(window.noMic)throw Error(window.noMic);return true} export function endMic(){}',
+      }),
+    )
+    await page.addInitScript(({ stored, more }) => {
+      for (const [key, value] of Object.entries({ met: 'yes', ...stored })) localStorage.setItem(key, value)
       const settings = { mode: 'local', desktop: false, speed: 'normal' }
-      const caps = { settings, connection: { source: 'default' }, start: 'pill', pillFirst: true }
+      const caps = { settings, connection: { source: 'default' }, start: 'pill', pillFirst: true, ...more }
       window.calls = []
       window.sky = {
         listen: (callback) => (window.receive = callback),
@@ -197,10 +204,12 @@ try {
             window.calls.push(data === undefined ? { op } : typeof data === 'object' ? { op, ...data } : { op, data })
           if (op === 'openPill') window.receive('configured', { ...settings, desktop: true })
           if (op === 'approveList') return data ? window.lacks : ''
+          if (op === 'mic') return data ? 16000 : window.receive('endMic')
+          if (op === 'installVoice') return { voice: window.download }
           if (op === 'boot') return caps
         },
       }
-    })
+    }, { stored, more })
     await page.goto(origin + '/ui/index.html?lang=' + lang)
     const pill = page.locator('#pill')
     const view = (name) => pill.and(page.locator(`[data-view=${name}]`)).waitFor({ timeout: 3000 })
@@ -365,6 +374,155 @@ try {
     console.log('list of steps OK')
     await page.close()
   }
+  // Hands-free: the microphone opens by itself, and only the user keeps it closed.
+  const checkHandsFree = async (lang) => {
+    const en = lang === 'en'
+    const { page, view, emit, calls } = await openPill(lang, { stored: { handsFree: 'yes' }, voice: true })
+    const $ = (selector) => page.locator(selector)
+    const mics = async () => (await calls()).filter((o) => o.op === 'mic').map((o) => o.data)
+    const waiting = () => $('#pill[data-view=rest][data-ear]').waitFor({ timeout: 3000 })
+    const shot = async (name) => {
+      if (process.env.FREEDIVE_SCREENSHOTS)
+        await page.screenshot({ path: process.env.FREEDIVE_SCREENSHOTS + '/free-' + name + '-' + lang + '.png' })
+    }
+    await waiting()
+    const before = await calls()
+    const first = (op) => before.findIndex((o) => o.op === op)
+    assert.deepEqual(before[first('handsFree')], { op: 'handsFree', data: true })
+    assert(first('handsFree') < first('openPill'), 'the pill has to start with the right setting')
+    assert.deepEqual(before.filter((o) => o.op === 'mic'), [{ op: 'mic', data: 'free' }])
+    await shot('rest')
+
+    // It opens for its name, and it rests again when nobody says more.
+    await emit('pill', { awake: true })
+    await view('talk')
+    await emit('transcript', { text: 'scroll', final: false })
+    await $('#caption').getByText('scroll').waitFor()
+    await shot('awake')
+    await emit('pill', { awake: false })
+    await emit('transcript', { text: '', final: true })
+    await waiting()
+    // A click on it is as good as the name. It never closes the microphone.
+    await $('#config').click()
+    assert.deepEqual(await calls(), [{ op: 'wake' }])
+    await emit('voiceToggle')
+    assert.deepEqual(await calls(), [{ op: 'wake' }])
+
+    // A question says how to answer it, in one line that is there in full.
+    const question = { phase: 'review', review: '可能会发送内容', countdownMs: 0 }
+    const say = async (text) => {
+      await $('#say').getByText(text, { exact: true }).waitFor()
+      const fits = await $('#say').evaluate((el) => {
+        const own = el.getBoundingClientRect()
+        const others = ['deny', 'allow', 'why'].map((id) => document.getElementById(id).getBoundingClientRect())
+        const apart = (a, b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top + 3 || b.bottom <= a.top + 3
+        return el.scrollWidth <= el.clientWidth && own.height > 10 && others.every((other) => apart(own, other))
+      })
+      assert(fits, `“${text}” does not fit`)
+    }
+    await emit('state', { ...question, id: 5, text: '点击 “Send”', word: en ? 'chocolate' : '老虎', agent: 'Claude' })
+    await say(en ? 'Say “yes chocolate” or “no”.' : '说“是，老虎”或“不”。')
+    await shot('word')
+    await emit('state', { ...question, id: 6, text: '点击 “Next”' })
+    await say(en ? 'Say “yes” or “no”.' : '说“是”或“不”。')
+    await shot('question')
+    // After a while a lone "yes" is for somebody else.
+    await page.evaluate(() => {
+      const now = performance.now.bind(performance)
+      performance.now = () => now() + 15000
+    })
+    await emit('pill', { awake: false })
+    await say(en ? 'Say “FreeDive, yes” or “no”.' : '说“FreeDive，是”或“不”。')
+    await emit('state', { phase: 'paused', text: '已暂停' })
+    await view('paused')
+    assert.equal(await $('#prompt').getAttribute('placeholder'), en ? 'Say “FreeDive, continue”…' : '说“FreeDive，继续”…')
+    await shot('paused')
+    await emit('state', { phase: 'idle' })
+    await waiting()
+
+    // The microphone button closes it for good, the next click opens it.
+    await emit('pill', { hover: true })
+    await view('bar')
+    await shot('bar')
+    await calls()
+    await $('#mic').click()
+    await page.waitForTimeout(900)
+    assert.deepEqual(await mics(), [false])
+    assert.equal(await $('#pill[data-ear]').count(), 0)
+    await $('#mic').click()
+    await $('#pill[data-ear]').waitFor()
+    assert.deepEqual(await mics(), [true])
+    await emit('pill', { hover: false })
+    await waiting()
+
+    // Whatever else closes it, it opens again, but not while the settings are open.
+    await emit('endMic')
+    await waiting()
+    assert.deepEqual(await mics(), ['free'])
+    await emit('hub')
+    assert(await $('#hubFree').isChecked())
+    await shot('hub')
+    await $('#hubMore').click()
+    await page.waitForTimeout(900)
+    assert.deepEqual(await mics(), [false])
+    await $('#advanced summary').click()
+    assert(await $('#handsFree').isChecked())
+    await $('#freeBox').scrollIntoViewIfNeeded()
+    await shot('settings')
+    await page.keyboard.press('Escape')
+    await waiting()
+    assert.deepEqual(await mics(), ['free'])
+
+    // Without a microphone it says so once, and tries again with the next one.
+    await page.evaluate(() => (window.noMic = 'No microphone'))
+    await emit('endMic')
+    await $('#status').getByText('No microphone').waitFor()
+    await page.waitForTimeout(900)
+    assert.deepEqual(await mics(), ['free', false])
+    await page.evaluate(() => {
+      window.noMic = ''
+      navigator.mediaDevices.dispatchEvent(new Event('devicechange'))
+    })
+    await $('#pill[data-ear]').waitFor()
+    assert.deepEqual(await mics(), ['free'])
+
+    // Off is off.
+    await emit('state', { phase: 'idle' })
+    await emit('hub')
+    await $('#hubFree').uncheck()
+    assert.deepEqual((await calls()).filter((o) => o.op === 'handsFree'), [{ op: 'handsFree', data: false }])
+    assert.equal(await page.evaluate(() => localStorage.getItem('handsFree')), 'no')
+    await emit('endMic')
+    await page.waitForTimeout(900)
+    assert.deepEqual(await mics(), [])
+    await page.close()
+  }
+  // The switch gets the voice pack first. Without it the switch goes back.
+  const checkFreeSwitch = async () => {
+    const { page, emit, calls } = await openPill('en', { stored: { met: '' }, voice: false, canInstallVoice: true })
+    const $ = (selector) => page.locator(selector)
+    await emit('pill', { shown: true })
+    await $('#hub').waitFor()
+    if (process.env.FREEDIVE_SCREENSHOTS)
+      await page.screenshot({ path: process.env.FREEDIVE_SCREENSHOTS + '/free-welcome.png' })
+    const relevant = async () =>
+      (await calls()).filter((o) => ['handsFree', 'installVoice', 'mic'].includes(o.op)).map((o) => `${o.op} ${o.data ?? ''}`.trim())
+    assert.match(await $('#hubFreeNote').innerText(), /^Downloads the voice pack first \(134 MB\)/)
+    await relevant()
+    // `check()` would look at the switch right away, and by then it can be off again.
+    await $('#hubFree').click()
+    await $('#hubFree:not(:checked)').waitFor()
+    assert.deepEqual(await relevant(), ['handsFree true', 'installVoice', 'handsFree false'])
+    assert.match(await $('#hubVoiceNote').innerText(), /failed/i)
+    await page.evaluate(() => (window.download = true))
+    await $('#hubFree').click()
+    await $('#pill[data-ear]').waitFor()
+    assert(await $('#hubFree').isChecked())
+    assert.deepEqual(await relevant(), ['handsFree true', 'installVoice', 'mic free'])
+    assert.match(await $('#hubFreeNote').innerText(), /^The microphone stays open/)
+    console.log('hands-free OK')
+    await page.close()
+  }
   // Each check has a page of its own, so several can run side by side. Half of
   // the processor stays free, because the pages wait for real animations.
   const checks = [
@@ -376,6 +534,9 @@ try {
     checkReason,
     checkClicks,
     checkList,
+    () => checkHandsFree('en'),
+    () => checkHandsFree('zh'),
+    checkFreeSwitch,
     () => checkIncrementalUI(browser, origin, 'en'),
     () => checkIncrementalUI(browser, origin, 'zh'),
   ]

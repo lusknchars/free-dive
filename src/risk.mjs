@@ -158,6 +158,12 @@ export function riskyEffect(text) {
   return match(raw, effects) || (past(raw) ? 'send' : '')
 }
 
+// A line that Enter would run in a terminal. Some commands delete or change a lot and
+// never ask.
+const shell =
+  /(?:^|[;&|(]\s*)(?:sudo|doas|su|rmdir|rd|del|erase|dd|mkfs\S*|format|diskutil|shutdown|reboot|halt|kill|killall|pkill|truncate|shred|chmod|chown|mv)(?=\s|$)|\brm\b|\s-delete\b|\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b|\bgit\s+(?:checkout|switch|reset|clean|restore|rebase|stash)\b/i
+export const riskyLine = (text) => (shell.test(text) ? 'delete' : riskyEffect(text))
+
 // A dialog that asks about something risky. Then even "Cancel" and "Keep" get
 // their own question, because the name alone does not say what they do there.
 const asking = only('pay', 'delete', 'send', 'confirm')

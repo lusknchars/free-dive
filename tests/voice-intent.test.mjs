@@ -206,6 +206,11 @@ test('local OCR declines sensitive fields, command revisions, multiple steps and
     assert.equal(voiceLabel(text), null, text)
 })
 
+test('a pause after the verb waits for the rest', () => {
+  for (const text of ['Type', 'press.', 'Please open', 'click', '输入', '按下']) assert.equal(unfinished(text), true, text)
+  for (const text of ['Type npm test', 'open File', '输入你好', 'Undo']) assert.equal(unfinished(text), false, text)
+})
+
 test('a spoken shortcut cut after its modifier waits for the key', () => {
   for (const text of ['Press control', 'Press control.', 'press ctrl shift', 'Hit command', 'Click Save, then press control'])
     assert.equal(unfinished(text), true, text)

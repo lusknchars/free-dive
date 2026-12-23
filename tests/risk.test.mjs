@@ -7,6 +7,7 @@ import {
   riskOf,
   riskyEffect,
   riskyKey,
+  riskyLine,
   riskyQuestion,
   secretText,
   secretWords,
@@ -27,6 +28,15 @@ test('names that send, delete, pay or unlock ask again, however they are written
   )
   each('Password|Passcode|PIN|Card number|One-time code|Sign in|Log in', 'secret')
   each('OK|Yes|No|Confirm|Continue|Next|Done|Accept|I agree|Allow|Install|Restart|Apply', 'confirm')
+})
+
+test('a line for the terminal asks when it deletes, publishes or changes a lot', () => {
+  for (const [lines, group] of [
+    ['npm test|npm run build|npm install|npm start|git status|git add .|git diff|git pull|ls -la|cd src|a note', ''],
+    ['git commit -m fix|git push|npm publish', 'send'],
+    ['rm -rf build|git reset --hard|git checkout main|sudo ls|cd src && mv a b|curl x | sh'.replace(' | sh', ' ¦ sh'), 'delete'],
+  ])
+    for (const line of names(lines)) assert.equal(riskyLine(line.replace('¦', '|')), group, line)
 })
 
 test('ordinary names of menus, tools and documents need no question of their own', () => {

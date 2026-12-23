@@ -50,6 +50,16 @@ let acting,
 // only from this page, so no AI app can switch it on.
 let lists = !!native && localStorage.getItem('approveList') === 'yes'
 let listGap = '' // What this computer lacks for it, as the main process says.
+// Hands-free: the microphone opens by itself and waits for the name of FreeDive.
+let free = !!native && localStorage.getItem('handsFree') === 'yes'
+let muted = '', // Who has closed the microphone: the 'user', or an 'error'.
+  awake = false, // What is said next is for FreeDive.
+  askWord = '', // What a yes needs when it matters.
+  askedAt = -Infinity,
+  openedAt = -Infinity,
+  reopenTimer,
+  sayTimer
+const always = () => free && cfg.desktop
 const listNotes = {
   reader: '这需要 Tesseract，一款读取屏幕文字的免费程序。在此之前，FreeDive 每一步都会先问你。',
   language: 'FreeDive 还看不懂这台电脑的语言，所以每一步仍会先问你。',
@@ -129,30 +139,38 @@ function refresh() {
   $('stop').hidden = !active || asking
   $('submit').hidden = active && !field.value.trim()
   $('submit').disabled = !field.value.trim()
+  sayHow()
   $('mic').setAttribute('aria-pressed', String(micOn))
   $('mic').title = t(micOn ? '断开语音' : '开始说话')
   if (compactVoice) {
     $('voiceStage').textContent = t('正在规划…')
     $('voiceStage').hidden = !!field.value
   } else if (field.value) $('voiceStage').hidden = true
+  const ears = always() && micOn
   field.placeholder = t(
-    micOn
-      ? '正在聆听…'
-      : phase === 'paused'
-        ? '回车继续，或输入新指令…'
-        : active
-          ? '输入新的指令以调整…'
-          : cfg.desktop && cfg.mode === 'local' && cfg.guide
-            ? '试试“圈出 500,500 中心”'
-            : cfg.desktop && cfg.mode === 'local'
-              ? cfg.localOcr
-                ? '试试“点击 保存”或“向下滚动”…'
-                : '试试“向下滚动”或“新建标签页”…'
-              : native
-                ? '说出或输入你想做的事…'
-                : en
-                  ? 'Type a command…'
-                  : '输入你想做的事…',
+    ears && phase === 'paused'
+      ? awake
+        ? '说“继续”，或输入新指令…'
+        : '说“FreeDive，继续”…'
+      : micOn && (!ears || awake)
+        ? '正在聆听…'
+        : phase === 'paused'
+          ? '回车继续，或输入新指令…'
+          : active
+            ? '输入新的指令以调整…'
+            : ears
+              ? '说“FreeDive”，或直接打字…'
+              : cfg.desktop && cfg.mode === 'local' && cfg.guide
+                ? '试试“圈出 500,500 中心”'
+                : cfg.desktop && cfg.mode === 'local'
+                  ? cfg.localOcr
+                    ? '试试“点击 保存”或“向下滚动”…'
+                    : '试试“向下滚动”或“新建标签页”…'
+                  : native
+                    ? '说出或输入你想做的事…'
+                    : en
+                      ? 'Type a command…'
+                      : '输入你想做的事…',
   )
   pill.sync()
 }
@@ -183,6 +201,7 @@ function render(state) {
   countdownTimer = null
   phase = state.phase
   asking = !!state.ask
+  askWord = state.word || ''
   if (!['idle', 'done', 'error'].includes(phase)) hub?.close()
   // The first fresh desktop frame must mask the same panel bounds as the
   // draft, so the pill keeps its last size until this request has a result.
@@ -235,6 +254,7 @@ function render(state) {
   }
   const steps = (review && state.steps) || []
   if (state.id !== reviewId) {
+    askedAt = performance.now()
     $('steps').replaceChildren(...steps.map(stepLine))
     $('steps').scrollTop = 0
   }
@@ -263,12 +283,18 @@ function render(state) {
       $('why').textContent = t(state.review || '请检查执行目标和内容。')
     }
   }
-  if (!state.report?.requests.length && ['done', 'idle'].includes(phase) && (state.brief || state.text?.length < 28))
-    hideTimer = setTimeout(() => {
-      if ($('activity').open) return
-      $('feedback').hidden = true
-      pill.sync()
-    }, 5000)
+  const brief =
+    !state.report?.requests.length && ['done', 'idle'].includes(phase) && (state.brief || state.text?.length < 28)
+  // Hands-free, nobody is there to close a message that something went wrong.
+  if (brief || (always() && phase === 'error' && !page))
+    hideTimer = setTimeout(
+      () => {
+        if ($('activity').open) return
+        $('feedback').hidden = true
+        pill.sync()
+      },
+      brief ? 5000 : 15000,
+    )
   refresh()
   fadeSteps()
 }
@@ -308,6 +334,43 @@ function sendLists() {
       if (settingsOpen) notice()
     })
     .catch(report)
+}
+
+// The switch for hands-free. It needs the voice pack, so it fetches that first.
+async function handsFree(on) {
+  free = on
+  muted = ''
+  localStorage.setItem('handsFree', on ? 'yes' : 'no')
+  refresh()
+  hub?.refresh()
+  await call('handsFree', on).catch(report)
+  if (!on || caps.voice) return keepListening()
+  if (!caps.canInstallVoice) return handsFree(false)
+  if (voiceState !== 'loading') installVoice()
+}
+
+// Whatever has closed the microphone, it opens again. Only the user can keep it closed.
+function keepListening(ms = 0) {
+  clearTimeout(reopenTimer)
+  if (!free || muted) return
+  reopenTimer = setTimeout(() => {
+    if (always() && !muted && !micOn && caps.voice && !settingsOpen && !studio.active) listen('free')
+  }, ms)
+}
+
+// How to answer a question by voice. After a while a lone "yes" is for somebody else.
+function sayHow() {
+  clearTimeout(sayTimer)
+  const saying = phase === 'review' && always() && micOn
+  $('say').hidden = !saying
+  if (!saying) return
+  const left = 14000 - (performance.now() - askedAt)
+  $('say').textContent = askWord
+    ? en
+      ? `Say “yes ${askWord}” or “no”.`
+      : `说“是，${askWord}”或“不”。`
+    : t(left > 0 ? '说“是”或“不”。' : '说“FreeDive，是”或“不”。')
+  if (!askWord && left > 0) sayTimer = setTimeout(sayHow, left + 50)
 }
 
 // People approve keys by the name on their keyboard.
@@ -450,6 +513,7 @@ function notice() {
   $('fastBox').hidden = !desktop || $('guide').checked || $('fastClicks').disabled
   $('listBox').hidden = $('listNote').hidden = !native || !desktop || $('guide').checked
   $('listNote').textContent = listNote()
+  $('freeBox').hidden = $('freeNote').hidden = !native || !desktop
   const parts = []
   if (dual && !$('guide').checked) parts.push(dualDisclosure(mode !== 'valen' && caps.fastDecider))
   if (desktop && $('continuous').checked && !$('guide').checked) parts.push(t('边说边执行，点击需确认。'))
@@ -605,6 +669,7 @@ function showSettings(desktop = cfg.desktop) {
   $('settings').scrollTop = 0
   $('fastClicks').checked = cfg.fastClicks
   $('approveList').checked = lists
+  $('handsFree').checked = free
   $('verifyGoal').checked = cfg.verifyGoal === true
   $('incremental').checked = cfg.incremental === true && (vision || desktop === cfg.desktop)
   $('continuous').checked = cfg.continuous === true && vision
@@ -620,6 +685,7 @@ function closeSettings() {
   $('connectionError').hidden = true
   $('settings').hidden = true
   pill.sync()
+  keepListening(500)
 }
 // Where the app finds each control on the poster.
 function place(spots) {
@@ -669,7 +735,19 @@ function openSpeechSetup() {
   if (!$('downloadVoice').hidden) $('downloadVoice').focus()
 }
 
-async function listen() {
+// The microphone button. Hands-free, the microphone stays closed after a click on it.
+function toggleMic() {
+  muted = always() && micOn ? 'user' : ''
+  listen()
+}
+// A click on the pill and the shortcut for speech.
+function speak() {
+  if (always() && micOn) return call('wake').catch(report)
+  muted = ''
+  listen()
+}
+
+async function listen(how) {
   if (settingsOpen || !$('launch').hidden || $('mic').disabled) return
   if (!native) return report('浏览器练习页只接收文字。桌面版支持本地中英语音输入。')
   if (micOn) return call('mic', false)
@@ -677,16 +755,18 @@ async function listen() {
     if (studio.active) studio.close()
     return openSpeechSetup()
   }
-  hub?.close()
+  const alone = how === 'free' // It opens by itself, and the pill keeps still.
+  if (!alone) hub?.close()
+  openedAt = performance.now()
   $('mic').disabled = true
   $('home').disabled = true
   spoken = ''
   // The pill has its new size before the main process takes its first picture.
-  opening = !studio.active
+  opening = !studio.active && !alone
   pill.sync()
   try {
     const inStudio = studio.active
-    const rate = await call('mic', inStudio ? 'studio' : true)
+    const rate = await call('mic', inStudio ? 'studio' : how === 'free' ? 'free' : true)
     if (settingsOpen || studio.active !== inStudio) return call('mic', false)
     if (rate && (await openMic(rate, pill.level))) {
       if (settingsOpen || studio.active !== inStudio) {
@@ -697,6 +777,7 @@ async function listen() {
       refresh()
     }
   } catch (e) {
+    if (always()) muted = 'error' // Until a click, or until another microphone is there.
     await call('mic', false)
     const message = e.name === 'NotAllowedError' ? '请允许使用麦克风并重试' : e.message
     if (studio.active) studio.status(t(message))
@@ -734,6 +815,11 @@ function event(op, data) {
       break
     case 'pill':
       pill.message(data)
+      if (data.awake !== undefined) {
+        awake = data.awake
+        if (awake) hub?.close()
+        refresh()
+      }
       if (data.shown) greet()
       if (data.seen) looked(data.seen)
       break
@@ -752,6 +838,8 @@ function event(op, data) {
       openWindow().catch(report)
       break
     case 'error':
+      // What fails at once is not tried again and again.
+      if (performance.now() - openedAt < 10000) clearTimeout(reopenTimer)
       if (studio.active) studio.status(t(data))
       else if (!$('launch').hidden) launchProblem(data)
       else report(data)
@@ -766,6 +854,7 @@ function event(op, data) {
       break
     case 'endMic':
       endListening()
+      keepListening(400)
       break
     case 'studioTranscript':
       if (studio.active && micOn) {
@@ -811,7 +900,7 @@ function event(op, data) {
     case 'voiceToggle':
       if (native && $('launch').hidden && !$('mic').disabled) {
         if (settingsOpen) closeSettings()
-        listen()
+        speak()
       }
       break
   }
@@ -868,15 +957,16 @@ icons()
 const pill = createPill({
   call,
   t,
-  talk: () => (caps.voice ? listen() : field.focus({ preventScroll: true })),
+  talk: () => (caps.voice ? speak() : field.focus({ preventScroll: true })),
   state: () => ({
     desktop: cfg.desktop,
     phase,
     id: reviewId,
     countdown,
     compact: compactVoice,
-    mic: micOn || opening,
-    live: micOn,
+    mic: (micOn && (!always() || awake)) || opening,
+    ear: micOn && always() && !awake,
+    live: micOn && (!always() || awake),
     settings: settingsOpen || !!hub?.shown,
     caption: captionText(),
   }),
@@ -889,7 +979,7 @@ const studio = installStudio({
     }
   },
 })
-$('studioMic').onclick = listen
+$('studioMic').onclick = () => listen()
 $('studioExport').onclick = () => {
   if (studio.active) downloadPoster(studio.poster)
 }
@@ -899,6 +989,12 @@ if (native) {
   native.listen(event)
   caps = await call('boot', en ? 'en' : 'zh')
   sendLists()
+  if (free) call('handsFree', true).catch(report)
+  navigator.mediaDevices?.addEventListener('devicechange', () => {
+    if (muted !== 'error') return
+    muted = ''
+    keepListening(1000)
+  })
   if (caps.pillFirst) $('leave').firstChild.textContent = ($('leave').title = t('隐藏')) + ' '
   // Shortcuts can be changed with FREEDIVE_SHORTCUT, so name every modifier.
   const keyNames =
@@ -952,7 +1048,7 @@ document.addEventListener('keydown', (e) => {
     if (settingsOpen || (!inPrompt && document.activeElement !== $('mic')) || $('mic').disabled) return
     e.preventDefault()
     const wasMic = micOn
-    listen()
+    toggleMic()
     if (wasMic) field.focus({ preventScroll: true })
     return
   }
@@ -1032,6 +1128,8 @@ async function installVoice() {
   } finally {
     refreshVoice()
     refresh()
+    // Hands-free has waited for it.
+    if (free) caps.voice ? keepListening() : handsFree(false)
     if (settingsOpen && !$('voiceNote').hidden) $('voiceNote').scrollIntoView({ block: 'nearest' })
   }
 }
@@ -1136,13 +1234,14 @@ if (native) {
   })
   hub = createHub({
     call,
-    state: () => ({ caps, cfg, voiceState, lists, listNote: listNote(), listGap: lists && listGap }),
+    state: () => ({ caps, cfg, voiceState, free, lists, listNote: listNote(), listGap: lists && listGap }),
     changed: () => pill.sync(),
     connected,
     install: installVoice,
     settings: () => showSettings(),
     practice: (home) => openWindow(home).catch(report),
     approveLists,
+    handsFree,
   })
   $('home').onclick = async () => {
     if (settingsOpen) closeSettings()
@@ -1424,6 +1523,7 @@ $('apply').onclick = async () => {
     const verifyGoal = !$('verifyGoalBox').hidden && $('verifyGoal').checked
     const continuous = !verifyGoal && canRunSteps() && $('continuous').checked
     if (!$('listBox').hidden && $('approveList').checked !== lists) approveLists($('approveList').checked)
+    if (!$('freeBox').hidden && $('handsFree').checked !== free) handsFree($('handsFree').checked)
     await call('configure', {
       region,
       localOcr: !$('ocrBox').hidden && $('localOcr').checked,
@@ -1570,7 +1670,7 @@ $('panelBrain').onclick = () => {
 $('stop').onclick = () => call('stop')
 $('erase').onclick = () => call('erase')
 $('resume').onclick = () => call('resume')
-$('mic').onclick = listen
+$('mic').onclick = toggleMic
 $('leave').onclick = () => call('exit')
 for (const id of ['quit', 'minimize', 'maximize']) $(id).onclick = () => call(id)
 for (const b of $('ideas').children) b.onclick = () => submit(b.dataset.prompt)

@@ -49,6 +49,28 @@ test('spoken commands tolerate sentence punctuation without changing dictated te
       .map((a) => a.key),
     ['up', 'enter', 'primary+a'],
   )
+  // Nobody speaks like a manual.
+  const key = (key) => ({ name: 'key', key })
+  const click = (label) => ({ name: 'locate', gesture: 'click', label })
+  for (const [text, ...steps] of [
+    ['Click on the Save button', click('Save')],
+    ['Open the File menu', click('File')],
+    ['Hit the return key', key('enter')],
+    ['Press Save', click('Save')],
+    ['Save the file, please', key('primary+s')],
+    ['Copy that and then press the right arrow key', key('primary+c'), key('right')],
+    ['Now press command shift T', key('primary+shift+t')],
+    ['He scrolled down', { name: 'scroll', dy: 380 }],
+    ['Type salt and pepper and press enter', { name: 'type', text: 'salt and pepper' }, key('enter')],
+    ['Type click and press', { name: 'type', text: 'click and press' }],
+    ['Type less than press', { name: 'type', text: 'less than press' }],
+    ['Type npm test than press enter', { name: 'type', text: 'npm test' }, key('enter')],
+    ['点一下保存按钮', click('保存')],
+  ])
+    assert.deepEqual(planLocal(text, undefined, { voice: true }).slice(0, -1), steps, text)
+  // What was typed or quoted means exactly that.
+  assert.equal(planLocal('click the Save button')[0].label, 'the Save button')
+  assert.equal(planLocal('click "the Save button"', undefined, { voice: true })[0].label, 'the Save button')
   assert.equal(planLocal('Type until then, press enter')[0].text, 'until then, press enter')
   assert.equal(spoken('Type until then, press enter').text, 'until then, press enter')
   assert.equal(spoken('Type "until then, press enter"').text, 'until then, press enter')

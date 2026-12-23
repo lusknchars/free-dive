@@ -138,6 +138,7 @@ export function createPill({ call, state, talk, t }) {
     for (const part in parts) flag(part, parts[part])
     flag('typing', typing)
     flag('mic', s.mic)
+    flag('ear', s.ear) // Hands-free, it waits for its name.
     flag('task', !['idle', 'done', 'error'].includes(s.phase))
     flag('report', view === 'note' && !($('activity').hidden && $('grant').hidden))
     $('config').title = t(active && view === 'rest' ? '开始说话' : '控制设置')

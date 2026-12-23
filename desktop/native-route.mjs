@@ -59,6 +59,7 @@ export function executionSettings(options, config, textVerifier = false, fastDec
     reviseGoal: !!(vision && !options.guide && (provider.textOnly || fastDecision)),
     fastClicks: desktop && !dual && options.fastClicks === true,
     approveList: desktop && options.approveList === true,
+    handsFree: desktop && options.handsFree === true,
     countdown: !dual && options.countdown !== false,
   }
   settings.incremental = vision && !settings.verifyGoal && (options.incremental ?? native) === true

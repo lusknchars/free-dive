@@ -27,10 +27,10 @@ const stuck = (_a, signal) =>
   new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
 
 // A FreeDive app and a server for one AI app.
-async function pair(t, { waitMs = 2000, agent = { name: 'Claude Code' }, launcher = null, ...options } = {}) {
+async function pair(t, { waitMs = 2000, agent = { name: 'Claude Code' }, launcher = null, fetcher, ...options } = {}) {
   const app = await fakeApp(options)
   t.after(() => app.close())
-  const bridge = createBridgeClient({ url: app.url, token: TOKEN, agent })
+  const bridge = createBridgeClient({ url: app.url, token: TOKEN, agent, fetcher })
   const server = createMcpServer({ bridge, launcher, agent, waitMs })
   return { app, server, act: (args) => server.runTool('freedive_act', { live: true, ...args }) }
 }
@@ -266,6 +266,29 @@ test('a call the app takes back leaves no question and gets no answer', async (t
   await wait(30)
   assert.equal(messages.some((m) => m.id === 'one'), false)
   assert.deepEqual(app.done, [])
+})
+
+test('a call taken back before FreeDive has answered leaves no question either', async (t) => {
+  // FreeDive has the steps and asks already. Only its answer is slow to arrive.
+  const fetcher = async (url, init) => {
+    const res = await fetch(url, init)
+    if (!url.endsWith('/v1/act')) return res
+    const cut = new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)))
+    return Promise.race([wait(80).then(() => res), cut])
+  }
+  for (const args of [{ actions: CLICK }, { command: 'press enter' }]) {
+    const { app, server } = await pair(t, { fetcher })
+    const { messages, send, reply } = connect(t, server)
+    const params = { name: 'freedive_act', arguments: { ...args, live: true } }
+    send({ jsonrpc: '2.0', id: 'one', method: 'tools/call', params })
+    await until(() => app.session.state.phase === 'review')
+    send({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 'one' } })
+    await until(() => app.session.state.phase === 'idle')
+    send({ jsonrpc: '2.0', id: 'two', method: 'tools/call', params: { name: 'freedive_status' } })
+    assert.equal(read((await reply('two')).result).last_step.outcome, 'stopped')
+    assert.equal(messages.some((m) => m.id === 'one'), false)
+    assert.deepEqual(app.done, [])
+  }
 })
 
 test('long calls report progress, and several messages in one line work', async (t) => {

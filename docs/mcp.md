@@ -104,6 +104,8 @@ Positions run from 0 to 1000 across the picture: `x` from left to right, `y` fro
 
 **One yes for a whole list.** The user can turn on [Approve a whole list at once](getting-started.md#lists) in the pill. `freedive_status` and `freedive_observe` then tell the agent to send steps that belong together in one call. No agent can turn this on, and without it nothing changes.
 
+**Hands-free.** If the user has turned on [Hands-free](getting-started.md#hands-free), which comes with the version after 0.7.0, they can answer by voice. A step from an AI app then needs “yes” and a word that only the pill shows. The pictures that FreeDive gives to an agent never contain this word, and no agent can turn hands-free on.
+
 ## How it works
 
 - The FreeDive app opens a bridge on `127.0.0.1`, which only programs on your computer can reach. It uses a random port and a 64-character token, and keeps both in `agent-bridge.json` in its user data folder, readable only by you.

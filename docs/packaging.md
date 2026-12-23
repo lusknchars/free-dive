@@ -54,7 +54,7 @@ Install the new version over the old one. Your model connection, settings file, 
 | Portable Linux | Quit FreeDive and extract the new archive into a new folder. |
 
 - **FreeDive now starts as the pill.** The big window is one click away: click the parachute, then **Practice canvas**. To open it at every start, add `FREEDIVE_START=window` to your [settings file](#settings-file).
-- **You still approve every click** and everything FreeDive types, until you turn on [one yes for a whole list](getting-started.md#lists). **Control+Space** now puts the cursor into the pill, and **Esc** twice puts the pill away.
+- **You still approve every click** and everything FreeDive types, until you turn on [one yes for a whole list](getting-started.md#lists) or [hands-free](getting-started.md#hands-free). **Control+Space** now puts the cursor into the pill, and **Esc** twice puts the pill away.
 - **On a Mac, permissions may need a new switch.** They belong to one exact copy of the app. If FreeDive asks for Accessibility or Screen Recording although it is already on, turn it off and on again in **System Settings → Privacy & Security**. If that does not help, remove FreeDive from that list with the minus button and let it ask again. macOS may also ask for your login password once, so that the new version can read your saved model key.
 - **AI apps need a restart** to get the new tools. A setup with `FREEDIVE_MCP_PORT` and `FREEDIVE_MCP_TOKEN` keeps working, and the names of the old tools are the same. New setups need only [one line](mcp.md#one-line).
 

@@ -12,7 +12,7 @@ import {
 } from './actions.mjs'
 import { PlanningTurn, StalePlan, untilAbort } from './planning-turn.mjs'
 import { Activity } from './activity.mjs'
-import { quickPlan } from './fast.mjs'
+import { quickPlan, spokenPlan } from './fast.mjs'
 import { planLocal, withdrawn } from './local.mjs'
 
 export const COUNTDOWN_MS = 2500
@@ -40,6 +40,7 @@ export const defaults = Object.freeze({
   guide: false,
   fastClicks: false,
   approveList: false,
+  handsFree: false,
   countdown: true,
   verifyGoal: false,
   reviseGoal: false,
@@ -291,6 +292,7 @@ export class Session {
     this.memory = []
     this.seq = 0
     this.escAt = -Infinity
+    this.typed = '' // What stands in the line that Enter would send.
   }
 
   update(phase, text, extra = {}) {
@@ -324,6 +326,7 @@ export class Session {
   forget() {
     this.stop('已重置记忆')
     this.memory.length = 0
+    this.typed = ''
     this.host.forget?.()
   }
 
@@ -332,7 +335,14 @@ export class Session {
   setApproveList(on) {
     this.config.approveList = on
     if (on) this.config.fastClicks = false
-    else if (this.task) this.task.approved = null
+    else if (this.task?.approved && !this.task.approved.spoken) this.task.approved = null
+  }
+
+  // Hands-free, a built-in command that the user has spoken is its own yes, unless a step
+  // is risky. Off works at once, also in a running task.
+  setHandsFree(on) {
+    this.config.handsFree = on
+    if (!on && this.task?.approved?.spoken) this.task.approved = null
   }
 
   escape(now = performance.now()) {
@@ -409,7 +419,10 @@ export class Session {
   ask(a, signal, { why = '', steps } = {}) {
     return new Promise((resolve, reject) => {
       const id = ++this.seq
-      const plain = !why && !steps && !this.task.approved
+      // Hands-free, a "yes" in the room is not enough for a risky step, nor for what an AI
+      // app wants. The pill then asks for a word too.
+      const risky = this.config.handsFree && !!(why || this.task.external || this.host.risky?.(a))
+      const plain = !why && !steps && !risky && !this.task.approved
       const countdownMs = plain && canCountdown(a, this.config) ? this.countdownMs : 0
       let timer = null
       const clear = () => {
@@ -436,8 +449,14 @@ export class Session {
       if (countdownMs > 0) {
         timer = setTimeout(() => this.review(id, true), countdownMs)
       }
-      const text = steps ? '执行这 ' + steps.length + ' 步？' : describe(a)
-      this.update('review', text, { id, review: why || a.review || '', countdownMs, ...(steps && { steps }) })
+      const text = steps ? '执行这 ' + steps.length + ' 步？' : stepText(a)
+      this.update('review', text, {
+        id,
+        review: why || a.review || '',
+        countdownMs,
+        ...(steps && { steps }),
+        ...(risky && { risky }),
+      })
     })
   }
 
@@ -449,7 +468,9 @@ export class Session {
     const step = task.pending[0]
     if (approved) {
       const why =
-        (await this.host.stepRisk(a, step, approved.seen, signal)) ||
+        (await (approved.spoken
+          ? this.host.spokenRisk(a, step, this.typed, signal)
+          : this.host.stepRisk(a, step, approved.seen, signal))) ||
         (isTyped(a) && focusChanged(this.host, approved.focus) ? '现在是另一个窗口' : '')
       return !why && approved.steps.has(step) ? null : { why }
     }
@@ -640,7 +661,10 @@ export class Session {
         this.update('thinking', task.revisions?.at(-1) ?? task.goal)
         signal.throwIfAborted()
         task.activity.route = 'local'
-        const quick = task.rounds === 1 && !task.flow && !task.revisions ? quickPlan(task.goal, cfg, previous) : null
+        const first = task.rounds === 1 && !task.flow && !task.revisions
+        const quick = first
+          ? (quickPlan(task.goal, cfg, previous) ?? (task.voice ? spokenPlan(task.goal, cfg) : null))
+          : null
         task.local = cfg.mode === 'local' || !!quick
         if (!task.local) task.activity.route = cfg.mode
         if (!task.local) task.turn = new PlanningTurn(parent, this.host.timing)
@@ -651,7 +675,13 @@ export class Session {
             : await modelPlan(this.host, task, cfg, this.memory, task.turn.signal, () => this.voiceHold?.task === task))
         signal.throwIfAborted()
         task.pending = next
-        task.approved = null // A new plan needs a new yes.
+        // A new plan needs a new yes. Hands-free, the words of a built-in command are that yes.
+        const spoken =
+          cfg.handsFree && this.config.handsFree && cfg.desktop && task.voice && task.local && !task.flow
+        task.approved =
+          spoken && this.host.spokenRisk
+            ? { spoken, steps: new Set(next), seen: new Map(), focus: this.host.focusToken?.(), opens: false, at: -Infinity }
+            : null
         if (!task.pending.length) throw Error('没有可执行的动作')
         if (!task.local) signature = batchSignature(task)
         if (
@@ -743,7 +773,8 @@ export class Session {
       // still gated by final validation and the pre-dispatch scene check.
       const review = needsReview(a, cfg) || (crossCheck && cfg.desktop)
       let question = review ? {} : null
-      if (review && cfg.approveList && this.config.approveList && !task.flow && this.host.survey) {
+      const lists = cfg.approveList && this.config.approveList && this.host.survey
+      if (review && !task.flow && (lists || task.approved?.spoken)) {
         // One question can only cover what is known, so the plan comes first.
         if (task.turn?.streaming) await completePlan()
         question = await this.#question(a, task, focus, signal)
@@ -874,6 +905,8 @@ export class Session {
       }
       task.inputInFlight = null
       task.history.push(a)
+      if (a.name === 'type') this.typed = (this.typed + a.text).slice(-500)
+      else if (clicks.has(a.name) || a.key === 'enter' || a.key === 'escape') this.typed = ''
       const { approved } = task
       if (approved && isInput(a)) {
         approved.at = performance.now()
