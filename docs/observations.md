@@ -35,6 +35,6 @@ The Apple graph command takes a JSON object with an `inventory_evidence` array a
 | On-screen teaching | A click-through layer draws labels, ellipses, rectangles, arrows and paths. Guide mode rejects actuating actions. |
 | Continuous observation | Local capture during a voice task supplies a recent frame for each visual decision. With separate consent, DeepSeek Vision can index controls when the mic opens. |
 | Independent click check | Dual requests a fresh localization from the same model using the same screenshot. A mismatch or timeout cancels the click. |
-| Sensitive actions | Default desktop review for clicks, text, key presses and drags. Navigation and scrolling may run immediately. |
+| Sensitive actions | Default desktop review for clicks, text, key presses and drags. Navigation and scrolling may run immediately. With [an option that is off by default](getting-started.md#lists), one approval can cover a list. Steps that send, delete, pay or involve a password are still reviewed one by one. |
 
 These are design choices in [FreeDive](performance.md#duplex-controls). The public artifacts do not establish the original model, internal network protocol, safety classifiers, exact timings or mechanism for mid-utterance actions. No speed comparison with the official app follows from this inspection.

@@ -6,13 +6,13 @@
 
 FreeDive opens as a small pill at the bottom of your screen. The first time, this card sits above it. You can close it right away: nothing in it has to be filled in.
 
-<img src="media/card-en.png" width="448" alt="The FreeDive card with a voice download, buttons for AI apps and a field for your own AI model, above the open pill">
+<img src="media/card-en.png" width="448" alt="The FreeDive card with a voice download, buttons for AI apps, a field for your own AI model and a switch for approving a whole list, above the open pill">
 
 | You want to | Do this |
 | --- | --- |
 | Type a request | Press **Control+Space**, type, press Enter. Pointing at the pill opens it too. |
 | Talk | Click the pill and speak. This needs the free [speech pack](#speech), once. |
-| Say yes or no | FreeDive shows each step first. Click **Approve** or **Cancel**. |
+| Say yes or no | FreeDive shows each step first. Click **Approve** or **Cancel**. One yes can also cover [a whole list](#lists). |
 | Pause | Move the mouse. **Resume** goes on. |
 | Stop | Press **Esc**. Press it twice within one second to put the pill away. |
 | Bring the pill back | Press **Control+Space**, or click the FreeDive icon in the menu bar (Mac) or next to the clock (Windows and Linux). |
@@ -20,6 +20,27 @@ FreeDive opens as a small pill at the bottom of your screen. The first time, thi
 | Open the card again | Click the parachute. |
 
 On a Mac, the first tasks ask for two [permissions](packaging.md#mac-first-launch). If one is missing, the pill has a button that opens the right settings page.
+
+<a id="lists"></a>
+
+### One yes for a whole list of steps
+
+FreeDive asks before every click and before it types. For longer jobs, one yes can cover a whole list. This is off until you turn it on: click the parachute, then switch on **Approve a whole list at once**.
+
+<img src="media/list-en.png" width="448" alt="The pill shows five numbered steps from Claude Code and asks: Do these 5 steps? The last one, Click Send, is marked: asks again. The buttons are Cancel and Approve all.">
+
+Read the list, then click **Approve all** or **Cancel**. Such a list comes from an AI app that sends several steps together, or from your own words, for example “click File then click Rename”.
+
+- **Some steps still ask every time:** sending, sharing, deleting, paying, passwords and codes, and buttons that confirm something. Dragging asks too, and so do keys that can do the same, such as Enter, Space and Delete. The list marks these steps with “asks again”.
+- **FreeDive looks before each click that your yes covers.** It reads the words at that place, on your computer. It asks you after all if the place has changed, if another window is in front, or if it cannot tell what is there, such as a button with only a picture.
+- **You stay in charge.** Move the mouse to pause, or press **Esc** to stop. The steps that are left then need a new yes.
+
+**What to know before you turn it on**
+
+- FreeDive goes by the words on the screen. It knows the risky ones in 36 languages, but a button with a misleading name can still fool it. Use this for work that you can undo.
+- It has to read the screen. A Mac with Apple silicon does that by itself. Other computers need [Tesseract](packaging.md#tesseract), a free program. On Debian and Ubuntu it normally comes with FreeDive, on Windows and Macs with an Intel chip you install it once. Without it, FreeDive asks before each step as usual, and the switch says so.
+- If your computer is set to a language with letters of its own, such as Chinese, Russian or Arabic, name that language in the [settings file](packaging.md#settings-file) with `FREEDIVE_OCR_LANG`, for example `FREEDIVE_OCR_LANG=eng+rus`. Until then, FreeDive asks before each step.
+- Your own AI model looks at the screen again after a step or two, so it still asks more often.
 
 ## 2. Edit a poster offline
 

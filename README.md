@@ -18,7 +18,7 @@
   <br><sub>The real pill on a plain background. The request is an example, made up to show each step.</sub>
 </p>
 
-> **New in 0.6.1:** clicks by name are up to twice as fast, and a Mac reads the screen without an extra program. 0.6.0 brought the pill, [one line for any AI agent](#agents) and the dark look. [What changed](CHANGELOG.md) · [Updating](docs/packaging.md#update)
+> **New in 0.7.0:** one yes can cover [a whole list of steps](docs/getting-started.md#lists), if you turn that on. Sending, deleting, paying and passwords still ask every time. 0.6.1 made clicks by name up to twice as fast, and 0.6.0 brought the pill, [one line for any AI agent](#agents) and the dark look. [What changed](CHANGELOG.md) · [Updating](docs/packaging.md#update)
 >
 > **Installers for every common desktop:** Intel and Apple silicon Macs, Windows on x64 and Arm, and Linux on x64 and Arm64.
 
@@ -53,7 +53,7 @@ Then restart the app and ask: “Use FreeDive to open my Downloads folder.”
 <p align="center"><img src="docs/media/ask-en.png" width="448" alt="The pill asks: Claude Code wants to use FreeDive. It can see your main screen and suggest steps. You approve every click. Not now, or Allow."></p>
 
 - **It asks first.** The pill shows which app wants in. Nothing is shared before you click **Allow**. After that, pictures of your main screen go to that app and its AI service.
-- **You approve every click** and everything it types. Move the mouse to pause, press **Esc** to stop.
+- **You approve every click** and everything it types. For longer jobs you can let [one yes cover a whole list](docs/getting-started.md#lists) (off by default). Move the mouse to pause, press **Esc** to stop.
 - **No FreeDive on the computer yet?** Your agent offers to install it and waits for your yes.
 - **No Node.js?** The line needs version 20.3 or newer. Without it, click the parachute in the pill and choose your app there.
 
@@ -103,12 +103,13 @@ FreeDive works in ordinary desktop apps. It does not need a special canvas or pl
 
 ## What's different from Open Skydive
 
-| | Open Skydive 0.4.0 | FreeDive 0.6.1 |
+| | Open Skydive 0.4.0 | FreeDive 0.7.0 |
 | --- | --- | --- |
 | Starts as a small floating pill, without a setup window | — | ✓ |
 | Plugs into AI agents with one line, without a source checkout | — | ✓ |
 | Dark look | — | ✓ |
 | Reads the screen on a Mac without an extra program | — | ✓ |
+| One yes for a whole list of steps, while sending, deleting, paying and passwords still ask | — | ✓ |
 | Mac · Apple silicon installer | ✓ | ✓ |
 | Mac · Intel installer | — | ✓ |
 | Windows · x64 installer | ✓ | ✓ |
