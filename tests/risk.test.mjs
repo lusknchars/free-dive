@@ -99,6 +99,15 @@ test('a field for a password, a card or a code is found by the words next to it'
     assert.equal(secretWords([text]), true, text)
   assert.equal(secretWords(['Write code in any editor', 'View source code']), false)
   assert.equal(secretWords(['Name', 'Company', 'Notes']), false)
+  // Such words also turn up by chance in the ids and hashes that developers see.
+  for (const text of [
+    '2fa8d84 Fix the build',
+    'commit a43d1c0d5f15f27',
+    '"id":"49162fae-c5c3-4ec4-b02c-42fa3361a0ac"',
+  ])
+    assert.equal(secretWords([text]), false, text)
+  for (const text of ['Turn on 2FA', 'Passw0rd', 'PIN2', 'Passwort 1a2b3c'])
+    assert.equal(secretWords([text]), true, text)
 })
 
 test('text that looks like a password, a key or a card number asks', () => {

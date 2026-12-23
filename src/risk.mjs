@@ -79,8 +79,9 @@ function matcher(lists) {
   }
   const any = (set) => [...set].join('|') || '(?!)'
   const blurred = (set) => new Set([...set].map(blur))
+  // Not from the middle of a word or of a number: "42fa" is no "2fa".
   const word = (starts, wholes) =>
-    new RegExp(`(?<![\\p{L}\\p{M}])(?:${any(starts)}|(?:${any(wholes)})(?![\\p{L}\\p{M}]))`, 'u')
+    new RegExp(`(?<![\\p{L}\\p{M}]|\\d(?=\\d))(?:${any(starts)}|(?:${any(wholes)})(?![\\p{L}\\p{M}]))`, 'u')
   // A button can show wide gaps, and then its word is read in pieces: "SUB MIT".
   // Or the gap is so small that two words are read as one: "Paynow".
   const long = (set) => new Set([...set].filter((text) => !text.includes(' ') || text.length > 7))
@@ -172,9 +173,11 @@ export function riskyQuestion(texts) {
   return lines.some((line) => /[?？؟;]\s*$/u.test(line) && match(line, asking))
 }
 
-// A field for a password, a card or a code is on the screen.
+// A field for a password, a card or a code is on the screen. The hashes and ids of
+// developers do not count: "2fa8d84" and "a5c0d4" contain such words by chance.
 const secrets = only('secret')
-export const secretWords = (texts) => texts.some((text) => !!match(clean(text), secrets))
+const ids = /(?:\p{L}+\d+|\d+\p{L}+){2,}[\p{L}\d]*/gu
+export const secretWords = (texts) => texts.some((text) => !!match(clean(text).replace(ids, ' '), secrets))
 
 function cardNumber(digits) {
   if (!/^\d{13,19}$/.test(digits)) return false
