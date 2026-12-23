@@ -1539,7 +1539,7 @@ function labelTray() {
 }
 
 async function configure(options, notify = true) {
-  const settings = executionSettings({ ...options, approveList: lists }, config, !!goalVerifier, !!fastDecider)
+  const settings = executionSettings({ ...options, approveList: lists && listsWork }, config, !!goalVerifier, !!fastDecider)
   if (app.isPackaged && ((settings.brain === 'dual' && ['proxy', 'jev-proxy'].includes(base.dualDecider)) ||
       (options.verifyGoal && base.goalDecider === 'jev-proxy')))
     throw Error('安装版不支持内部决策代理。使用 Jev 请选择 jev 并设置 TYPESAFE_API_KEY')
@@ -1926,6 +1926,7 @@ function register() {
             systemOcr && !intelMac ? null : tesseractLanguages,
           )
           listsWork = !gap
+          if (gap) session.setApproveList(false) // Every step asks, as without the switch.
           return gap
         }
         case 'openHelp':
