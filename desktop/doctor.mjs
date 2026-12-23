@@ -33,7 +33,7 @@ export async function tesseractLanguages({
   exists,
 } = {}) {
   const { stdout } = await exec(findTesseract({ env, platform, exists }), ['--list-langs'], {
-    timeout: 3000,
+    timeout: 10000, // Its first start can be slow, while a virus scanner looks at it.
     windowsHide: true,
     env: tesseractEnv(env),
   })

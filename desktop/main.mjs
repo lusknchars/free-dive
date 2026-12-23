@@ -1486,7 +1486,7 @@ function showAsk() {
     ask: true,
     countdownMs: 0,
     text: zh ? `${callAgent(ask.name)} 想使用 FreeDive` : `${ask.name} wants to use FreeDive`,
-    review: lists && listsWork
+    review: lists
       ? zh
         ? '它可以查看你的主屏并提出操作。点击和输入都要先经你同意。'
         : 'It can see your main screen and suggest steps. Nothing is clicked or typed before your yes.'
@@ -1711,7 +1711,7 @@ async function openBridge(port, token) {
       phase: session.state.phase,
       waiting: !!ask,
       job: jobs.view(),
-      ...(lists && listsWork && { lists }),
+      ...(session.config.approveList && { lists }),
     }),
     start({ agent }) {
       if (!control) askAgent(agent || 'An AI app')
@@ -1926,7 +1926,9 @@ function register() {
             systemOcr && !intelMac ? null : tesseractLanguages,
           )
           listsWork = !gap
-          if (gap) session.setApproveList(false) // Every step asks, as without the switch.
+          // The pill may have started while FreeDive looked for Tesseract. With a gap,
+          // every step asks as it does without the switch.
+          session.setApproveList(lists && listsWork && !!control)
           return gap
         }
         case 'openHelp':
