@@ -11,7 +11,7 @@ import { anchors, bounds, canvasControls, perform, setupLab, cancelLab } from '.
 import { createLaunch, preferredBrain, dualDisclosure, DEFAULT_MODELS, LOCAL_URLS, findModels } from './launch.mjs'
 import { openMic, endMic } from './media.mjs'
 import { createPill } from './pill.mjs'
-import { agentButtons, agentMessage, createHub } from './hub.mjs'
+import { agentButtons, agentMessage, createHub, lookTime } from './hub.mjs'
 
 const $ = (id) => document.getElementById(id)
 const field = $('prompt')
@@ -391,18 +391,17 @@ function looked(agent) {
     render({ phase: 'idle', brief: true, text: en ? `${agent} is looking at your screen` : `${agent} 正在查看你的屏幕` })
 }
 
+// Models next to the primary one. `own` is the free AI of this computer.
+const otherModels = ['alternate', 'deepseek', 'valen', 'anthropic', 'chat', 'own']
+
 function modeChoice(settings) {
-  if (
-    settings.mode === 'vision' &&
-    ['alternate', 'deepseek', 'valen', 'anthropic', 'chat'].includes(settings.modelSlot)
-  )
-    return settings.modelSlot
+  if (settings.mode === 'vision' && otherModels.includes(settings.modelSlot)) return settings.modelSlot
   return settings.mode
 }
 
 function visionProfile(choice) {
   if (choice === 'vision') return caps
-  if (['alternate', 'deepseek', 'valen', 'anthropic', 'chat'].includes(choice)) return caps[choice]
+  if (otherModels.includes(choice)) return caps[choice]
 }
 
 function refreshPreset() {
@@ -435,7 +434,8 @@ function canPrelocate() {
 }
 
 function incrementalOptions(model, desktop) {
-  const supported = !!model
+  // The free AI of this computer takes one step at a time and does not start early.
+  const supported = !!model && $('mode').value !== 'own'
   $('brainBox').hidden = !native || !supported || model.textOnly
   const verifying = !$('verifyGoalBox').hidden && $('verifyGoal').checked
   $('incrementalBox').hidden = !native || !supported || verifying
@@ -469,9 +469,10 @@ function configure(settings) {
   const choice = modeChoice(cfg)
   const model = visionProfile(choice)
   $('model').textContent = model?.model || t('本地模式')
-  $('panelBrain').hidden = !model || model.textOnly
+  $('panelBrain').hidden = !model || model.textOnly || choice === 'own'
   $('panelBrain').textContent = t(cfg.brain === 'dual' ? '双脑' : '单脑')
-  if (native && model && !model.textOnly) localStorage.setItem('brain', cfg.brain || 'single')
+  // This also means that the user lets a service see the screen. The free AI is no such yes.
+  if (native && model && !model.textOnly && choice !== 'own') localStorage.setItem('brain', cfg.brain || 'single')
   $('model').title = $('model').textContent
   $('scope').textContent =
     (cfg.region ? t('工作区') + ' ' + cfg.region.width + '×' + cfg.region.height : t('主屏幕')) +
@@ -508,7 +509,7 @@ function notice() {
   incrementalOptions(model, desktop)
   $('advancedMode').textContent = $('continuous').checked ? t('语音分步执行') : ''
   const dual = !$('brainBox').hidden && $('brain').value === 'dual'
-  $('fastClicks').disabled = dual || $('continuous').checked
+  $('fastClicks').disabled = dual || $('continuous').checked || mode === 'own'
   if ($('fastClicks').disabled) $('fastClicks').checked = false
   $('fastBox').hidden = !desktop || $('guide').checked || $('fastClicks').disabled
   $('listBox').hidden = $('listNote').hidden = !native || !desktop || $('guide').checked
@@ -524,7 +525,8 @@ function notice() {
         ? 'Move the mouse to take over. Press Esc twice in one second to exit desktop control.'
         : '将获得鼠标及键盘控制权。移动鼠标可接管，1 秒内双按 Esc 退出。',
     )
-  if (model) {
+  if (model && mode === 'own') parts.push(t('所有内容都留在本机。'), t(lookTime(caps)))
+  else if (model) {
     const endpoint = ['deepseek', 'valen', 'anthropic', 'chat'].includes(mode)
       ? model.endpoint
       : caps.endpoint
@@ -632,7 +634,7 @@ function notice() {
     )
   $('notice').textContent = parts.join(' ')
   $('apply').textContent =
-    model && !model.textOnly
+    model && !model.textOnly && mode !== 'own'
       ? desktop
         ? en
           ? 'Allow screenshots & control'
@@ -640,7 +642,7 @@ function notice() {
         : en
           ? 'Allow canvas screenshots'
           : '允许画布截图'
-      : t(desktop ? '开启主屏控制' : mode === 'local' ? '应用' : '同意并启用')
+      : t(desktop ? '开启主屏控制' : ['local', 'own'].includes(mode) ? '应用' : '同意并启用')
   if (desktop && mode === 'local' && $('guide').checked) $('apply').textContent = t('启用桌面标注')
 }
 
@@ -826,6 +828,9 @@ function event(op, data) {
     case 'connection':
       connected(data)
       break
+    case 'own':
+      ownChanged(data)
+      break
     case 'hub':
       if (!cfg.desktop) {
         if (!settingsOpen) showSettings()
@@ -924,11 +929,28 @@ function connected(next) {
   drawn(() => call('painted'))
 }
 
+// The free AI of this computer: how far its download is, or that it is ready.
+function ownChanged(own) {
+  const before = caps.ownAi?.ready
+  caps.ownAi = own
+  if (own.ready === before) return hub?.refresh()
+  caps.own = own.ready ? { model: own.name, textOnly: false, endpoint: '', local: true } : undefined
+  refreshModels()
+  // Its card has said that it starts by itself. It never does that in the middle of something.
+  const quiet = ['idle', 'done', 'error'].includes(phase) && !settingsOpen && !field.value
+  const listening = micOn && (!always() || awake)
+  if (own.ready && hub && cfg.desktop && cfg.mode === 'local' && quiet && !listening)
+    hub.useOwn(true).then(() => {
+      if (cfg.modelSlot === 'own') render({ phase: 'idle', brief: true, text: '本机 AI 已就绪' })
+    })
+}
+
 // A model gets pictures only if the user has agreed to that before.
 const toPill = () =>
   call('openPill', {
     brain: preferredBrain(),
     vision: localStorage.getItem('brain') !== null && localStorage.getItem('launchPath') !== 'none',
+    own: localStorage.getItem('own') === 'yes',
   })
 async function openWindow(home = false) {
   caps = await call('openWindow')
@@ -1161,6 +1183,9 @@ function refreshModels() {
               ? (caps.chat.local ? (en ? 'Local · ' : '本地 · ') : 'Chat · ') + caps.chat.model
               : t('DeepSeek 视觉') + ' · ' + caps.deepseek.model
   }
+  const own = $('mode').querySelector('[value=own]')
+  own.hidden = own.disabled = !caps.own
+  if (caps.own) own.textContent = t('本机免费 AI') + ' · ' + caps.own.model
   const { source, canPersist, unreadable } = caps.connection
   $('unlockConnection').hidden = source !== 'locked'
   $('modelStatus').textContent =
@@ -1530,9 +1555,7 @@ $('apply').onclick = async () => {
       quick: $('quick').checked,
       desktop: $('target').value === 'desktop',
       mode: visionProfile(choice) ? 'vision' : choice,
-      modelSlot: ['alternate', 'deepseek', 'valen', 'anthropic', 'chat'].includes(choice)
-        ? choice
-        : 'primary',
+      modelSlot: otherModels.includes(choice) ? choice : 'primary',
       brain: $('brainBox').hidden ? 'single' : $('brain').value,
       speed: $('speed').value,
       instructions: $('instructions').value,

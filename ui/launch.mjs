@@ -320,6 +320,7 @@ export function createLaunch({ call, connected, settings, practice, agents }) {
     $('launchError').hidden = true
     update()
     try {
+      localStorage.removeItem('own')
       if (path === 'none' && !unlock) {
         localStorage.setItem('launchPath', 'none')
         await call('configure', {

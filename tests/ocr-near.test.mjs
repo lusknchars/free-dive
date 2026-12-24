@@ -10,7 +10,10 @@ import {
   nearRect,
   nearZoom,
   readNear,
+  readRows,
   verifyOcrClick,
+  whitePaper,
+  wordPlaces,
 } from '../desktop/ocr.mjs'
 
 const signal = new AbortController().signal
@@ -124,6 +127,85 @@ test('a name in a narrow menu bar is confirmed at its place, a word of a longer 
   const button = tsv(row('Don’t', 300, 120, 105, 27), row('Save', 432, 120, 84, 27))
   assert.deepEqual(labelRuns(button, 'Save'), [])
   assert.equal(labelRuns(button, 'Don’t Save').length, 1)
+})
+
+test('the rows around a place are read once more, by themselves', async () => {
+  const labels = [
+    { text: 'br', x: 118, y: 501, width: 20, height: 18 },
+    { text: 'Help', x: 500, y: 40, width: 40, height: 20 },
+  ]
+  // 260 of the 1000 rows of this picture, at three times the size.
+  const page = '1\t1\t0\t0\t0\t0\t0\t0\t3000\t780\t-1\t'
+  const rows = [
+    row('half', 300, 0, 120, 30),
+    row('-', 300, 385, 15, 10, 92, 2),
+    row('bread', 330, 360, 150, 60, 92, 2),
+    row('File', 300, 600, 99, 48, 92, 3),
+    row('Edit', 456, 600, 117, 48, 92, 3),
+  ]
+  const images = fakeImages(1000, 1000)
+  const asked = []
+  const read = async (_png, _s, language) => (asked.push(language), [tsv(page), tsv(page, ...rows)])
+  const near = { x: 130, y: 500 }
+  const found = await readRows('', near, labels, signal, 'eng', images, read)
+  assert.deepEqual(asked, ['eng'])
+  assert.deepEqual(images.seen.crop, { x: 0, y: 370, width: 1000, height: 260 })
+  assert.deepEqual(images.seen.resize, { width: 3000, height: 780, quality: 'best' })
+  // Places of the whole picture again. A row that is cut at the edge does not count.
+  assert.deepEqual(
+    found.map(({ text, x, y, width, height }) => [text, x, y, width, height]),
+    [
+      ['- bread', 130, 500, 60, 20],
+      ['File Edit', 146, 578, 91, 16],
+      ['Help', 500, 40, 40, 20],
+    ],
+  )
+  assert.deepEqual(wordPlaces(found[0]), [
+    { text: '-', left: 100, right: 105 },
+    { text: 'bread', left: 110, right: 160 },
+  ])
+  assert.deepEqual(
+    found[1].names.map(({ text, y }) => [text, y]),
+    [
+      ['File', 578],
+      ['Edit', 578],
+    ],
+  )
+
+  // At the edges of the screen, and on a screen that is smaller than this part.
+  for (const [y, height, top, rows] of [
+    [0, 1000, 0, 260],
+    [1000, 1000, 740, 260],
+    [500, 200, 0, 200],
+  ]) {
+    const images = fakeImages(1000, height)
+    await readRows('', { x: 0, y }, labels, signal, 'eng', images, read)
+    assert.deepEqual(images.seen.crop, { x: 0, y: top, width: 1000, height: rows })
+  }
+  // Without a place there is nothing to look at.
+  for (const bad of [undefined, null, {}, { x: NaN, y: 1 }, { x: 1200, y: 1 }])
+    assert.equal(await readRows('', bad, labels, signal, 'eng', fakeImages(), read), labels)
+  assert.equal(asked.length, 4)
+})
+
+test('the paper around a place becomes white and its letters dark', () => {
+  // A window of 200 × 100 with one letter in it, in a screen of another gray.
+  const paint = (desktop, paper, letter) => {
+    const pixels = Buffer.alloc(300 * 200 * 4, 255)
+    for (let y = 0; y < 200; y++)
+      for (let x = 0; x < 300; x++) {
+        const inside = x >= 50 && x < 250 && y >= 50 && y < 150
+        const v = !inside ? desktop : x >= 90 && x < 96 && y >= 80 && y < 100 ? letter : paper
+        pixels.fill(v, (y * 300 + x) * 4, (y * 300 + x) * 4 + 3)
+      }
+    whitePaper(pixels, { width: 300, height: 200 }, { x: 150, y: 100 })
+    return [[5, 5], [60, 60], [92, 90]].map(([x, y]) => pixels[(y * 300 + x) * 4])
+  }
+  const [black, paper, letter] = paint(0, 240, 30)
+  assert.ok(black === 0 && paper > 245 && letter < 40, [black, paper, letter].join())
+  // Light letters on dark paper, on a bright desktop.
+  const [bright, dark, light] = paint(255, 30, 220)
+  assert.ok(bright === 0 && dark > 245 && light < 45, [bright, dark, light].join())
 })
 
 // A screen with one name on it, and everything that was read from it.

@@ -12,7 +12,7 @@ import {
 } from './actions.mjs'
 import { PlanningTurn, StalePlan, untilAbort } from './planning-turn.mjs'
 import { Activity } from './activity.mjs'
-import { quickPlan, spokenPlan } from './fast.mjs'
+import { plainPlan, quickPlan, spokenPlan } from './fast.mjs'
 import { planLocal, withdrawn } from './local.mjs'
 
 export const COUNTDOWN_MS = 2500
@@ -76,20 +76,35 @@ function modelGoal(goal, revisions) {
 
 // Coordinates are in thousandths of the viewport. Ignore small aiming errors
 // and intermediate moves/waits, including A-B-A and other short toggle loops.
-// Distinct verified OCR labels can legitimately occupy the same location.
+// Distinct verified OCR labels can legitimately occupy the same location. A click
+// and a double click there are two different tries: one opens a text, the other
+// puts the cursor into it.
+const samePlace = (a, b) => Math.abs(a.x - b.x) <= 8 && Math.abs(a.y - b.y) <= 8
+
 function repeatedInput(history, a) {
+  const lastClick = (steps) => steps.findLast((b) => clicks.has(b.name))
   if (a.name === 'type') {
-    const last = history.findLast((b) => isInput(b) && b.key !== 'primary+a')
-    return last?.name === 'type' && last.text === a.text
+    const last = history.findLastIndex((b) => b.name === 'type' && b.text === a.text)
+    if (last < 0) return false
+    const since = history.slice(last + 1).filter((b) => isInput(b) && b.key !== 'primary+a')
+    if (!since.length) return true
+    // The same words once more, into the same field.
+    const field = lastClick(history.slice(0, last))
+    const now = lastClick(since)
+    return !!(field && now && samePlace(field, now))
   }
   if (!clicks.has(a.name)) return false
+  // A list takes one entry after the other in the same field. So a click
+  // there is no repetition when a text has gone in since the last one.
+  const typed = history.findLastIndex((b) => b.name === 'type')
   return history
+    .slice(typed + 1)
     .filter((b) => clicks.has(b.name))
     .slice(-4)
     .some((b) => {
       if (a[ocrTarget] && b[ocrTarget] && a[ocrTarget].toLowerCase() !== b[ocrTarget].toLowerCase())
         return false
-      return Math.abs(a.x - b.x) <= 8 && Math.abs(a.y - b.y) <= 8
+      return a.name === b.name && samePlace(a, b)
     })
 }
 
@@ -184,6 +199,7 @@ async function modelPlan(host, task, config, memory, signal, inputHeld) {
   let frame
   task.reviewer = null
   let adaptive = false
+  let underWay = false
   let focus = config.desktop && !config.guide ? host.focusToken?.() : undefined
   if (rounds === 1) {
     if (revisions && (focus === null || focus !== task.revisionTarget))
@@ -237,6 +253,14 @@ async function modelPlan(host, task, config, memory, signal, inputHeld) {
       config,
       memory: memory.slice(),
       unchanged: (hash) => before != null && hash === before,
+      // The next step of a text that is under way is no new answer, so it does not count.
+      // It also goes on if the one before it had nothing to change: primary+a in an empty
+      // field, or a click where the cursor already is.
+      sameRound() {
+        signal.throwIfAborted()
+        task.rounds--
+        underWay = true
+      },
       canVerifyGoal: () => before != null && frame != null && frame !== before,
       assertNextStep: (next) => checkModelStep({ goal, revisions, history, before, frame }, next, config),
       observe: ({ hash }) => {
@@ -272,7 +296,7 @@ async function modelPlan(host, task, config, memory, signal, inputHeld) {
   const plan = await untilAbort(planning, signal)
   signal.throwIfAborted()
   turn.select(plan)
-  const next = modelBatch(plan.map(action), adaptive && !config.guide, before, frame)
+  const next = modelBatch(plan.map(action), adaptive && !config.guide, underWay ? null : before, frame)
   task.adaptive = adaptive
   task.focus = focus
   task.frame = frame
@@ -300,6 +324,12 @@ export class Session {
     if (this.task && ['done', 'error', 'idle'].includes(phase)) extra.report = this.task.activity.report()
     this.state = { phase, text, step: this.task?.history.length ?? 0, ...extra }
     this.publish(this.state)
+  }
+
+  // The free AI of this computer can take a while to look. Until its next question
+  // nothing happens, so the pointer is free. A click or a key still takes over.
+  get looking() {
+    return this.state.phase === 'thinking' && this.task?.local === false && this.config.modelSlot === 'own'
   }
 
   interrupt() {
@@ -662,9 +692,11 @@ export class Session {
         signal.throwIfAborted()
         task.activity.route = 'local'
         const first = task.rounds === 1 && !task.flow && !task.revisions
-        const quick = first
+        const exact = first
           ? (quickPlan(task.goal, cfg, previous) ?? (task.voice ? spokenPlan(task.goal, cfg) : null))
           : null
+        task.plain = first && !exact ? plainPlan(task.goal, cfg) : null
+        const quick = exact ?? task.plain
         task.local = cfg.mode === 'local' || !!quick
         if (!task.local) task.activity.route = cfg.mode
         if (!task.local) task.turn = new PlanningTurn(parent, this.host.timing)
@@ -703,10 +735,18 @@ export class Session {
       }
       let a = task.pending[0]
       if (a.name === 'locate') {
-        if (!cfg.desktop || !cfg.localOcr) throw Error('请在设置中启用本地文字定位')
+        if (!cfg.desktop || !(cfg.localOcr || task.plain)) throw Error('请在设置中启用本地文字定位')
         this.update('thinking', a.label)
         signal.throwIfAborted()
-        a = action(await this.host.locate(a, signal))
+        try {
+          a = action(await this.host.locate(a, signal))
+        } catch (error) {
+          signal.throwIfAborted()
+          if (!task.plain) throw error
+          // Nothing on the screen has exactly this name. Now the AI looks for it.
+          task.pending = []
+          continue
+        }
         signal.throwIfAborted()
         if (a.name !== task.pending[0].gesture) throw Error('文字定位结果无效')
       }

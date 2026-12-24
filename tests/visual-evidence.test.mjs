@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { visualEvidence, compareEvidence, inspectTarget, selectionPanels, revalidateAction } from '../desktop/capture.mjs'
+import { visualEvidence, changedRows, compareEvidence, inspectTarget, selectionPanels, revalidateAction } from '../desktop/capture.mjs'
 
 const click = { name: 'click', x: 500, y: 500 }
 const unchanged = { changed: false, target: false, body: false, relevant: false }
@@ -62,6 +62,25 @@ test('a large content transition can justify reinspection away from the click', 
   assert.equal(compareEvidence(before, after, corner, { bodyFraction: 0.9 }).body, false)
 })
 
+test('a selected text is known by the height that has changed', () => {
+  const text = (x, y) => (x >= 20 && x < 60 && y >= 20 && y < 60 && y % 10 < 6 ? 16 : 240)
+  // Each row of the text is 6 high, and the picture 100.
+  const selected = (rows) => evidence((x, y) => (x >= 20 && x < 60 && y >= 20 && y < 20 + rows * 10 && y % 10 < 6 ? [200, 120, 40] : text(x, y)))
+  const before = evidence(text)
+  assert.deepEqual([0, 1, 3].map((rows) => changedRows(before, selected(rows))), [0, 60, 180])
+  // At the first row, only what hangs together with it counts, and in an empty place nothing.
+  assert.deepEqual([0, 1, 3].map((rows) => changedRows(before, selected(rows), 230)), [0, 60, 60])
+  assert.equal(changedRows(before, selected(3), 800), 0)
+  // The title of a window that is active again changes as well.
+  const active = evidence((x, y) => (y < 12 ? [160, 190, 230] : y >= 20 && y < 26 && x >= 20 && x < 60 ? [200, 120, 40] : text(x, y)))
+  assert.deepEqual([changedRows(before, active), changedRows(before, active, 230)], [180, 60])
+  // A text cursor, the frame of an active field and FreeDive's own pill are no text.
+  const frame = evidence((x, y) => (x === 10 || x === 90 || (x === 62 && y < 40) ? 16 : text(x, y)))
+  assert.equal(changedRows(before, frame), 0)
+  assert.equal(changedRows(before, evidence((x, y) => (y >= 70 ? [238, 233, 229] : text(x, y)))), 0)
+  for (const other of [null, evidence(text, 200)]) assert.equal(changedRows(before, other), null)
+})
+
 test('an expanding panel mask does not count as content or a stable approval target', () => {
   const before = evidence()
   const masked = evidence((x, y) => (y < 68 ? [238, 233, 229] : label(x, y)))
@@ -115,6 +134,22 @@ test('no approval from blank space, a straight divider, invalid coordinates, or 
     assert.equal(inspectTarget(before, sample, click), false)
     assert.deepEqual(compareEvidence(before, sample, click), unchanged)
   }
+})
+
+test('a person can say yes to an empty place, but not to one that has changed or is hidden', () => {
+  const yes = { blank: true }
+  const page = evidence(() => 255)
+  assert.equal(inspectTarget(page, page, click), false)
+  assert.equal(inspectTarget(page, evidence(() => 250), click, yes), true)
+  // Something has come up at this place, for example a menu.
+  assert.equal(inspectTarget(page, evidence(), click, yes), false)
+  assert.equal(inspectTarget(evidence(), page, click, yes), false)
+  const covered = evidence((x, y) => (y < 68 ? [238, 233, 229] : 255))
+  assert.equal(inspectTarget(page, covered, click, yes), false)
+  assert.equal(inspectTarget(covered, covered, click, yes), false)
+  const other = visualEvidence({ createFromDataURL: () => screen(() => 255, 159) }, 'other')
+  assert.equal(inspectTarget(page, other, click, yes), false)
+  assert.equal(inspectTarget(page, page, { x: 1001, y: 500 }, yes), false)
 })
 
 test('large frames are reduced once and private descriptors cannot enter serialized task data', () => {

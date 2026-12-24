@@ -33,7 +33,7 @@ async function download(file, run) {
 }
 
 // On Windows a virus scanner may still hold the new files for a moment.
-async function move(from, to) {
+export async function move(from, to) {
   for (let tries = 20; ; tries--) {
     try {
       return renameSync(from, to)

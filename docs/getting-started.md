@@ -104,7 +104,7 @@ Choose **Cancel** for a wrong target. Completed actions stay in effect.
 
 ## 4. Let a model see your screen
 
-The built-in commands need no AI. For longer requests in your own words, FreeDive can use a model of your choice.
+The built-in commands need no AI. For longer requests in your own words, FreeDive can use a model of your choice, or a [free AI on your own computer](#own-ai).
 
 1. Click the parachute, then **Add**, and paste your API key (the password that an AI service gives you for its models). FreeDive recognizes keys of OpenAI, Anthropic, Gemini, DeepSeek and OpenRouter, and tests the connection.
 2. For **Ollama**, **LM Studio** or another compatible service, click the link below the field instead. Ollama and LM Studio run on your own computer, without a key.
@@ -124,6 +124,30 @@ During a task, say “Revise: keep the title but use the evening slot.” A reco
 When goal checks are enabled, the app can verify favorite, unfavorite and reset actions locally on the practice canvas. For other tasks the verifier evaluates the goal against current OCR text or canvas state while the planner prepares the next step. The planner continues on timeout or insufficient evidence. Checks are off by default. Enabling them uses Valen unless you configure `FREEDIVE_GOAL_DECIDER=jev` and `TYPESAFE_API_KEY`. In the practice window, start a correction with `Revise:` while a task is active or paused.
 
 </details>
+
+<a id="own-ai"></a>
+
+### A free AI on your own computer
+
+*This comes with the version after 0.7.0. If you want it now, [run FreeDive from source](../README.md#build).*
+
+FreeDive can download a small AI model that runs on your computer. It costs nothing and needs no account and no key. Click the parachute, then **Download · 3.7 GB** next to **Free AI on this computer**. It starts by itself when it is ready. If you stop the download, it goes on from there later.
+
+Then ask in your own words, for example “Make this page dark, my eyes hurt” or “Look up the article about coffee and open it”. You approve every click and everything it types, as always. A question such as “Where can I change the language?” gets a ring around the place and a short answer, without a click.
+
+- **Everything stays on this computer.** The AI works without the internet. Only the download needs it: the program comes from GitHub, and the model from Hugging Face, a website for AI models.
+- **What it needs:** a Mac with an Apple chip and macOS 13.3 or newer, or a PC with Windows or Linux (Ubuntu 22.04 or newer). The computer should have 12 GB of memory, better 16. While the AI works, it uses about 4.5 GB of it on a Mac, and it used 6 GB on the Windows computer we tried. After five minutes without a request it gives nearly all of that back.
+- **A PC with an ARM processor** also needs a graphics chip that the AI can use, and with Linux it needs Ubuntu 24.04 or newer. FreeDive checks that before the big download.
+- **How long it takes:** on a Mac with an M4 Pro chip, 5 to 7 seconds for each look at the screen. Most requests need two to five looks. Without a strong graphics chip, one look takes a minute or longer. On computers with four processor cores it was mostly one to two minutes. After five minutes FreeDive gives up.
+- **It makes mistakes.** We tried it with English requests: 18 of 22 came out right on web pages, and 15 of 18 in a simple text editor. Sometimes it says that it is done when it is not. So check the result, and use it for things that you can undo.
+- **Look at the ring before you approve.** It shows where FreeDive wants to click. It can be a little off, and once it was on another window. Click **Cancel** then.
+- **In a text that is already there,** it adds lines, corrects words and takes lines out, and leaves the rest as it is. Taking out a whole line was its weak spot in our tries, so look at the result before you go on. On Windows and Linux, it needs [Tesseract](packaging.md#tesseract) to correct words or take lines out. Without Tesseract, a new line can also land in the wrong place.
+- **A longer text comes line by line.** FreeDive asks for each line and for each Enter in between, because in many apps Enter sends a message.
+- **An open menu can close when you click Approve** (Windows and Linux). FreeDive then looks at the screen again. On Linux the first click only closes the menu, so click **Approve** once more.
+- **Keep the screen still.** FreeDive looks again whenever something on the screen changes. A video that plays next to your work stops it. While it looks, you can move the mouse. If you click or type yourself, it pauses until you click **Resume**.
+- **To remove it,** click the parachute, then **Remove it**.
+
+The model is [Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B) (Apache 2.0 license). The program that runs it is [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT license).
 
 ## 5. Use it from an AI app
 

@@ -197,6 +197,7 @@ try {
       const settings = { mode: 'local', desktop: false, speed: 'normal' }
       const caps = { settings, connection: { source: 'default' }, start: 'pill', pillFirst: true, ...more }
       window.calls = []
+      window.replies = {}
       window.sky = {
         listen: (callback) => (window.receive = callback),
         async call(op, data) {
@@ -207,6 +208,7 @@ try {
           if (op === 'mic') return data ? 16000 : window.receive('endMic')
           if (op === 'installVoice') return { voice: window.download }
           if (op === 'boot') return caps
+          return window.replies[op]?.(data, caps)
         },
       }
     }, { stored, more })
@@ -523,6 +525,153 @@ try {
     console.log('hands-free OK')
     await page.close()
   }
+  // The free AI of this computer: its download, its start and the way back.
+  const checkOwn = async (lang) => {
+    const en = lang === 'en'
+    const none = { name: 'Qwen3.5-4B', done: 0, total: 3.73e9, ready: false, loading: false, checking: false }
+    const ready = { ...none, done: none.total, ready: true }
+    // The main process of these pages: it switches the AI on and off, and forgets its files.
+    const answer = (page) =>
+      page.evaluate(() => {
+        const settings = (on) => ({ mode: on ? 'vision' : 'local', modelSlot: on ? 'own' : 'primary', desktop: true })
+        const change = (caps, more) => (window.now = { ...(window.now ?? caps), ...more })
+        window.replies = {
+          useOwn: (on, caps) => {
+            if (window.refuse) throw Error(window.refuse)
+            const own = { model: 'Qwen3.5-4B', textOnly: false, endpoint: '', local: true }
+            return change(caps, { own, ownAi: window.ready, settings: settings(on) })
+          },
+          removeOwn: (_, caps) => change(caps, { own: undefined, ownAi: window.none, settings: settings(false) }),
+          useModel: (_, caps) => change(caps, { settings: { ...settings(true), modelSlot: 'chat' } }),
+        }
+      })
+    // What it says about the time depends on the computer.
+    const platform = en ? 'darwin' : 'win32'
+    const time = en ? /takes a few seconds/ : /没有较强的显卡时/
+    const { page, view, emit, calls } = await openPill(lang, { ownAi: none, platform })
+    const $ = (selector) => page.locator(selector)
+    const own = async (status) => {
+      if (status.ready) await page.evaluate((status) => (window.ready = status), status)
+      await emit('own', status)
+    }
+    const stored = () => page.evaluate(() => ['own', 'launchPath', 'brain'].map((key) => localStorage.getItem(key)))
+    const shows = async (button, note, wrong = 'no') => {
+      assert.equal(await $('#hubOwnGet').innerText(), button)
+      assert.match(await $('#hubOwnNote').innerText(), note)
+      assert.equal(await $('#hubOwnNote').getAttribute('data-error'), wrong)
+    }
+    const shot = async (name, after = 0) => {
+      if (!process.env.FREEDIVE_SCREENSHOTS) return
+      await page.waitForTimeout(after)
+      await page.screenshot({ path: process.env.FREEDIVE_SCREENSHOTS + '/own-' + name + '-' + lang + '.png' })
+    }
+    await answer(page)
+    await page.evaluate((status) => (window.none = status), none)
+    assert.equal((await calls()).find((o) => o.op === 'openPill').own, false)
+
+    await emit('hub')
+    await $('#hubOwn').scrollIntoViewIfNeeded()
+    await shows(en ? 'Download · 3.7 GB' : '下载 · 3.7 GB', en ? /Free, no account/ : /免费、无需账号/)
+    assert.match(await $('#hubOwnNote').innerText(), time)
+    for (const id of ['Load', 'Error', 'Help', 'Remove']) assert(await $('#hubOwn' + id).isHidden(), id)
+    await shot('new')
+    await calls()
+    await $('#hubOwnGet').click()
+    assert.deepEqual(await calls(), [{ op: 'installOwn' }])
+
+    // The download can stop and go on, and a problem names itself.
+    await own({ ...none, loading: true, done: 1.2e9 })
+    await shows(en ? 'Stop' : '停止下载', en ? /^It starts by itself when it is ready/ : /^准备好后会自动启用/)
+    assert.equal(await $('#hubOwnDone').innerText(), '1.2 / 3.7 GB')
+    assert(Math.abs((await $('#hubOwnBar').evaluate((bar) => bar.position)) - 1.2 / 3.73) < 0.001)
+    assert(await $('#hubOwnRemove').isHidden())
+    await shot('loading')
+    await $('#hubOwnGet').click()
+    assert.deepEqual(await calls(), [{ op: 'stopOwn' }])
+    await own({ ...none, done: 1.2e9, problem: 'network' })
+    await shows(en ? 'Continue' : '继续下载', en ? /^The download stopped/ : /^下载中断/, 'yes')
+    await shot('problem')
+    await own({ ...none, done: 1.2e9, problem: 'runtime' })
+    await $('#hubOwnHelp').click()
+    assert.deepEqual(await calls(), [{ op: 'openHelp', data: 'runtime' }])
+    await own({ ...none, done: 2e7, problem: 'slow' })
+    await shows(en ? 'Continue' : '继续下载', en ? /no graphics chip/ : /没有它能使用的显卡/, 'yes')
+    await own({ ...none, loading: true, checking: true, done: none.total })
+    assert.equal(await $('#hubOwnDone').innerText(), en ? 'Checking…' : '正在校验…')
+
+    // It starts by itself, but never in the middle of something.
+    await emit('state', { phase: 'running', text: '点击 “Save”' })
+    await calls()
+    await own(ready)
+    await emit('state', { phase: 'idle' })
+    await emit('hub')
+    await shows(en ? 'Use it' : '使用', en ? /Free, no account/ : /免费、无需账号/)
+    assert.deepEqual((await calls()).filter((o) => o.op === 'useOwn'), [])
+    await own({ ...none, loading: true, checking: true, done: none.total })
+    await $('#hubClose').click()
+    await calls()
+    await own(ready)
+    await $('#status').getByText(en ? 'Your free AI is ready' : '本机 AI 已就绪').waitFor()
+    await shot('ready', 500)
+    assert.deepEqual((await calls()).filter((o) => o.op === 'useOwn'), [{ op: 'useOwn', data: true }])
+    // No service has got a yes for pictures by that.
+    assert.deepEqual(await stored(), ['yes', 'none', null])
+    await emit('hub')
+    await $('#hubOwn').scrollIntoViewIfNeeded()
+    await shows(en ? 'Turn off' : '停用', en ? /check the result/ : /请检查结果/)
+    assert.match(await $('#hubOwnNote').innerText(), time)
+    assert.equal(await $('#hubKeyTitle').innerText(), en ? 'Or use your own AI model' : '或使用自己的 AI 模型')
+    await shot('on')
+
+    // All settings know it too. It has no Dual mode, and no click goes without a question.
+    await $('#hubMore').click()
+    await $('#advanced summary').click()
+    assert.equal(await $('#mode').inputValue(), 'own')
+    assert.match(await $('#notice').innerText(), en ? /Everything stays on this computer\./ : /所有内容都留在本机。/)
+    assert.match(await $('#notice').innerText(), time)
+    for (const id of ['#brainBox', '#incrementalBox', '#fastBox']) assert(await $(id).isHidden(), id)
+    await shot('settings')
+    await calls()
+    await $('#apply').click()
+    const applied = (await calls()).find((o) => o.op === 'configure')
+    assert.deepEqual([applied.mode, applied.modelSlot, applied.brain], ['vision', 'own', 'single'])
+    assert.deepEqual(await stored(), ['yes', 'none', null])
+
+    // Off again, and gone after a second click.
+    await emit('hub')
+    await calls()
+    await $('#hubOwnGet').click()
+    await shows(en ? 'Use it' : '使用', en ? /Free, no account/ : /免费、无需账号/)
+    assert.deepEqual(await stored(), [null, 'none', null])
+    await $('#hubOwnRemove').click()
+    assert.equal(await $('#hubOwnRemove').innerText(), en ? 'Click again to remove it' : '再次点击即可删除')
+    assert.deepEqual((await calls()).map((o) => o.op).filter((op) => op.endsWith('Own')), ['useOwn'])
+    await $('#hubOwnRemove').click()
+    await shows(en ? 'Download · 3.7 GB' : '下载 · 3.7 GB', en ? /Free, no account/ : /免费、无需账号/)
+    assert.deepEqual((await calls()).map((o) => o.op).filter((op) => op.endsWith('Own')), ['removeOwn'])
+
+    // It says why this computer cannot have it. Only the disk can change.
+    await own({ ...none, gap: 'memory' })
+    assert(await $('#hubOwnGet').isHidden())
+    assert.match(await $('#hubOwnNote').innerText(), /12 GB/)
+    await shot('memory')
+    await own({ ...none, gap: 'disk' })
+    await shows(en ? 'Download · 3.7 GB' : '下载 · 3.7 GB', /4\.8 GB/)
+    await page.close()
+
+    // At the next start it comes back, and a service of one's own takes its place.
+    const next = await openPill(lang, { stored: { own: 'yes', launchPath: 'none' }, ownAi: ready, defaultVisionSlot: 'chat', chat: { model: 'a model', endpoint: 'https://example.com/v1' } })
+    assert.equal((await next.calls()).find((o) => o.op === 'openPill').own, true)
+    await answer(next.page)
+    await next.emit('hub')
+    await next.page.locator('#hubUse').click()
+    assert.deepEqual(
+      await next.page.evaluate(() => ['own', 'launchPath'].map((key) => localStorage.getItem(key))),
+      [null, null],
+    )
+    if (en) console.log('free AI OK')
+    await next.page.close()
+  }
   // Each check has a page of its own, so several can run side by side. Half of
   // the processor stays free, because the pages wait for real animations.
   const checks = [
@@ -537,6 +686,8 @@ try {
     () => checkHandsFree('en'),
     () => checkHandsFree('zh'),
     checkFreeSwitch,
+    () => checkOwn('en'),
+    () => checkOwn('zh'),
     () => checkIncrementalUI(browser, origin, 'en'),
     () => checkIncrementalUI(browser, origin, 'zh'),
   ]

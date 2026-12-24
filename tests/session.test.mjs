@@ -748,6 +748,30 @@ test('a planner that never supplied a before frame cannot assert a mutation succ
   assert.match(session.state.text, /无法确认/)
   assert.deepEqual(actions, [click])
 })
+test('a click in a text that a double click has opened is no repetition, the third one is', async () => {
+  const twice = { ...click, name: 'doubleClick' }
+  const near = { ...click, x: click.x + 1 }
+  for (const [batches, end, expected] of [
+    [[[twice], [near, { name: 'type', text: ' oat' }], [done]], 'idle', [twice, near, { name: 'type', text: ' oat' }]],
+    [[[twice], [near], [twice]], 'error', [twice, near]],
+    [[[click], [twice], [near]], 'error', [click, twice]],
+  ]) {
+    let look = 0
+    const { session, actions } = harness(
+      {
+        plan({ observe }) {
+          observe({ hash: String(look) })
+          return batches[look++]
+        },
+      },
+      { mode: 'vision' },
+    )
+    await session.submit('Change milk to oat milk')
+    if (end === 'error') assert.match(session.state.text, /重复/)
+    else assert.notEqual(session.state.phase, 'error', session.state.text)
+    assert.deepEqual(actions, expected)
+  }
+})
 test('replayed typed text is blocked even after a wait or select-all', async () => {
   const type = { name: 'type', text: 'Test field' }
   const key = { name: 'key', key: 'primary+a' }

@@ -12,6 +12,13 @@ included as well, adapted to FreeDive.
 
 FreeDive is not affiliated with the Open Skydive authors or with OpenAI.
 
+The free AI is not part of FreeDive's installers. FreeDive downloads it only
+when the user asks for it: the program llama.cpp
+(https://github.com/ggml-org/llama.cpp), licensed under the MIT License, and
+the model Qwen3.5-4B (https://huggingface.co/Qwen/Qwen3.5-4B), licensed under
+the Apache License, Version 2.0, in the format of
+https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF.
+
 The LibreOffice Writer demo video (docs/media/freedive-writer.*) uses a
 synthetic voice made with Piper (https://github.com/rhasspy/piper) and the
 en_US-ljspeech-high voice, trained on the public-domain LJ Speech Dataset

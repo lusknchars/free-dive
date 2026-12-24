@@ -23,6 +23,7 @@ Before a release, the [release workflow](../.github/workflows/release.yml) runs 
 | `npm run test:desktop` | Electron practice canvas and annotation layer |
 | `npm run test:dual-brain` | Electron practice canvas with local planner and Valen fixtures. Exercises partial completion, early completion, repeated-action recovery, timeout, takeover, task revision and opt-in. The revision case cancels both in-flight requests, changes the palette to Forest, retains the requested title and leaves the poster unstarred. Also checks local completion and rejection of oversized title edits. Set `FREEDIVE_SCREENSHOTS` to an existing directory to capture the demo. |
 | `npm run test:setup` | Session-only connection, invalid URL rejection, mode selection, key isolation and clearing |
+| `npm run test:own-ai` | Tries the [free AI](getting-started.md#own-ai) on this computer. Downloads it (3.7 GB) into a new folder with one stop on the way, asks two questions about a picture, checks that nothing keeps running, and deletes the folder. It clicks nothing and types nothing. |
 | `npm run benchmark:streaming` | Offline paired replay of a click with buffered and [streaming responses](streaming-planner.zh-CN.md). Measures review, approval prompt and dispatch with fixed simulated delays. |
 | `npm run benchmark:x11` | [Approval to click](performance.md) on a private 1440 × 900 Xvfb display |
 | `npm run benchmark:speech -- FILE.wav` | Compare speech endpoints for the same PCM |

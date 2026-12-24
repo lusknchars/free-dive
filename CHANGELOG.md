@@ -14,8 +14,11 @@ FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive)
 - **Clearer questions.** For a click by name, the pill now names the button it wants to click. Before, it showed only the position.
 - **No question left behind.** When an AI app took a step back at once, the pill could still show its question. Now it goes away.
 - **Menu names on Windows, Linux and Intel Macs.** In many menu bars the names stand close together, and FreeDive took them for one long name. Now “click File” finds its menu. Where large letters stand very close together, it can still miss.
+- **A free AI on your own computer.** For longer requests in your own words, FreeDive can download a small AI model (3.7 GB). It costs nothing, needs no account and no key, and works without the internet. Pictures of your screen stay on your computer. You still approve every click and everything it types. In a text that is already there, it adds lines and corrects words, and leaves the rest alone. Ask “Where can I change the language?”, and it circles the place instead. It makes mistakes, and it is slow without a strong graphics chip. [What it needs](https://github.com/lusknchars/free-dive/blob/main/docs/getting-started.md#own-ai)
+- **The same field, another text.** An AI may now write a second text into a field that it has just used. Before, FreeDive took that for a repeated step and stopped. The same text twice still stops it. A click right after a double click on the same place also counts as a new step now.
+- **Clicks in an empty place.** With an AI model that sees your screen, your yes now also counts for a click where nothing is, such as in a new document. Before, FreeDive took such a place for a mistake and did not click.
 
-Not tried yet: people's own voices with a real microphone, and hands-free on Windows and Linux machines.
+Not tried yet: people's own voices with a real microphone, and the free AI on a PC with a strong graphics chip. On Windows and Linux, hands-free has only heard computer voices so far.
 
 ## 0.7.0 · one yes for a whole list
 

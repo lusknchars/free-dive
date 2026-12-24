@@ -27,6 +27,22 @@ export function spokenPlan(text, cfg) {
   }
 }
 
+// The AI of this computer needs seconds for every look. A command that is one key, one
+// scroll or one name on the screen runs without it. A name that FreeDive does not find
+// goes to the AI after all.
+const severalThings = /[,，;；]|\b(?:and|or)\b|[并和或]/i
+export function plainPlan(text, cfg) {
+  if (cfg.modelSlot !== 'own' || !cfg.desktop || cfg.mode !== 'vision' || cfg.quick === false || cfg.guide) return null
+  try {
+    const plan = planLocal(text, undefined, { voice: true })
+    const [{ name, label }] = plan
+    const clear = name === 'locate' ? label.split(/\s+/).length < 5 && !severalThings.test(label) : name !== 'type'
+    return plan.length === 2 && clear ? plan : null
+  } catch {
+    return null
+  }
+}
+
 export function quickPlan(text, cfg, previous, now = performance.now()) {
   if (!cfg.desktop || !['vision', 'local'].includes(cfg.mode)) return null
   const s = text.trim().replace(/[。.!！]$/, '')

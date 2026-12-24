@@ -1004,6 +1004,26 @@ kbd {
 #hubForm {
   flex-wrap: wrap;
 }
+#hubOwnLoad {
+  min-height: 0;
+  color: var(--soft);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+#hubOwnBar {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  overflow: hidden;
+  appearance: none;
+}
+#hubOwnBar::-webkit-progress-bar {
+  background: #ffffff1c;
+}
+#hubOwnBar::-webkit-progress-value {
+  border-radius: 2px;
+  background: var(--sky);
+}
 #hubKey,
 #hubService {
   flex: 1 1 180px;
@@ -1036,6 +1056,8 @@ kbd {
 #hub #hubAppNote {
   color: #8ff0bd;
 }
+#hub #hubOwnError,
+#hub #hubOwnNote[data-error='yes'],
 #hub #hubKeyNote[data-error='yes'],
 #hub #hubAppNote[data-error='yes'],
 #hub #hubVoiceNote[data-error='yes'] {

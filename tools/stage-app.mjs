@@ -61,6 +61,11 @@ const sources = {
     'planning-watch.mjs',
     'probe.mjs',
     'native-route.mjs',
+    'own-ai.mjs',
+    'own-model.mjs',
+    'own-places.mjs',
+    'own-runner.mjs',
+    'own-vision.mjs',
     'jev-decision.mjs',
     'landmarks.mjs',
     'setup.mjs',
@@ -123,7 +128,7 @@ const sources = {
     'moon-art.mjs',
     'poster-file.mjs',
   ],
-  tools: ['voice-install.mjs', 'unpack.mjs'],
+  tools: ['voice-install.mjs', 'model-install.mjs', 'unpack.mjs'],
   assets: ['icon.png', 'trayTemplate.png', 'trayTemplate@2x.png'],
 }
 
