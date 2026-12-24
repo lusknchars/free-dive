@@ -64,6 +64,7 @@ const sources = {
     'jev-decision.mjs',
     'landmarks.mjs',
     'setup.mjs',
+    'sharp.mjs',
     'system-ocr.mjs',
     'system-ocr-helper.mjs',
     'speech-worker.mjs',

@@ -14,6 +14,7 @@ FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive)
 - **Clearer questions.** For a click by name, the pill now names the button it wants to click. Before, it showed only the position.
 - **No question left behind.** When an AI app took a step back at once, the pill could still show its question. Now it goes away.
 - **Menu names on Windows, Linux and Intel Macs.** In many menu bars the names stand close together, and FreeDive took them for one long name. Now “click File” finds its menu. Where large letters stand very close together, it can still miss.
+- **Small letters and colored buttons on Windows, Linux and Intel Macs.** Tesseract now gets the screen as sharp as it is, with dark letters on white. Before, it got a smaller picture, and on a full HD screen most small names were lost in it. In our test with made-up windows of 1920 × 1080 pixels, FreeDive now finds 268 of 276 names. Version 0.7.0 found 100. When FreeDive misses a name, it looks again, twice as close.
 
 Not tried yet: people's own voices with a real microphone, and hands-free on Windows and Linux machines.
 

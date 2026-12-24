@@ -20,7 +20,7 @@ import { Session, defaults } from '../src/session.mjs'
 import { StalePlan } from '../src/planning-turn.mjs'
 import { planLocal } from '../src/local.mjs'
 import { ownRisk } from '../src/risk.mjs'
-import { closeUps, snapshot, visualEvidence, compareEvidence, inspectTarget, selectionPanels, revalidateAction } from './capture.mjs'
+import { asShown, closeUps, snapshot, visualEvidence, compareEvidence, inspectTarget, selectionPanels, revalidateAction } from './capture.mjs'
 import { VisualStream } from './visual-stream.mjs'
 import { watchPlanning } from './planning-watch.mjs'
 import { VoiceFlow, literalClicks } from './voice-flow.mjs'
@@ -35,9 +35,9 @@ import {
   findTesseract,
   labelsFor,
   matchingLabels,
-  recognize,
   resolveLabel,
 } from './ocr.mjs'
+import { clearImages, sharpReader } from './sharp.mjs'
 import { SystemOcr, textReaders } from './system-ocr.mjs'
 import { createStepCheck, listGap, pixelReader } from './step-check.mjs'
 import { HandsFree } from './hands-free.mjs'
@@ -137,9 +137,18 @@ const systemOcr =
         { timeout: intelMac ? 20000 : 4000 },
       )
     : null
-const readers = textReaders(systemOcr, { last: intelMac })
-// Tesseract, if it is there, may see a name that the Mac has missed.
-const secondReader = systemOcr && !intelMac ? recognize : null
+// Tesseract reads the screen as it is, and not the smaller picture for the AI models.
+function shown(frame) {
+  const whole = asShown(frame)
+  if (whole) return whole
+  const picture = nativeImage.createFromDataURL(frame)
+  return { pixels: picture.toBitmap({ scaleFactor: 1 }), ...picture.getSize() }
+}
+const readers = textReaders(systemOcr, { full: sharpReader(shown), last: intelMac })
+// For a name that the first look has missed. On most Macs that is a look with Tesseract,
+// if it is there. Everywhere else Tesseract looks again, twice as close.
+const secondReader = sharpReader(shown, { larger: !systemOcr || intelMac })
+const clear = clearImages(nativeImage, shown)
 
 // A spoken control name resolved through the accessibility tree, or null.
 // With `near`, the approved point after hovering, it only confirms that point.
@@ -404,7 +413,7 @@ async function textScene(signal, task) {
   const frame = task ? await observeFrame(task, signal, false) : await image(signal)
   task?.watchFrame(frame, false)
   const labels = await ocr.scan(frame, signal, config.ocrLang)
-  return { labels, id: digest(frame) }
+  return { labels: labels.slice(0, 160), id: digest(frame) }
 }
 
 function prepareSpeech(turn) {
@@ -664,7 +673,7 @@ const host = {
         more: secondReader,
         strip: readers.strip,
         zoom: readers.zoom,
-        nativeImage: electron.nativeImage,
+        nativeImage: readers.own ? nativeImage : clear,
       })
       timing('locateNear', started)
       return found

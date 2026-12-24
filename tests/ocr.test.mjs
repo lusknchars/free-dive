@@ -31,6 +31,19 @@ test('the names in a menu bar are found, however close together they stand', () 
   assert.deepEqual(found('File', [...boxes, { text: 'File', x: 700, y: 500, width: 30, height: 20 }]), [['File', 700, 500]])
   assert.throws(() => resolveLabel({ label: 'Close', gesture: 'click' }, boxes))
 })
+test('a name is found with every kind of apostrophe', () => {
+  for (const there of ['Don’t save', "Don't save", 'Don‘t save', 'Don`t save', 'Don´t save'])
+    for (const said of ["don't save", 'Don’t Save'])
+      assert.equal(matchingLabels(said, [{ text: there, x: 1, y: 1, width: 9, height: 9 }]).length, 1, there)
+  assert.equal(matchingLabels('dont save', [{ text: 'Don’t save', x: 1, y: 1, width: 9, height: 9 }]).length, 0)
+})
+test('a large screen full of small text keeps its last names', () => {
+  const line = (i) => `5\t1\t${i}\t1\t1\t1\t100\t${i * 4}\t40\t3\t96\tName${i}`
+  const rows = Array.from({ length: 300 }, (_, i) => line(i + 1))
+  const boxes = readBoxes(['1\t1\t0\t0\t0\t0\t0\t0\t1920\t1300\t-1\t', ...rows].join('\n'))
+  assert.equal(boxes.length, 300)
+  assert.equal(matchingLabels('Name300', mergeBoxes(boxes, [])).length, 1)
+})
 test('a word of a longer name is never taken for a name', () => {
   const never = (name, ...words) => {
     const boxes = readBoxes(oneLine(...words))

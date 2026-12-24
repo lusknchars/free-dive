@@ -67,6 +67,9 @@ function parts(words, wide) {
   return runs
 }
 
+// Enough for a large screen full of small text.
+const mostLabels = 400
+
 // Local OCR reduces a frame to labeled boxes. Nothing from the child process
 // is persisted, and the model cannot supply a command or a file path.
 export function readBoxes(tsv) {
@@ -124,7 +127,7 @@ export function readBoxes(tsv) {
   }
   return [...groups.values()]
     .flatMap((words) => parts(words, (prev) => Math.max(18, prev.h * 1.8)).map(label))
-    .slice(0, 160)
+    .slice(0, mostLabels)
 }
 
 // Sparse text finds table cells and placeholders. Automatic page layout
@@ -133,11 +136,15 @@ export function readBoxes(tsv) {
 export function mergeBoxes(sparse, page) {
   const overlaps = (a, b) =>
     Math.abs(a.x - b.x) * 2 < a.width + b.width && Math.abs(a.y - b.y) * 2 < a.height + b.height
-  return [...sparse, ...page.filter((b) => !sparse.some((a) => overlaps(a, b)))].slice(0, 160)
+  return [...sparse, ...page.filter((b) => !sparse.some((a) => overlaps(a, b)))].slice(0, mostLabels)
 }
 
-export async function recognize(image, signal, language = 'eng') {
-  const [sparse, page] = await Promise.all(['11', '3'].map((mode) => scan(image, signal, language, mode)))
+// `clear` is a better picture of the same screen, just for reading (sharp.mjs).
+export async function recognize(image, signal, language = 'eng', clear = null) {
+  const bytes = clear ?? Buffer.from(image.slice(image.indexOf(',') + 1), 'base64')
+  const [sparse, page] = await Promise.all(
+    ['11', '3'].map(async (mode) => readBoxes(await readTsv(bytes, signal, language, mode))),
+  )
   return mergeBoxes(sparse, page)
 }
 
@@ -175,10 +182,6 @@ export function createOcrReader(read = recognize, ttl = 3500) {
   return { scan, recall, clear }
 }
 
-async function scan(image, signal, language, mode) {
-  return readBoxes(await readTsv(Buffer.from(image.slice(image.indexOf(',') + 1), 'base64'), signal, language, mode))
-}
-
 export function readTsv(bytes, signal, language, mode) {
   signal.throwIfAborted()
   if (!/^[a-zA-Z0-9_+]{2,60}$/.test(language)) throw Error('Invalid OCR language')
@@ -206,7 +209,8 @@ export function readTsv(bytes, signal, language, mode) {
   })
 }
 
-const cleanText = (text) => text.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
+// “Don’t save” is written with several signs that look the same.
+const cleanText = (text) => text.replace(/[’‘ʼ`´]/g, "'").normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
 
 // A part of a label only counts when no whole label has this name.
 export function matchingLabels(label, labels) {
