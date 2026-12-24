@@ -42,6 +42,31 @@ export function tesseractEnv(env = process.env) {
 
 let tesseract
 
+// How wide a gap must be to stand between two names, and not between two words of one
+// name: wider than a capital letter is high, and than one and a half letters. Without a
+// high letter there is no telling. Where all letters are about equally wide, it may be a
+// typewriter font with its wide spaces, so the gap must be two letters wide.
+function nameGap(words) {
+  const letters = (o) => [...o.text].length
+  const all = (count) => words.reduce((sum, o) => sum + count(o), 0)
+  const letter = all((o) => o.w) / all(letters)
+  const wide = words.filter((o) => letters(o) > 1).map((o) => o.w / letters(o))
+  if (Math.max(...wide) < Math.min(...wide) * 1.3) return letter * 2
+  const high = words.filter((o) => /[\p{Lu}\p{N}bdfhklt]/u.test(o.text)).map((o) => o.h)
+  return Math.max(Math.min(...high) * 1.1, letter * 1.5)
+}
+
+// Parts the words of a line wherever the gap is wide.
+function parts(words, wide) {
+  const runs = []
+  for (const word of words) {
+    const prev = runs.at(-1)?.at(-1)
+    if (prev && word.x - prev.x - prev.w <= wide(prev)) runs.at(-1).push(word)
+    else runs.push([word])
+  }
+  return runs
+}
+
 // Local OCR reduces a frame to labeled boxes. Nothing from the child process
 // is persisted, and the model cannot supply a command or a file path.
 export function readBoxes(tsv) {
@@ -89,20 +114,17 @@ export function readBoxes(tsv) {
       height: Math.round(((bottom - top) * 1000) / height),
     }
   }
-  const boxes = []
-  for (const words of groups.values()) {
-    let run = []
-    for (const word of words) {
-      const prev = run.at(-1)
-      if (prev && word.x - prev.x - prev.w > Math.max(18, prev.h * 1.8)) {
-        boxes.push(box(run))
-        run = []
-      }
-      run.push(word)
-    }
-    if (run.length) boxes.push(box(run))
+  // The names in a menu bar can stand so close together that they look like one label.
+  function label(words) {
+    const gap = nameGap(words)
+    const names = parts(words, () => gap)
+    const whole = box(words)
+    if (names.length > 1) whole.names = names.map(box)
+    return whole
   }
-  return boxes.slice(0, 160)
+  return [...groups.values()]
+    .flatMap((words) => parts(words, (prev) => Math.max(18, prev.h * 1.8)).map(label))
+    .slice(0, 160)
 }
 
 // Sparse text finds table cells and placeholders. Automatic page layout
@@ -186,9 +208,12 @@ export function readTsv(bytes, signal, language, mode) {
 
 const cleanText = (text) => text.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
 
+// A part of a label only counts when no whole label has this name.
 export function matchingLabels(label, labels) {
   const name = cleanText(label)
-  return labels.filter((b) => cleanText(b.text) === name)
+  const same = (b) => cleanText(b.text) === name
+  const whole = labels.filter(same)
+  return whole.length ? whole : labels.flatMap((b) => b.names ?? []).filter(same)
 }
 
 // Hovering a menu item or button often paints it as light text on a strong
@@ -223,11 +248,12 @@ export function labelRuns(tsv, label) {
   }
   const runs = []
   for (const words of lines.values()) {
+    const gap = nameGap(words)
     for (let start = 0; start < words.length; start++) {
       for (let end = start + 1; end <= words.length; end++) {
         const run = words.slice(start, end)
         if (cleanText(run.map((o) => o.text).join(' ')) !== name) continue
-        const space = Math.max(...run.map((o) => o.h)) * 1.5
+        const space = Math.min(Math.max(...run.map((o) => o.h)) * 1.5, gap)
         if (joined(words[start - 1], run[0], space) || joined(run.at(-1), words[end], space)) continue
         const left = Math.min(...run.map((o) => o.x)),
           top = Math.min(...run.map((o) => o.y))

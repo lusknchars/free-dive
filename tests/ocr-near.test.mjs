@@ -115,6 +115,17 @@ test('a label that became a part of a longer name is not confirmed', async () =>
   assert.deepEqual(await read(row('»', 150, 30, 10, 22), save), near)
 })
 
+test('a name in a narrow menu bar is confirmed at its place, a word of a longer name is not', () => {
+  // The menu bar of Mousepad on Ubuntu, at three times the size.
+  const bar = tsv(row('File', 33, 84, 99, 48), row('Edit', 189, 84, 117, 48), row('Sea', 360, 84, 102, 48))
+  assert.deepEqual(labelRuns(bar, 'File'), [{ left: 33, top: 84, right: 132, bottom: 132 }])
+  assert.deepEqual(labelRuns(bar, 'Edit'), [{ left: 189, top: 84, right: 306, bottom: 132 }])
+  // Typewriter fonts have wide spaces.
+  const button = tsv(row('Don’t', 300, 120, 105, 27), row('Save', 432, 120, 84, 27))
+  assert.deepEqual(labelRuns(button, 'Save'), [])
+  assert.equal(labelRuns(button, 'Don’t Save').length, 1)
+})
+
 // A screen with one name on it, and everything that was read from it.
 function screenWith(first, others = first) {
   const read = []

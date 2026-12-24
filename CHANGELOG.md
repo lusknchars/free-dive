@@ -13,6 +13,7 @@ FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive)
 - **More ways to say it**, also without hands-free: “click on the Save button”, “open the File menu”, “hit the return key”, “undo that”.
 - **Clearer questions.** For a click by name, the pill now names the button it wants to click. Before, it showed only the position.
 - **No question left behind.** When an AI app took a step back at once, the pill could still show its question. Now it goes away.
+- **Menu names on Windows, Linux and Intel Macs.** In many menu bars the names stand close together, and FreeDive took them for one long name. Now “click File” finds its menu. Where large letters stand very close together, it can still miss.
 
 Not tried yet: people's own voices with a real microphone, and hands-free on Windows and Linux machines.
 
