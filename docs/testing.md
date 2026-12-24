@@ -2,9 +2,15 @@
 
 Use Node 24 and run `npm ci` followed by `npx install-electron`. The desktop tests use a temporary application profile. The browser build is a single HTML document with no remote dependencies.
 
-[CI](../.github/workflows/ci.yml) runs on pull requests targeting `main` and pushes to `main`. It installs the locked dependencies with package scripts disabled, runs `npm test`, checks the three generated HTML files against Git and runs the browser checks in Chrome. No API keys, speech packs or desktop permissions are required.
+[CI](../.github/workflows/ci.yml) runs on pull requests targeting `main` and pushes to `main`. It installs the locked dependencies with package scripts disabled, runs `npm test` on Linux and Windows, checks the three generated HTML files against Git and runs the browser checks in Chrome. No API keys, speech packs or desktop permissions are required.
 
-Before a release, the [release workflow](../.github/workflows/release.yml) also [tries the finished installers](#installers) on fresh Windows, Mac and Linux machines.
+It does not use a Mac, because GitHub often has none free, and a run that gets none counts as failed. So run `npm test` on a Mac before you merge. Without a Mac of your own, start the check by hand, and it adds one with an Intel chip:
+
+```sh
+gh workflow run ci.yml --ref your-branch
+```
+
+Before a release, the [release workflow](../.github/workflows/release.yml) runs `npm test` on a Mac and [tries the finished installers](#installers) on fresh Windows, Mac and Linux machines.
 
 | Command | Coverage |
 | --- | --- |
