@@ -150,14 +150,14 @@ After adding a single fresh observation on conflicting outcomes, two additional 
 
 The [twelve packaged-app trials](benchmarks/native-browser.json) used the Linux x64 application extracted from a .deb, native X11 input, Chrome for Testing 159 and DeepSeek Flash. Each task used one synthetic English utterance repeated three times per mode. The app received the same audio through its 16 kHz worklet. Advance localization was off. The [browser harness](testing.md) automatically confirmed only proposals that matched the next visible control. It measured trusted clicks and verified the resulting URL, selection and, for TodoMVC, list contents.
 
-All 12 runs completed the three expected clicks in order. Every first click arrived before the last audible packet. The table gives medians in milliseconds. Negative numbers indicate an event before speech ended. Each video shows the first trial for that pair at original speed, with the silent lead and tail shortened.
+All 12 runs completed the three expected clicks in order. Every first click arrived before the last audible packet. The table gives medians in milliseconds. Negative numbers indicate an event before speech ended.
 
-| Task and first recording | First click relative to speech end | Speech end to verified result | First voice to verified result | Approval per click |
+| Task | First click relative to speech end | Speech end to verified result | First voice to verified result | Approval per click |
 | --- | ---: | ---: | ---: | ---: |
-| [TodoMVC · Single](media/linux-single-tabs.mp4?raw=true) | −1,655 | 1,225 | 5,589 | 29 |
-| [TodoMVC · Dual](media/linux-dual-tabs.mp4?raw=true) | −1,457 | 1,339 | 5,705 | 30 |
-| [Chrome settings · Single](media/linux-single-settings.mp4?raw=true) | −764 | 1,692 | 5,552 | 29 |
-| [Chrome settings · Dual](media/linux-dual-settings.mp4?raw=true) | −737 | 1,656 | 5,516 | 32 |
+| TodoMVC · Single | −1,655 | 1,225 | 5,589 | 29 |
+| TodoMVC · Dual | −1,457 | 1,339 | 5,705 | 30 |
+| Chrome settings · Single | −764 | 1,692 | 5,552 | 29 |
+| Chrome settings · Dual | −737 | 1,656 | 5,516 | 32 |
 
 The first task switched a local snapshot of TodoMVC from All to Active, Completed and back to All. The second navigated through Appearance, Performance and System in an empty Chrome profile. No settings changed. Reproduce the latter with `--task settings --sequence Appearance,Performance,System` and the spoken command in the data file.
 

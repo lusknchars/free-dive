@@ -118,7 +118,7 @@ Open **♫ Moon Beat → Poster**, paste this command and press Enter.
 Make the poster butter yellow, move the date to August 24, and put the sticker on the record
 ```
 
-Check the yellow background, **08.24** and the sticker. **Export** saves an editable `.excalidraw` file. Click **×** to return to the canvas, and close the window to get back to the pill. This exercise uses local rules. [Watch the recording](moon-beat/one-sentence.mp4?raw=true)
+Check the yellow background, **08.24** and the sticker. **Export** saves an editable `.excalidraw` file. Click **×** to return to the canvas, and close the window to get back to the pill. This exercise uses local rules. [Three more things to try](moon-beat/README.md)
 
 ## 3. Find a departure time without an API key
 
@@ -171,22 +171,22 @@ With a model connected, scrolling can start while you are still finishing “Scr
 
 ## 7. Repeat the voice demos
 
-[View the timestamped commands and action counts](examples/voice-commands.md). The videos were recorded before the pill, so the bar in them looks different. The first two need English menus. Windows and Linux also need Tesseract, a free program that reads text on the screen, with English data. A Mac does that by itself. **Click buttons by name (offline)** is already on in the pill. Drag the pill to a corner where it covers nothing, and click it to talk. Check each target before approval and let each command finish.
+[View the commands and action counts of the first two](examples/voice-commands.md). They need English menus. Windows and Linux also need Tesseract, a free program that reads text on the screen, with English data. A Mac does that by itself. **Click buttons by name (offline)** is already on in the pill. Drag the pill to a corner where it covers nothing, and click it to talk. Check each target before approval and let each command finish.
 
-**[Edit a PPTX](media/impress-voice.mp4?raw=true)**　Open a copy of the [original deck](examples/Studio.pptx?raw=true) in LibreOffice Impress. Focus the first slide.
+**Edit a PPTX**　Open a copy of the [original deck](examples/Studio.pptx?raw=true) in LibreOffice Impress. Focus the first slide.
 
 1. Say `Press tab, then press enter, then select all`. With the title selected, say `Type chasing light, then page down`.
 2. Use **Slide → Move → Slide Down** to put the hiker after the lake. Check the highlighted item as menu order varies by version.
 3. Edit the remaining titles, save and start the slide show from the beginning. Say `Page down` to advance. Compare with the [saved presentation](examples/Chasing-light.pptx?raw=true).
 
-**[Export a JupyterLab report](media/jupyter-voice.mp4?raw=true)**　Download [Study.ipynb](examples/Study.ipynb?raw=true) into an empty directory. Use pandas and Matplotlib. The recording uses `Stocks.csv` from Matplotlib 3.10.1.
+**Export a JupyterLab report**　Download [Study.ipynb](examples/Study.ipynb?raw=true) into an empty directory. Use pandas and Matplotlib. Our run used `Stocks.csv` from Matplotlib 3.10.1.
 
 1. The download includes the helpers in the first code cell. Expand and review it, then run it if you trust the code. Click the left margin of cell `# 01`.
 2. Say `Press up then press enter then select all`, followed by `Type market review, then click run, then press down, then press enter`.
 3. Say `Click Run, then click Run Selected Cell` to load the data. In the empty cell, say `Press enter, then type prices, then click run, then press down, then press enter`. Check that the variable is lowercase `prices`.
-4. Run the remaining cells one at a time. Look for two charts and **Saved**. Open `Report.html` and compare it with the [recorded export](examples/Report.html?raw=true).
+4. Run the remaining cells one at a time. Look for two charts and **Saved**. Open `Report.html` and compare it with [our export](examples/Report.html?raw=true).
 
-**[Calculate averages in LibreOffice Calc](media/calc-averages.mp4?raw=true)**　Choose DeepSeek in Single mode. Open the [workbook](examples/browser-timings.xlsx?raw=true) and select **B12**. The recording uses three Mandarin requests. In English, try `Calculate the average time for Single in the selected cell`, `Press Right once and finish the task`, then `Calculate the average time for Dual in the selected cell`. Check that **C12** is selected before the last request. Look for `=AVERAGE(B6:B11)` and `=AVERAGE(C6:C11)`. For [these 12 trials](benchmarks/native-browser.json), the averages are **5665.33** and **5650.67** ms.
+**Calculate averages in LibreOffice Calc**　Choose DeepSeek in Single mode. Open the [workbook](examples/browser-timings.xlsx?raw=true) and select **B12**. Our run used three Mandarin requests. In English, try `Calculate the average time for Single in the selected cell`, `Press Right once and finish the task`, then `Calculate the average time for Dual in the selected cell`. Check that **C12** is selected before the last request. Look for `=AVERAGE(B6:B11)` and `=AVERAGE(C6:C11)`. For [these 12 trials](benchmarks/native-browser.json), the averages are **5665.33** and **5650.67** ms.
 
 ## Troubleshooting
 

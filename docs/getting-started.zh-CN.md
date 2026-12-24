@@ -117,7 +117,7 @@ FreeDive 在每次点击和输入前都会先问你。步骤较多时，可以�
 把海报底色换成奶油黄，日期改到8月24日，把 ALL NIGHT 贴纸贴到唱片上
 ```
 
-检查底色、**08.24** 和唱片上的贴纸。点 **导出** 保存可编辑的 `.excalidraw` 文件，点 **×** 返回画布，关闭窗口就回到小条。这个练习使用本地规则。[看操作实录](moon-beat/one-sentence.mp4?raw=true)
+检查底色、**08.24** 和唱片上的贴纸。点 **导出** 保存可编辑的 `.excalidraw` 文件，点 **×** 返回画布，关闭窗口就回到小条。这个练习使用本地规则。[再试三个](moon-beat/README.md#zh)
 
 ## 3. 不用密钥，在浏览器里查找出发时间
 
@@ -168,24 +168,24 @@ Claude Code、Cursor、ChatGPT & Codex 等 AI 应用可以通过 FreeDive 看屏
 
 <a id="demos"></a>
 
-## 7. 跟着实录用语音操作
+## 7. 用语音完成三个练习
 
-[按时间查看两段视频的全部口令和动作数](examples/voice-commands.md)。视频录制于小条推出之前，画面中的控制条和现在不同。前两段需要英文菜单。Windows 和 Linux 还需要带英文数据的 Tesseract（识别屏幕文字的免费程序），Mac 自带这项功能。小条里 **本地文字定位** 已默认开启。把小条拖到不挡内容的角落，点击它开始说话。每次说一条，核对目标并确认，等动作完成再继续。
+[查看前两个练习的全部口令和动作数](examples/voice-commands.md)。它们需要英文菜单。Windows 和 Linux 还需要带英文数据的 Tesseract（识别屏幕文字的免费程序），Mac 自带这项功能。小条里 **本地文字定位** 已默认开启。把小条拖到不挡内容的角落，点击它开始说话。每次说一条，核对目标并确认，等动作完成再继续。
 
-**[编辑 PPTX](media/impress-voice.mp4?raw=true)**　用 LibreOffice Impress 打开[原稿副本](examples/Studio.pptx?raw=true)，让第一页的画布获得焦点。
+**编辑 PPTX**　用 LibreOffice Impress 打开[原稿副本](examples/Studio.pptx?raw=true)，让第一页的画布获得焦点。
 
 1. 说 `Press tab, then press enter, then select all`，选中标题后说 `Type chasing light, then page down`。
 2. 通过 **Slide → Move → Slide Down** 把徒步照片移到湖景之后。菜单顺序会因版本而异，请核对高亮项。
-3. 逐页改标题，保存后从头放映。说 `Page down` 翻页，对照[实录保存的文件](examples/Chasing-light.pptx?raw=true)。
+3. 逐页改标题，保存后从头放映。说 `Page down` 翻页，对照[我们保存的文件](examples/Chasing-light.pptx?raw=true)。
 
-**[在 JupyterLab 导出报告](media/jupyter-voice.mp4?raw=true)**　把 [Study.ipynb](examples/Study.ipynb?raw=true) 下载到空目录。需要 pandas 和 Matplotlib，实录使用 Matplotlib 3.10.1 附带的 `Stocks.csv`。
+**在 JupyterLab 导出报告**　把 [Study.ipynb](examples/Study.ipynb?raw=true) 下载到空目录。需要 pandas 和 Matplotlib，我们用的是 Matplotlib 3.10.1 附带的 `Stocks.csv`。
 
 1. 下载版把辅助函数放在最上面的代码格。展开检查，确认可信后运行。点选 `# 01` 左侧的空白区域。
 2. 说 `Press up then press enter then select all`，再说 `Type market review, then click run, then press down, then press enter`。
 3. 说 `Click Run, then click Run Selected Cell` 读入数据。在空白单元格中用 `Press enter, then type prices, then click run, then press down, then press enter` 查看原始数据。确认变量名为小写 `prices`。
-4. 继续逐格运行，等待两张图和 **Saved** 提示。用浏览器打开生成的 `Report.html`，对照[实录导出的报告](examples/Report.html?raw=true)。
+4. 继续逐格运行，等待两张图和 **Saved** 提示。用浏览器打开生成的 `Report.html`，对照[我们导出的报告](examples/Report.html?raw=true)。
 
-**[LibreOffice Calc 计算平均值](media/calc-averages.mp4?raw=true)**　选择 DeepSeek 单脑模式，打开[练习表格](examples/browser-timings.xlsx?raw=true)，选中 **B12**。依次说「计算单脑的平均耗时并填入当前单元格」「按一下右方向键就结束任务」「计算双脑的平均耗时并填入当前单元格」。第三句之前确认选中 **C12**。两条公式应为 `=AVERAGE(B6:B11)` 和 `=AVERAGE(C6:C11)`，结果分别为 **5665.33** 和 **5650.67** 毫秒。数据来自[12 次实测](benchmarks/native-browser.json)。
+**LibreOffice Calc 计算平均值**　选择 DeepSeek 单脑模式，打开[练习表格](examples/browser-timings.xlsx?raw=true)，选中 **B12**。依次说「计算单脑的平均耗时并填入当前单元格」「按一下右方向键就结束任务」「计算双脑的平均耗时并填入当前单元格」。第三句之前确认选中 **C12**。两条公式应为 `=AVERAGE(B6:B11)` 和 `=AVERAGE(C6:C11)`，结果分别为 **5665.33** 和 **5650.67** 毫秒。数据来自[12 次实测](benchmarks/native-browser.json)。
 
 ## 遇到问题
 

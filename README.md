@@ -62,23 +62,10 @@ Then restart the app and ask: “Use FreeDive to open my Downloads folder.”
 [Everything about AI apps and MCP](docs/mcp.md)
 
 <a id="workflows"></a>
-<p align="center">
-  <a href="docs/media/freedive-writer.mp4?raw=true"><img src="docs/media/freedive-writer.gif" width="720" alt="FreeDive writes a party invite in LibreOffice Writer by voice, styles the title and saves the file"></a>
-  <br><strong>Write, style and save a document in LibreOffice Writer, by voice</strong>
-  <br><a href="docs/media/freedive-writer.mp4?raw=true"><b>▶ Watch with sound · 51 s</b></a>
-  <br><sub>Recorded with 0.6.0 · One continuous run on Linux X11 at original speed · Synthetic open voice · A script clicks Approve</sub>
-</p>
-
-<p align="center">
-  <a href="docs/media/freedive-figma.mp4?raw=true"><img src="docs/media/freedive-figma.gif" width="720" alt="FreeDive builds a phone screen in the Figma desktop app by voice: an Android frame with auto layout, a bold title and a subtitle"></a>
-  <br><strong>Build a phone screen in the Figma desktop app on a Mac, by voice</strong>
-  <br><a href="docs/media/freedive-figma.mp4?raw=true"><b>▶ Watch with sound · 90 s</b></a>
-  <br><sub>Recorded with 0.5.0, before the pill and the dark look · One continuous run on macOS at original speed · Synthetic open voice · A script clicks Approve</sub>
-</p>
 
 ## Use the apps you already have
 
-FreeDive works in ordinary desktop apps. It does not need a special canvas or plugin. In the video it writes a party invite in LibreOffice Writer, the free Word-compatible word processor:
+FreeDive works in ordinary desktop apps. It does not need a special canvas or plugin. For example, it writes a party invite in LibreOffice Writer, the free Word-compatible word processor:
 
 | You say | FreeDive does |
 | --- | --- |
@@ -86,8 +73,6 @@ FreeDive works in ordinary desktop apps. It does not need a special canvas or pl
 | “Press enter, then type June twentieth at seven, on the roof deck.” | Starts a new line and types the date. |
 | “Press enter, then type bring a snack and a friend.” | Adds the last line. |
 | “Press control S, then type rooftop party, then press enter.” | Opens **Save**, types the name over the suggested one and saves the file. |
-
-**What is real:** the offline speech model hears each sentence through a microphone, the local command parser turns it into steps, the accessibility tree (the list of controls an app shares with screen readers) finds **Styles** and **Title**, and real keyboard and mouse input does the work. The recorder then opened the saved `rooftop party.odt` and checked the title style and all three lines. **What is staged:** the voice is synthetic (the open [Piper](https://github.com/rhasspy/piper) voice trained on the public-domain [LJSpeech](https://keithito.com/LJ-Speech-Dataset/) recordings), a script clicks **Approve** on each review, and the recording desktop gives menu labels a little more room. We recorded a few runs and kept a clean one. No API key was used: speech and OCR ran on the computer. [Record it yourself](tools/demo/README.md)
 
 **In Figma on a Mac** it builds a phone screen in the Figma desktop app. FreeDive points at the screen in thousandths, so “click five hundred, seven hundred” means halfway across and 70% of the way down.
 
@@ -99,7 +84,7 @@ FreeDive works in ordinary desktop apps. It does not need a special canvas or pl
 | “Press T, then click five hundred, seven hundred, then type three trails near you, then press escape.” | Adds the subtitle under the title. |
 | “Click font style, then click regular, then click font size, then type twenty, then press enter, then press escape.” | Sets the subtitle to Regular, 20 px. |
 
-**What is real:** the offline speech model hears each sentence, the local command parser plans the steps, the macOS accessibility tree (the list of controls an app shares with screen readers) finds **Android Compact**, **Vertical**, **Font style**, **Bold** and **Font size**, and real macOS keys, clicks and pastes do the work. After the recording, the recorder selected each layer and read from Figma itself that the frame is 412 × 917 with auto layout and that both texts sit inside it with the right style and size. **What is staged:** the same synthetic voice plays straight into FreeDive's microphone input with its pauses shortened, a script clicks **Approve**, and it places the Figma window and clears the canvas before it starts. In the video the account picture is blurred and a plain backdrop hides the desktop around Figma. No API key was used. [Record it yourself](tools/demo/README.md#figma)
+We ran the first list with version 0.6.0 and the second one with 0.5.0. The voice was synthetic, and a script clicked **Approve**. Speech recognition and reading the screen stayed on the computer, with no API key. [Run them yourself](tools/demo/README.md)
 
 <a id="openai-skydive"></a>
 

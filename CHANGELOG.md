@@ -11,6 +11,7 @@ FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive)
 - **A new logo:** a mouse pointer that dives into the wave. It takes the place of the parachute in the app icon, the menu bar, the pill and the guides.
 - **The menu bar icon opens a small card** with the same five entries. The menu of the system is still there with a right-click, and on Linux.
 - **English on every computer.** The app no longer offers Chinese for now, also not on a computer set to Chinese. Commands in Mandarin work as before.
+- **The old videos and pictures are gone** from the project page and the guides, because they showed the old look.
 - **Less motion when you want it.** With reduced motion switched on in your system, the wave stands still. High contrast and the keyboard work in every new part.
 
 ### Hands-free

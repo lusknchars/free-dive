@@ -1,10 +1,10 @@
 # Record the demos
 
-The [README](../../README.md) opens with two videos: FreeDive writing and saving a document in LibreOffice Writer, and FreeDive building a phone screen in the Figma desktop app on a Mac. The Writer demo records on a private Linux desktop inside Docker. The [Figma demo](#figma) needs a real Mac.
+These scripts record FreeDive at work: it writes and saves a document in LibreOffice Writer, and it builds a phone screen in the Figma desktop app on a Mac. The Writer demo records on a private Linux desktop inside Docker. The [Figma demo](#figma) needs a real Mac.
 
 ## The Writer demo
 
-These scripts record it again on a private Linux desktop inside Docker. They do not touch your own desktop, microphone or Documents folder.
+This one runs on a private Linux desktop inside Docker. It does not touch your own desktop, microphone or Documents folder.
 
 You need Docker and about 3 GB of free disk space: the recording image is about 2 GB. No API key is used.
 

@@ -158,9 +158,7 @@ node tools/benchmark-deepseek-input.mjs --env .env --image out/slots.jpg --round
 
 The recorder opens a private workspace with two editable test windows. It enters prompts, handles the approval UI and creates a physical takeover event with xdotool. The app sends the pointer and keyboard events to the form. The script reads the resulting local storage in a fresh profile. The fixtures do not submit anything to an external service.
 
-The [full workshop](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/workshop-full.mp4) and [full quote comparison](https://github.com/Valen-Team/open-skydive/releases/download/v0.3.0/quotes-full.mp4) preserve the desktop view. The 1600 × 900 edits use crops from these captures, explanatory text and transition tones. The comparison ends with a short hold on the verified draft. The two previews in the recordings table play at 2×.
-
-The [14-second clip](media/voice-takeover.mp4) at the top of the README is a cut from the full workshop recording. The [recording script](../tools/demo-workflow.mjs) routes synthesized English speech through a virtual microphone, approves the morning slot and enters a title by text. After the attendance changes, a scripted pointer click pauses the pending save. The script checks that no agenda has been saved at that point. The full recording continues with a new time and a separately approved save.
+The [recording script](../tools/demo-workflow.mjs) routes synthesized English speech through a virtual microphone, approves the morning slot and enters a title by text. After the attendance changes, a scripted pointer click pauses the pending save. The script checks that no agenda has been saved at that point. The run continues with a new time and a separately approved save.
 
 Use an empty 1440 × 900 Xvfb display with a compositor, xdotool, Tesseract with English data, an English locale and FFmpeg with x11grab, libx264 and Flite. Install the speech model with `npm run voice:install`. Run from the repository root.
 
@@ -190,7 +188,7 @@ xvfb-run -a -s "-screen 0 1440x900x24" sh -c \
 
 The verifier reads every quote from the source table independently of OCR. It computes eight units plus one shipping fee, excludes totals above USD 400 and lead times over two days, and chooses the cheapest remaining offer. Before approving the save it checks the vendor, total, calculation terms and lead time. It checks the saved record again after the run. These fixture-specific assertions are part of the recorder. In ordinary use, review the form yourself. OCR, speech recognition and provider responses can vary. A raw recording may exist even when a check fails. Require a successful exit and a fresh `*-run.json` with a verified event.
 
-The released quote recording shows **8 actions in 17.70 seconds** from task start through final observation, including scripted approval time. The app reported 10,303 tokens across the workflow. The video also shows the prompt and final report. These are measurements from one successful run. During development an earlier run selected an incorrect vendor. The recorder now checks the draft before approving Save. The agenda recording uses no model API.
+One successful run took **8 actions in 17.70 seconds** from task start through final observation, including scripted approval time. The app reported 10,303 tokens across the workflow. During development an earlier run selected an incorrect vendor. The recorder now checks the draft before approving Save. The agenda recording uses no model API.
 
 ## Additional regression checks
 
@@ -210,7 +208,7 @@ npx playwright-core install chromium
 xvfb-run -a -s "-screen 0 1280x800x24" sh -c 'xcompmgr -n & FREEDIVE_PRIVATE_XVFB=$DISPLAY node tools/demo-native.mjs'
 ```
 
-The app is in English only for now, so this makes the English recording. An earlier Chinese one exists too, and both run at normal speed. Inspect [English events](media/chromium-search.json) or [Chinese events](media/chromium-search-zh.json). Use [the same English page](field-guide.html) or [its Chinese version](field-guide-zh.html) to follow along in a browser.
+The app is in English only for now, so this makes the English recording. Use [the same English page](field-guide.html) or [its Chinese version](field-guide-zh.html) to follow along in a browser.
 
 ## Voice control of a separate Chromium browser
 
