@@ -51,6 +51,8 @@ const sources = {
     'launcher.mjs',
     'mcp.mjs',
     'mcp-server.mjs',
+    'menu-card.mjs',
+    'menu.cjs',
     'ocr-comparison.mjs',
     'ocr.mjs',
     'overlay.cjs',
@@ -102,9 +104,16 @@ const sources = {
     'keys.mjs',
     'art.mjs',
     'audio-worklet.js',
-    'fonts/bricolage-grotesque.woff2',
+    'dive.mjs',
+    'fonts/inter.woff2',
     'icons.mjs',
     'index.html',
+    'logo.mjs',
+    'look.css',
+    'menu.css',
+    'menu.html',
+    'menu.mjs',
+    'wave.mjs',
     'ink.css',
     'ink.mjs',
     'lab.mjs',
@@ -213,7 +222,7 @@ export function stageApp(target, app) {
   add(join(root, 'LICENSE'), 'LICENSE')
   add(join(root, 'NOTICE'), 'NOTICE')
   add(join(root, 'docs/licenses/onnxruntime.txt'), 'LICENSE-onnxruntime.txt')
-  add(join(root, 'docs/licenses/bricolage-grotesque.txt'), 'LICENSE-bricolage-grotesque.txt')
+  add(join(root, 'docs/licenses/inter.txt'), 'LICENSE-inter.txt')
   add(join(root, 'tools/licenses/Apache-2.0.txt'), 'LICENSE-sherpa-onnx.txt')
   if (app)
     writeFileSync(

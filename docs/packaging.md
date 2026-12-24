@@ -53,7 +53,7 @@ Install the new version over the old one. Your model connection, settings file, 
 | Debian or Ubuntu | Quit FreeDive and install the new `.deb`. |
 | Portable Linux | Quit FreeDive and extract the new archive into a new folder. |
 
-- **FreeDive now starts as the pill.** The big window is one click away: click the parachute, then **Practice canvas**. To open it at every start, add `FREEDIVE_START=window` to your [settings file](#settings-file).
+- **FreeDive now starts as the pill.** The big window is one click away: click the logo, then **Practice canvas**. To open it at every start, add `FREEDIVE_START=window` to your [settings file](#settings-file).
 - **You still approve every click** and everything FreeDive types, until you turn on [one yes for a whole list](getting-started.md#lists), [Ask only before risky steps](getting-started.md#alone) or [hands-free](getting-started.md#hands-free). **Control+Space** now puts the cursor into the pill, and **Esc** twice puts the pill away.
 - **On a Mac, permissions may need a new switch.** They belong to one exact copy of the app. If FreeDive asks for Accessibility or Screen Recording although it is already on, turn it off and on again in **System Settings → Privacy & Security**. If that does not help, remove FreeDive from that list with the minus button and let it ask again. macOS may also ask for your login password once, so that the new version can read your saved model key.
 - **AI apps need a restart** to get the new tools. A setup with `FREEDIVE_MCP_PORT` and `FREEDIVE_MCP_TOKEN` keeps working, and the names of the old tools are the same. New setups need only [one line](mcp.md#one-line).
@@ -119,7 +119,7 @@ sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox
 - **Mac input** requires Accessibility permission. Screen capture needs Screen Recording access. Only grant microphone access if using speech.
 - **Windows input** needs no permission. It cannot reach windows that run as administrator. Treat Mac and Windows control as experimental: for a first try, turn on **Guide only** under **All settings** or use a test document.
 - **Reading the screen (OCR)** finds buttons and menus by their name, on your computer. A Mac does it by itself, with the text recognition that is part of macOS. Windows and Linux need [Tesseract](#tesseract). The Mac's own reader is slow on an Intel Mac, so FreeDive uses Tesseract there first if you install it. For languages other than English, name them in [your settings file](#settings-file), such as `FREEDIVE_OCR_LANG=eng+chi_sim` for English and Simplified Chinese.
-- **AI models** are optional. Without one, the pill understands built-in commands such as “click Save” or “scroll down”, offline. For more, click the parachute, then **Add**, and paste one key for DeepSeek, OpenAI, Anthropic, Gemini, OpenRouter or another compatible service. **Ollama, LM Studio or another service** connects a model on your own computer. When available, system encryption can remember the key. For launch-time variables see [the configuration example](../.env.example). Remove any saved connection in the app before uninstalling if you want to clear it. The Windows uninstaller leaves user data and downloaded speech files in place.
+- **AI models** are optional. Without one, the pill understands built-in commands such as “click Save” or “scroll down”, offline. For more, click the logo, then **Add**, and paste one key for DeepSeek, OpenAI, Anthropic, Gemini, OpenRouter or another compatible service. **Ollama, LM Studio or another service** connects a model on your own computer. When available, system encryption can remember the key. For launch-time variables see [the configuration example](../.env.example). Remove any saved connection in the app before uninstalling if you want to clear it. The Windows uninstaller leaves user data and downloaded speech files in place.
 
 <a id="tesseract"></a>
 
@@ -144,7 +144,7 @@ Installed copies of FreeDive read optional settings from `settings.env` in the a
 | Windows | `%APPDATA%\FreeDive\settings.env` |
 | Linux | `~/.config/FreeDive/settings.env` |
 
-Write one setting per line and restart FreeDive afterwards. Only `FREEDIVE_` settings are read from this file. Add model keys in the app instead (click the parachute, then **Add**), where system encryption can protect them. A variable set when the app is launched takes priority over the file.
+Write one setting per line and restart FreeDive afterwards. Only `FREEDIVE_` settings are read from this file. Add model keys in the app instead (click the logo, then **Add**), where system encryption can protect them. A variable set when the app is launched takes priority over the file.
 
 ```sh
 # Open the big practice window at start instead of the pill.
@@ -178,7 +178,7 @@ To control the desktop, sign out and pick an X11 session on the login screen if 
 
 ## Optional speech pack
 
-Click the parachute in the pill, then **Download · 134 MB** under **Voice**. FreeDive fetches the English and Mandarin model (about 134 MB), checks its pinned SHA-256 and unpacks it. Nothing else has to be installed: it uses the `curl` and `tar` of your system if they can do the job and its own code if not. If an installation was interrupted, run it again and it repairs itself.
+Click the logo in the pill, then **Download · 134 MB** under **Voice**. FreeDive fetches the English and Mandarin model (about 134 MB), checks its pinned SHA-256 and unpacks it. Nothing else has to be installed: it uses the `curl` and `tar` of your system if they can do the job and its own code if not. If an installation was interrupted, run it again and it repairs itself.
 
 You can also use a launcher under the same account that runs FreeDive. Restart the app after installing from a launcher.
 

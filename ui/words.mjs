@@ -2,6 +2,7 @@
 // plain data: the pages and the MCP server, which speaks English to AI apps,
 // share it. Nothing here may depend on a page.
 const translations = {
+  语言: 'Language',
   动作格式无效: 'This step is not in a form FreeDive knows',
   '线条需要 2 到 100 个点': 'A line needs 2 to 100 points',
   滚动距离不能为零: 'The scroll distance cannot be zero',
@@ -56,6 +57,8 @@ const translations = {
   'Ollama、LM Studio 或其他服务': 'Ollama, LM Studio or another service',
   全部设置: 'All settings',
   '退出 FreeDive': 'Quit FreeDive',
+  '显示 FreeDive': 'Show FreeDive',
+  '设置…': 'Settings…',
   密钥已锁定: 'Your key is locked',
   解锁: 'Unlock',
   使用: 'Use it',

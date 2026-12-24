@@ -7,10 +7,12 @@ import { defaults, Session } from '../src/session.mjs'
 import { showReport } from './activity.mjs'
 import { icons } from './icons.mjs'
 import { ink } from './ink.mjs'
-import { anchors, bounds, canvasControls, perform, setupLab, cancelLab } from './lab.mjs'
+import { anchors, bounds, canvasControls, perform, setupLab, settleArt, cancelLab } from './lab.mjs'
 import { createLaunch, preferredBrain, dualDisclosure, DEFAULT_MODELS, LOCAL_URLS, findModels } from './launch.mjs'
 import { openMic, endMic } from './media.mjs'
 import { createPill } from './pill.mjs'
+import { shore } from './wave.mjs'
+import { dive } from './dive.mjs'
 import { agentButtons, agentMessage, createHub } from './hub.mjs'
 
 const $ = (id) => document.getElementById(id)
@@ -668,7 +670,7 @@ function showSettings(desktop = cfg.desktop) {
   $('localOcr').checked = !!cfg.localOcr
   $('quick').checked = cfg.quick !== false
   $('modelHelp').hidden = !native || cfg.desktop
-  $('settings').scrollTop = 0
+  $('settings').querySelector('.scroll').scrollTop = 0
   $('onlyRisky').checked = alone
   $('approveList').checked = lists
   $('handsFree').checked = free
@@ -794,8 +796,11 @@ async function listen(how) {
 async function reply({ id, op, value }) {
   try {
     let result
-    if (op === 'bounds') result = bounds()
-    else if (op === 'controls') result = canvasControls()
+    if (op === 'bounds') {
+      // The app takes a picture of the canvas next.
+      if (settleArt()) await new Promise(drawn)
+      result = bounds()
+    } else if (op === 'controls') result = canvasControls()
     else if (op === 'perform') {
       acting = new AbortController()
       await perform(value.action, value, acting.signal)
@@ -956,6 +961,8 @@ function drawn(done) {
 
 localize()
 icons()
+for (const edge of document.querySelectorAll('.shore')) shore(edge, 440)
+dive($('dive'))
 const pill = createPill({
   call,
   t,

@@ -1,7 +1,7 @@
 // A dedicated temporary profile. Tests never need live input, existing keys or model access.
 import assert from 'node:assert/strict'
 import { _electron } from 'playwright-core'
-import { openPractice } from './launch-practice.mjs'
+import { chooseLanguage, openPractice } from './launch-practice.mjs'
 import { mkdtemp, mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -34,8 +34,7 @@ try {
   await openPractice(win)
   const other = async (lang) => {
     if ((await win.locator('html').getAttribute('lang')) !== lang) {
-      await $('language').click({ noWaitAfter: true })
-      await win.waitForSelector('html[lang="' + lang + '"] body[data-ready=yes]')
+      await chooseLanguage(win, lang)
       await openPractice(win)
     }
   }

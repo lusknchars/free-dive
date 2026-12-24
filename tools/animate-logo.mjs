@@ -1,156 +1,201 @@
 #!/usr/bin/env node
-// Animates the README banner.
+// Draws the README banner, the word marks and the signs of the project page from the squares in
+// ui/logo.mjs.
 //
-//   node tools/animate-logo.mjs                  writes docs/media/banner-animated.svg
+//   node tools/animate-logo.mjs                  writes the SVG files into docs/media
 //   node tools/animate-logo.mjs --video out/logo also renders an MP4 and a GIF
 //
-// The animated SVG is the static banner with CSS motion added: the parachute
-// drops in and then sways, air streaks rise past it, a sheen crosses the
-// glass, the clouds drift and the name slides in. Viewers who ask for reduced
-// motion see the static banner. The video needs Chrome (set
-// PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH, or Chrome in its usual macOS place)
-// and ffmpeg.
+// The animated banner is the still one with CSS motion added: the squares of the pointer dive
+// in, a calm wave runs along the bottom edge, the words come into focus, and now and then the
+// pointer clicks. Viewers who ask for reduced motion see the still banner. The video needs
+// Chrome (set PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH, or Chrome in its usual place) and ffmpeg.
 import { execFileSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { icon, LOGO, mark } from '../ui/logo.mjs'
+import { dither, LIGHT, VIVID } from '../ui/wave.mjs'
+import { tagline, title, word } from './letters.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const source = join(root, 'docs/media/banner.svg')
-const target = join(root, 'docs/media/banner-animated.svg')
+const media = join(root, 'docs/media')
+const ALL = [...VIVID, ...LIGHT]
 
-// The parachute's canopy center in banner coordinates, the pivot of its sway.
-const pivot = '321px 150px'
+// The grid: 80 x 25 squares of 12 with 4 between them, the same 3 to 1 as in the app.
+const CELL = 16
+const DOT = 12
+const COLS = 80
+const ROWS = 25
+const LEFT = 12 // The first column of the logo.
+const MIDDLE = LEFT + 8
+const PERIOD = 40 // Columns from one crest to the next.
+const LOOP = 9 // Seconds that a crest needs for them.
+const at = (c, r) => `M${c * CELL + 2} ${r * CELL + 2}h${DOT}v${DOT}h-${DOT}z`
+const bell = (x, width) => Math.exp(-((x / width) ** 2))
+const seconds = (n) => +n.toFixed(2) + 's'
 
-const style = `
-    <style>
-      .fd-drop { animation: fd-drop 1.8s cubic-bezier(.2, .85, .25, 1) both }
-      .fd-sway { transform-box: view-box; transform-origin: ${pivot}; animation: fd-sway 6s ease-in-out 1.2s infinite }
-      .fd-clouds { animation: fd-drift 14s ease-in-out infinite alternate }
-      .fd-streak { opacity: 0; animation: fd-rise 2.6s linear infinite }
-      .fd-sheen { animation: fd-sheen 6s ease-in-out 2.1s infinite }
-      .fd-title { animation: fd-in 1s cubic-bezier(.2, .8, .2, 1) .9s both }
-      .fd-tagline { animation: fd-in 1s cubic-bezier(.2, .8, .2, 1) 1.25s both }
-      @keyframes fd-drop { from { transform: translateY(-430px) } to { transform: none } }
-      @keyframes fd-sway {
-        0%, 100% { transform: none }
-        25% { transform: translateY(-6px) rotate(2.4deg) }
-        50% { transform: none }
-        75% { transform: translateY(6px) rotate(-2.4deg) }
-      }
-      @keyframes fd-drift { from { transform: none } to { transform: translateX(-46px) } }
-      @keyframes fd-rise {
-        from { transform: translateY(150px); opacity: 0 }
-        30% { opacity: .55 }
-        to { transform: translateY(-300px); opacity: 0 }
-      }
-      @keyframes fd-sheen { from { transform: none } 22%, to { transform: translateX(1150px) } }
-      @keyframes fd-in { from { opacity: 0; transform: translateX(-28px) } to { opacity: 1; transform: none } }
-      @media (prefers-reduced-motion: reduce) {
-        .fd-drop, .fd-sway, .fd-clouds, .fd-sheen, .fd-title, .fd-tagline { animation: none }
-        .fd-streak { display: none }
-      }
-    </style>
-    <linearGradient id="fdSheen" x1="0" x2="1" y1="0" y2="0">
-      <stop stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#fff" stop-opacity=".9"/><stop offset=".55" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
-    </linearGradient>
-    <linearGradient id="fdStreak" x1="0" x2="0" y1="0" y2="1">
-      <stop stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
-    </linearGradient>`
+// How high the wave stands at one moment of its loop, 0 to 1.
+const height = (p) => 1.5 + 3.1 * Math.max(0, Math.sin(p * 2 * Math.PI)) ** 1.5
+const seen = (p, c, r) => {
+  const h = height(p)
+  const k = (h - r) / h
+  return k > 0 && Math.min(0.94, 1.25 * k) * Math.min(1, h / 2) > dither(c, r)
+}
 
-// Rising air, behind the parachute: [x, start y, length, delay in seconds].
-const streaks = [
-  [150, 330, 90, 0],
-  [214, 380, 60, 1.1],
-  [262, 360, 110, 0.5],
-  [388, 390, 70, 1.6],
-  [452, 340, 100, 0.8],
-  [508, 370, 64, 2],
-]
-  .map(
-    ([x, y, h, d]) =>
-      `<rect class="fd-streak" x="${x}" y="${y}" width="2.5" height="${h}" rx="1.25" fill="url(#fdStreak)" style="animation-delay:${d}s"/>`,
+/** The wave: each square stays in its place, and only comes and goes. */
+function wave() {
+  const rules = new Map()
+  let art = ''
+  for (let c = 0; c < COLS; c++) {
+    let column = ''
+    for (let r = 0; r < 5; r++) {
+      // The squares of the logo have their own place in the wave.
+      if (c >= LEFT && c < LEFT + 16) continue
+      const steps = Array.from({ length: 100 }, (_, i) => seen(i / 100, c, r))
+      if (!steps.includes(true)) continue
+      const place = Math.floor(4.5 + ((c - MIDDLE) / COLS) * 6 + dither(c + 2, r + 1) + 8) % 8
+      const light = [0.75, 0.5, 0.25, 0.1, 0][r] > dither(c + 1, r + 2)
+      const path = `fill="${ALL[place + (light ? 8 : 0)]}" d="${at(c, ROWS - 1 - r)}"`
+      if (!steps.includes(false)) {
+        column += `<path ${path}/>`
+        continue
+      }
+      const name = 'w' + r + (c & 3)
+      const on = steps.indexOf(true)
+      rules.set(name, [on, steps.lastIndexOf(true) + 1])
+      const now = seen((((-c / PERIOD) % 1) + 1) % 1, c, r)
+      column += `<path class="${name}"${now ? '' : ' opacity="0"'} ${path}/>`
+    }
+    const late = seconds((c / PERIOD) * LOOP - 2 * LOOP)
+    const start = seconds(0.42 + Math.abs(c + 0.5 - MIDDLE) * 0.018)
+    if (column) art += `<g class="c" style="--w:${late};--s:${start}">${column}</g>`
+  }
+  const css = [...rules].map(([name, [on, off]]) => {
+    const frames = []
+    if (on > 0) frames.push(`0%,${on}%{opacity:0}`)
+    frames.push(`${on ? on + 3 : 0}%,${Math.max(on + 3, off - 3)}%{opacity:1}`)
+    frames.push(`${off}%,100%{opacity:0}`)
+    return `.${name}{animation:${name} ${LOOP}s linear var(--w) infinite}@keyframes ${name}{${frames.join('')}}`
+  })
+  return { art, css: css.join('\n') }
+}
+
+/** The logo. Its wave stands still, the pointer dives in and clicks now and then. */
+function logo() {
+  const parts = new Map()
+  LOGO.big.forEach((row, r) =>
+    [...row].forEach((sign, c) => {
+      if (sign === '.') return
+      const pointer = !'45cd'.includes(sign)
+      const late = ((15 - r) * 0.034 + ((c * 7 + r * 3) % 3) * 0.05).toFixed(2)
+      const key = (pointer ? 'p' : 's') + late
+      const part = parts.get(key) ?? new Map()
+      const fill = ALL[parseInt(sign, 16)]
+      part.set(fill, (part.get(fill) ?? '') + at(LEFT + c, r + ROWS - 16))
+      parts.set(key, part)
+    }),
   )
+  const draw = (kind) =>
+    [...parts]
+      .filter(([key]) => key[0] === kind)
+      .map(([key, part]) => {
+        const paths = [...part].map(([fill, d]) => `<path fill="${fill}" d="${d}"/>`).join('')
+        return `<g class="d" style="--s:${+key.slice(1)}s">${paths}</g>`
+      })
+      .join('')
+  return { pointer: draw('p'), sea: draw('s') }
+}
+
+// Three short rays around the tip of the pointer, for the moment of a click.
+const tip = [LEFT + 5, ROWS - 15]
+const rays = [
+  [[-2, 0], [-3, 0]],
+  [[-2, -2], [-3, -3]],
+  [[0, -2], [0, -3]],
+]
+  .map((ray) => ray.map(([c, r], i) => `<path class="r${i}" opacity="0" d="${at(tip[0] + c, tip[1] + r)}"/>`).join(''))
   .join('')
 
-// Index just past the </g> that closes the <g …> opening at `start`.
-function closing(svg, start) {
-  const tags = /<g\b[^>]*?(\/?)>|<\/g>/g
-  tags.lastIndex = start
-  let depth = 0
-  for (let m; (m = tags.exec(svg));) {
-    if (m[0] === '</g>') depth--
-    else if (!m[1]) depth++
-    if (depth === 0) return m.index
-  }
-  throw Error('Unbalanced <g> in banner.svg')
+const motion = (css) => `
+    <style>
+      .c { animation: in .4s var(--s) ease-out backwards }
+      .d { animation: dive .62s var(--s) cubic-bezier(.25, .9, .35, 1) backwards }
+      .pointer { animation: press 9s 5s infinite }
+      .r0 { animation: ray0 9s 5s infinite }
+      .r1 { animation: ray1 9s 5s infinite }
+      .title { animation: focus .7s .75s ease-out backwards }
+      .tagline { animation: focus .7s 1.05s ease-out backwards }
+      .glow { animation: in 1.4s .5s ease-out backwards }
+      @keyframes in { from { opacity: 0 } }
+      @keyframes dive { from { opacity: 0; transform: translateY(-190px) } 30% { opacity: 1 } 62% { transform: translateY(14px) } }
+      @keyframes focus { from { opacity: 0; filter: blur(9px) } }
+      @keyframes press { 0%, 5%, 100% { transform: none } 1.6%, 2.6% { transform: translateY(8px) } }
+      @keyframes ray0 { 0%, 1.4%, 5%, 100% { opacity: 0 } 2%, 3.4% { opacity: 1 } }
+      @keyframes ray1 { 0%, 2.2%, 6.4%, 100% { opacity: 0 } 3%, 4.6% { opacity: 1 } }
+      ${css.replaceAll('\n', '\n      ')}
+      @media (prefers-reduced-motion: reduce) { * { animation: none !important } }
+    </style>`
+
+export function banner({ moving = false } = {}) {
+  const sea = wave()
+  const mark = logo()
+  const note = moving ? 'FreeDive banner with motion.' : 'FreeDive banner.'
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 400" width="1280" height="400" role="img" aria-label="FreeDive">
+  <title>FreeDive</title>
+  <!-- ${note} Made by tools/animate-logo.mjs from the logo in ui/logo.mjs. Text is Inter (SIL Open Font License 1.1), converted to outlines. -->
+  <defs>${moving ? motion(sea.css) : ''}
+    <clipPath id="card"><rect width="1280" height="400" rx="76"/></clipPath>
+    <filter id="soft" x="-20%" y="-30%" width="140%" height="160%"><feGaussianBlur stdDeviation="26"/></filter>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="1280" height="400" fill="#1c1c1c"/>
+    <g class="glow" filter="url(#soft)" opacity=".4">${glow()}</g>
+    <g class="wave" shape-rendering="crispEdges">${sea.art}${mark.sea}</g>
+    <g class="pointer" shape-rendering="crispEdges">${mark.pointer}</g>
+    <g fill="#fba6fa">${rays}</g>
+    <path class="title" transform="translate(526.72 206)" fill="#ebebeb" d="${title}"/>
+    <path class="tagline" transform="translate(531.72 262)" fill="#b3b3b3" d="${tagline}"/>
+  </g>
+  <rect x="1" y="1" width="1278" height="398" rx="75" fill="none" stroke="#262626" stroke-width="2"/>
+</svg>
+`
 }
 
-function at(svg, text) {
-  const i = svg.indexOf(text)
-  if (i < 0 || svg.indexOf(text, i + 1) >= 0) throw Error('banner.svg changed: cannot find one ' + text)
-  return i
+// A soft light behind the pointer and along the edge. It stands still, that is easy to draw.
+function glow() {
+  const ways = new Map()
+  const add = (fill, c, r, w = 1) =>
+    ways.set(fill, (ways.get(fill) ?? '') + `M${c * CELL} ${r * CELL}h${CELL * w}v${CELL}h-${CELL * w}z`)
+  LOGO.big.forEach((row, r) => [...row].forEach((s, c) => s !== '.' && add(ALL[parseInt(s, 16)], LEFT + c, r + ROWS - 16)))
+  for (let c = 0; c < COLS; c += 4)
+    for (let r = 0; r < 1 + 2 * bell(c - MIDDLE, 26); r++)
+      add(ALL[Math.floor(5 + ((c - MIDDLE) / COLS) * 6 + 8) % 8], c, ROWS - 1 - r, 4)
+  return [...ways].map(([fill, d]) => `<path fill="${fill}" d="${d}"/>`).join('')
 }
 
-// Wraps the element opening at `start` (ending at `end`) in `before` … `after`.
-const wrap = (svg, start, end, before, after) =>
-  svg.slice(0, start) + before + svg.slice(start, end) + after + svg.slice(end)
-
-export function animate(svg) {
-  // Work from the end of the file backwards so earlier offsets stay valid.
-  const text = at(svg, '<g filter="url(#bText)" fill="#fff">')
-  const title = svg.indexOf('<path', text)
-  const tagline = svg.indexOf('<path', title + 1)
-  const pathEnd = (i) => svg.indexOf('/>', i) + 2
-  svg = wrap(svg, tagline, pathEnd(tagline), '<g class="fd-tagline">', '</g>')
-  svg = wrap(svg, title, pathEnd(title), '<g class="fd-title">', '</g>')
-
-  const mark = at(svg, '<g transform="translate(85.84 -44.70) scale(0.46)">')
-  const dome = at(svg, '<g clip-path="url(#bMdomeClip)">')
-  const domeEnd = closing(svg, dome)
-  svg =
-    svg.slice(0, domeEnd) +
-    '<g transform="rotate(18 512 400)" style="mix-blend-mode:screen"><rect class="fd-sheen" x="-260" y="-40" width="120" height="880" fill="url(#fdSheen)"/></g>' +
-    svg.slice(domeEnd)
-  svg = wrap(
-    svg,
-    mark,
-    closing(svg, mark) + 4,
-    `<g class="fd-streaks">${streaks}</g><g class="fd-drop"><g class="fd-sway">`,
-    '</g></g>',
-  )
-
-  const cloudOpen = '<g clip-path="url(#bStile)" filter="url(#bScloud)" fill="#fff">'
-  const clouds = at(svg, cloudOpen)
-  svg = wrap(svg, clouds + cloudOpen.length, closing(svg, clouds), '<g class="fd-clouds">', '</g>')
-
-  svg = svg.replace('<defs>', '<defs>' + style)
-  return svg.replace(
-    /<!-- FreeDive banner\. /,
-    '<!-- FreeDive animated banner, made from banner.svg by tools/animate-logo.mjs. ',
-  )
-}
+/** The logo with the name, for a light and for a dark page. */
+export const wordmark = (ink) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 261 64" width="261" height="64" role="img" aria-label="FreeDive">
+  <title>FreeDive</title>
+  <!-- Made by tools/animate-logo.mjs. Text is Inter (SIL Open Font License 1.1), converted to outlines. -->
+  ${icon(64)}
+  <path transform="translate(78 48.73)" fill="${ink}" d="${word}"/>
+</svg>
+`
 
 async function video(svg, out) {
   const { chromium } = await import('playwright-core')
-  const mac = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
-  const executablePath =
-    process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ?? (existsSync(mac) ? mac : undefined)
+  const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
   const fps = 30
-  const seconds = 10
+  const length = 10
   const frames = await mkdtemp(join(tmpdir(), 'freedive-logo-'))
-  const browser = await chromium.launch({ executablePath })
+  const browser = await chromium.launch(executablePath ? { executablePath } : { channel: 'chrome' })
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 400 }, deviceScaleFactor: 1.5 })
-    // The banner's corners are rounded. The page behind them uses the same sky,
-    // so the video looks full-bleed.
-    await page.setContent(
-      `<!doctype html><body style="margin:0;background:linear-gradient(#2c78d4,#5a9fe6 60%,#8cc2f1)">${svg}</body>`,
-    )
+    // The corners of the banner are round. The page behind them has the colour of the app's page.
+    await page.setContent(`<!doctype html><body style="margin:0;background:#030303">${svg}</body>`)
     await page.evaluate(() => document.getAnimations().forEach((a) => a.pause()))
-    for (let i = 0; i < fps * seconds; i++) {
+    for (let i = 0; i < fps * length; i++) {
       await page.evaluate(
         (t) => document.getAnimations().forEach((a) => (a.currentTime = t)),
         (i * 1000) / fps,
@@ -166,21 +211,8 @@ async function video(svg, out) {
   const ffmpeg = (...args) =>
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...args], { stdio: 'inherit' })
   ffmpeg(
-    '-framerate',
-    String(fps),
-    '-i',
-    join(frames, '%04d.png'),
-    '-c:v',
-    'libx264',
-    '-preset',
-    'slow',
-    '-crf',
-    '16',
-    '-pix_fmt',
-    'yuv420p',
-    '-movflags',
-    '+faststart',
-    mp4,
+    ...['-framerate', String(fps), '-i', join(frames, '%04d.png'), '-c:v', 'libx264', '-preset', 'slow'],
+    ...['-crf', '16', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', mp4],
   )
   ffmpeg(
     '-i',
@@ -194,12 +226,21 @@ async function video(svg, out) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const svg = animate(await readFile(source, 'utf8'))
-  await writeFile(target, svg)
-  console.log('wrote', target)
+  const files = {
+    'banner.svg': banner(),
+    'banner-animated.svg': banner({ moving: true }),
+    'wordmark.svg': wordmark('#1c1c1c'),
+    'wordmark-dark.svg': wordmark('#ebebeb'),
+    'icon.svg': icon(32) + '\n',
+    'mark.svg': mark().replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ') + '\n',
+  }
+  for (const [name, svg] of Object.entries(files)) {
+    await writeFile(join(media, name), svg)
+    console.log('wrote', join(media, name))
+  }
   const i = process.argv.indexOf('--video')
   if (i > 0) {
-    const files = await video(svg, resolve(process.argv[i + 1] ?? join(root, 'out/logo')))
-    console.log('wrote', files.mp4, files.gif)
+    const made = await video(files['banner-animated.svg'], resolve(process.argv[i + 1] ?? join(root, 'out/logo')))
+    console.log('wrote', made.mp4, made.gif)
   }
 }

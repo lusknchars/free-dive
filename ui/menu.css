@@ -1,0 +1,124 @@
+/* The small card under the menu bar icon. */
+body {
+  margin: 0;
+  padding: 4px 14px 20px;
+  background: transparent;
+  color: var(--text);
+  font: 400 14px/36px var(--letters);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+}
+#menu {
+  position: relative;
+  width: 224px;
+  padding: 8px 8px 30px;
+  border-radius: 26px;
+  overflow: hidden;
+  background: var(--card);
+  box-shadow: 0 4px 12px #00000059, 0 0 0 0.5px #00000080;
+  outline: none;
+  /* It grows out of the icon above it. */
+  transform-origin: var(--at, 50%) -8px;
+  animation: grow 0.34s cubic-bezier(0.2, 1.15, 0.3, 1);
+}
+#menu[hidden] {
+  display: none;
+}
+#menu.up {
+  transform-origin: var(--at, 50%) calc(100% + 8px);
+}
+#menu::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--lining);
+  pointer-events: none;
+}
+#menu [role='menuitem'] {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 36px;
+  margin: 0;
+  padding: 0 15px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  outline: none;
+  transition: color 0.12s;
+  animation: rise 0.3s calc(var(--n) * 24ms + 40ms) ease-out backwards;
+}
+#menu [role='menuitem'][data-on] {
+  color: var(--strong);
+}
+#menu [role='separator'] {
+  height: 1px;
+  margin: 6px 15px;
+  background: var(--line);
+}
+/* One round light behind the row. It glides from row to row. */
+#menu .light {
+  position: absolute;
+  top: 0;
+  left: 8px;
+  right: 8px;
+  height: 36px;
+  border-radius: 18px;
+  background: var(--chip);
+  box-shadow: inset 0 0 0 1px var(--chip-rim);
+  opacity: 0;
+  transition:
+    opacity 0.14s,
+    translate 0.26s cubic-bezier(0.25, 1.25, 0.4, 1);
+}
+.shore {
+  position: absolute;
+  inset: auto 0 0;
+  height: 32px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.shore canvas {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+}
+.shore .glow {
+  opacity: 0.42;
+  filter: blur(9px);
+}
+@keyframes grow {
+  from {
+    opacity: 0;
+    scale: 0.86;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #menu,
+  #menu * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+@media (forced-colors: active) {
+  #menu {
+    border: 1px solid CanvasText;
+  }
+  #menu .light {
+    border: 2px solid Highlight;
+  }
+  .shore {
+    display: none;
+  }
+}

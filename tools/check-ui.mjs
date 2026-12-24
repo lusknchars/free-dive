@@ -1,6 +1,7 @@
 import { chromium } from 'playwright-core'
 import { start } from './demo.mjs'
 import { checkIncrementalUI } from './check-incremental-ui.mjs'
+import { chooseLanguage } from './launch-practice.mjs'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
@@ -127,13 +128,7 @@ try {
     await $('#prompt').press('Enter')
     await wait('error')
     assert.equal(await $('.poster').getAttribute('data-theme'), 'forest')
-    await $('#language').click()
-    const otherLang = lang.startsWith('zh') ? 'en' : 'zh-CN'
-    await page.waitForFunction(
-      (l) => document.documentElement.lang === l && document.body.dataset.ready === 'yes',
-      otherLang,
-      { timeout: 5000 },
-    )
+    await chooseLanguage(page, lang.startsWith('zh') ? 'en' : 'zh-CN')
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     console.log(lang, width, url === standalone ? 'standalone' : 'dev server', 'OK')
     await page.close()
@@ -148,7 +143,7 @@ try {
       const { backgroundColor, color, colorScheme } = getComputedStyle(document.querySelector('main'))
       return [backgroundColor, color, colorScheme]
     })
-    assert.deepEqual(look, ['rgb(11, 17, 30)', 'rgb(238, 243, 252)', 'dark'])
+    assert.deepEqual(look, ['rgb(3, 3, 3)', 'rgb(208, 208, 208)', 'dark'])
     console.log('dark OK')
     await page.close()
   }

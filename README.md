@@ -3,10 +3,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/lusknchars/free-dive/releases"><img src="https://img.shields.io/github/v/release/lusknchars/free-dive?include_prereleases&amp;style=flat&amp;color=ff6b4a&amp;labelColor=1E232C" alt="Latest release"></a>
-  <a href="#download"><img src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-c2407a?style=flat&amp;labelColor=1E232C" alt="macOS, Windows and Linux"></a>
+  <a href="https://github.com/lusknchars/free-dive/releases"><img src="https://img.shields.io/github/v/release/lusknchars/free-dive?include_prereleases&amp;style=flat&amp;color=343434&amp;labelColor=1C1C1C" alt="Latest release"></a>
+  <a href="#download"><img src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-343434?style=flat&amp;labelColor=1C1C1C" alt="macOS, Windows and Linux"></a>
   <a href="https://github.com/lusknchars/free-dive/actions/workflows/ci.yml"><img src="https://github.com/lusknchars/free-dive/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-555555?style=flat&amp;labelColor=1E232C" alt="Apache 2.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-343434?style=flat&amp;labelColor=1C1C1C" alt="Apache 2.0"></a>
 </p>
 
 <p align="center"><b>A small floating pill that uses your computer as you speak.</b><br>Click it and say what to do in English or Mandarin, or just type. Your voice stays on your computer and you approve every click.</p>
@@ -57,7 +57,7 @@ Then restart the app and ask: “Use FreeDive to open my Downloads folder.”
 - **It asks first.** The pill shows which app wants in. Nothing is shared before you click **Allow**. After that, pictures of your main screen go to that app and its AI service.
 - **You approve every click** and everything it types. For longer jobs you can let [one yes cover a whole list](docs/getting-started.md#lists) (off by default). Move the mouse to pause, press **Esc** to stop.
 - **No FreeDive on the computer yet?** Your agent offers to install it and waits for your yes.
-- **No Node.js?** The line needs version 20.3 or newer. Without it, click the parachute in the pill and choose your app there.
+- **No Node.js?** The line needs version 20.3 or newer. Without it, click the logo in the pill and choose your app there.
 
 [Everything about AI apps and MCP](docs/mcp.md)
 
@@ -173,7 +173,7 @@ FreeDive started from version 0.4.0. Open Skydive has published newer versions s
 - **A pill instead of windows.** FreeDive sits at the bottom of the screen and grows only while you use it. It shows your voice, each step and the question before a click. The first start needs no choices.
 - **Dark look.** The pill, its card and the practice window are always dark, whatever your computer is set to. The pill stands out on any wallpaper.
 
-  <img src="docs/media/dark.jpg" width="720" alt="The practice window of FreeDive in its dark look">
+  <img src="docs/media/dark.jpg" width="720" alt="The practice window of FreeDive with a picture made of small coloured squares">
 
 - **Smoother voice control of everyday apps.** Found while recording the Writer demo:
   - **Menu items under the pointer.** Hovering a menu item changes its colors, and the OCR check before the click could no longer read it. FreeDive now re-reads that one spot, enlarged and in grayscale.
@@ -184,7 +184,7 @@ FreeDive started from version 0.4.0. Open Skydive has published newer versions s
   - **Tool keys and spoken numbers.** “Press F” and “press T” pick tools. Speech recognition writes numbers as words, so “click five hundred, seven hundred” and “type forty” now become digits.
   - **An open list beats the field above it.** With the font style list open, “click bold” picks the list entry, not the current value shown in the field.
   - **Control keeps running when the Dock or Stage Manager moves.** Only a change to the screen's size, scale or rotation ends it now, or locking the screen.
-- **Use any AI model, or none.** The pill works without AI: built-in commands such as “click Save”, “scroll down” or “new tab”. For longer requests, click the parachute, then **Add**, and paste one key for OpenAI, Anthropic, Gemini, DeepSeek, OpenRouter or another compatible service. Ollama and LM Studio run a model on your own computer, free and private.
+- **Use any AI model, or none.** The pill works without AI: built-in commands such as “click Save”, “scroll down” or “new tab”. For longer requests, click the logo, then **Add**, and paste one key for OpenAI, Anthropic, Gemini, DeepSeek, OpenRouter or another compatible service. Ollama and LM Studio run a model on your own computer, free and private.
 - **Plug into your AI apps.** Use [one line](#agents) anywhere, or one click in the pill for Claude Code, Claude Desktop, Cursor, ChatGPT & Codex, VS Code and Gemini CLI. The setup holds no password, and one switch cuts every app off.
 - **Your Open Skydive setup keeps working.** Old `SKYDIVE_*` settings in `.env` or launchers are still read, and an already downloaded speech pack is reused instead of fetched again.
 - **MCP tool names changed** from `skydive_*` to `freedive_*`. Update any agent prompts that name the tools. [MCP guide](docs/mcp.md)
@@ -232,7 +232,7 @@ Desktop control needs X11 on Linux. On Wayland, use the practice canvas or [swit
 2. Click the page, then press **Control+Space** to put the cursor into the pill.
 3. Enter `find then type "Sunset Ridge"`, press Enter and approve each step. Look for the departure time **17:40**.
 
-To keep FreeDive inside one part of the screen, click the parachute, then **All settings → Select area**.
+To keep FreeDive inside one part of the screen, click the logo, then **All settings → Select area**.
 
 <a id="build"></a>
 
@@ -252,7 +252,7 @@ npm start
 
 **To use a vision model**
 
-1. **Add a model.** Click the parachute in the pill, then **Add**, and paste a key. For a model on your own computer, choose **Ollama, LM Studio or another service**.
+1. **Add a model.** Click the logo in the pill, then **Add**, and paste a key. For a model on your own computer, choose **Ollama, LM Studio or another service**.
 2. **Choose what to share.** Close private windows first. With a model, FreeDive sends it pictures of your entire main screen while it works. To share less, choose **All settings → Select area**.
 3. **Give a command.** Click the pill and talk, or type. Try `Circle the search box` first.
 

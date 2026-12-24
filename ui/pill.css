@@ -1,21 +1,6 @@
-/* The pill: one dark bar with a small parachute that shows what FreeDive is
-   doing. In the practice window it is a bar on the page. In desktop mode it
-   floats, and pill.mjs picks one of seven layouts and moves between them. */
-#pill,
-#hub,
-#settings {
-  --night: #0a1120;
-  --dusk: #1c2a48;
-  --text: #f4f7ff;
-  --soft: #a9b8d1;
-  --sky: #82b8ff;
-  --go: #2f72f6;
-  --high: #cbeaff;
-  --mid: #5aa6ff;
-  --low: #1b4bd1;
-  --level: 0;
-  --skin: linear-gradient(180deg, var(--dusk), var(--night) 88%);
-}
+/* The pill: one dark, round card that shows what FreeDive is doing, with a wave of small
+   squares along its bottom edge (wave.mjs). In the practice window it is a bar on the page.
+   In desktop mode it floats, and pill.mjs picks one of seven layouts and moves between them. */
 
 /* --- Parts that both windows share --- */
 
@@ -31,21 +16,15 @@
 }
 #panel {
   color: var(--text);
-  background: var(--skin);
+  background: var(--card);
   border-radius: 31px;
-  box-shadow:
-    0 16px 36px #0d1a3638,
-    0 2px 7px #0d1a3638,
-    inset 0 1px 0 #ffffff26,
-    inset 0 0 0 1px #ffffff14;
+  box-shadow: var(--lining);
   transition: box-shadow 0.2s;
 }
 #panel:focus-within {
   box-shadow:
-    0 16px 36px #0d1a3638,
-    0 0 0 3px #4b8dff66,
-    inset 0 1px 0 #ffffff26,
-    inset 0 0 0 1px #ffffff14;
+    0 0 0 2px var(--rim),
+    var(--lining);
 }
 #compose {
   height: 62px;
@@ -59,23 +38,29 @@
   min-width: 0;
   height: 100%;
   font-size: 16px;
-  font-weight: 500;
-  color: inherit;
-  caret-color: var(--sky);
+  color: var(--strong);
+  caret-color: var(--strong);
   outline: none;
 }
 #prompt::placeholder {
-  color: var(--soft);
+  color: var(--hint);
 }
 #prompt::selection,
 #status::selection {
-  background: #3f7ff5a6;
+  background: #ffffff38;
 }
-#panel button:not(:disabled):hover {
+/* Every round button is a grey disc with a thin rim. The one main button is light. */
+#pill .icon,
+#pill .orb,
+#deny {
+  color: var(--strong);
+  background: var(--button);
+  box-shadow: inset 0 0 0 1px var(--rim);
+}
+#pill .icon:not(:disabled):hover,
+#deny:hover {
   color: white;
-}
-#panel .icon:not(:disabled):hover {
-  background: #ffffff24;
+  background: var(--rim);
 }
 #mic i {
   width: 20px;
@@ -87,96 +72,96 @@
 }
 #mic[aria-pressed='true'] i:last-child {
   display: inline-flex;
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
 }
-#panel #mic[aria-pressed='true'],
-#panel #mic[aria-pressed='true']:hover {
-  background: var(--text);
-  color: #0f1a30;
-}
-/* While a task runs, the square next to it means Stop, so this stays a microphone. */
+/* While a task runs, the square next to it means Stop, so this stays a microphone. A light
+   ring says that it is on. */
 [data-task] #mic[aria-pressed='true'] i:first-child {
   display: inline-flex;
 }
 [data-task] #mic[aria-pressed='true'] i:last-child {
   display: none;
 }
-#pill[data-task] #mic[aria-pressed='true'],
-#pill[data-task] #mic[aria-pressed='true']:hover {
-  background: #82b8ff33;
-  color: var(--sky);
+#pill[data-task] #mic[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px var(--strong);
 }
 #voiceStage {
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--sky);
+  font-size: 13px;
+  color: var(--quiet);
   white-space: nowrap;
   max-width: 48%;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-#submit {
-  color: white;
-}
-#panel #submit:not(:disabled) {
-  background: var(--go);
-}
-#panel #submit:not(:disabled):hover {
-  background: #4d88fb;
-}
-#submit:disabled {
-  opacity: 1;
-  background: #ffffff14;
-  color: #8293b0;
-}
 #submit i {
   width: 20px;
   height: 20px;
+}
+#submit:disabled {
+  opacity: 1;
+  color: var(--hint);
 }
 /* Nothing typed yet: talking is the main thing to do, so the microphone takes the
    place of the arrow. */
 #mic:not([hidden], [aria-pressed='true']) + #submit:disabled {
   display: none;
 }
-#panel #mic:not([aria-pressed='true']):has(+ #submit:disabled:not([hidden])) {
-  background: var(--text);
-  color: #0f1a30;
+#pill #submit:not(:disabled),
+#pill #mic:not([aria-pressed='true']):has(+ #submit:disabled:not([hidden])) {
+  background: var(--strong);
+  color: var(--dark);
+  box-shadow: none;
 }
-#panel #mic:not([aria-pressed='true']):has(+ #submit:disabled:not([hidden])):hover {
+#pill #submit:not(:disabled):hover,
+#pill #mic:not([aria-pressed='true']):has(+ #submit:disabled:not([hidden])):hover {
   background: white;
-  color: #0f1a30;
-}
-#stop {
-  background: #ffffff24;
-  color: white;
+  color: var(--dark);
 }
 #stop i {
   width: 16px;
   height: 16px;
 }
-#panel #stop:hover {
-  background: #e2483d;
-}
 
-/* Five bars. pill.mjs sets their height from the microphone. */
+/* A small sign next to the button: a voice at rest, and squares when it waits for its name. */
 #wave {
   align-items: center;
-  gap: 2.5px;
+  gap: 2px;
   height: 24px;
   flex: none;
 }
 #wave b {
-  width: 3px;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--sky);
+  width: 2px;
+  height: 6px;
+  border-radius: 1px;
+  background: var(--quiet);
 }
-[data-mic] #wave {
-  display: flex;
+#wave b:nth-child(2n) {
+  height: 11px;
+}
+#wave b:nth-child(3) {
+  height: 16px;
 }
 
-/* --- The parachute button --- */
+/* The squares. wave.mjs draws them, and the round card cuts them off. */
+#tide {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+#tide canvas {
+  position: absolute;
+  bottom: 0;
+  left: calc(50% - 210px);
+}
+#tide .glow {
+  opacity: 0.42;
+  filter: blur(9px);
+}
+
+/* --- The round button --- */
 
 .orb {
   position: relative;
@@ -185,183 +170,67 @@
   border-radius: 50%;
   flex: none;
 }
-.orb svg {
-  overflow: visible;
-}
-.orb > svg {
-  transition: scale 0.12s;
-}
 .orb > i[data-icon] {
   position: absolute;
   inset: 0;
   margin: auto;
   width: 20px;
   height: 20px;
-  color: white;
   opacity: 0;
   scale: 0.6;
   transition:
     opacity 0.16s,
     scale 0.16s;
 }
-.orb .jumper,
-.orb .clouds,
-.orb .tick {
-  transition: opacity 0.2s;
+.orb > .logo {
+  width: 16px;
+  height: 16px;
 }
-/* The sky has the colour of the moment. */
-#orbSky stop {
-  stop-color: var(--high);
-  transition: stop-color 0.4s;
-}
-#orbSky stop:nth-child(2) {
-  stop-color: var(--mid);
-}
-#orbSky stop:nth-child(3) {
-  stop-color: var(--low);
-}
-.orb .ring,
-.orb .tick {
-  fill: none;
-  stroke: white;
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke-dasharray: 100;
-  opacity: 0;
-}
-.orb .ring {
-  stroke-width: 2.6;
-  transform: rotate(-90deg);
-  transform-origin: 20px 20px;
-}
-.orb .tick {
-  stroke-width: 3.6;
-  stroke-linejoin: round;
-  stroke-dashoffset: 100;
-}
-.orb:is(:hover, :focus-visible) > i[data-icon] {
+/* The logo, a tick when it is done, a sign when something went wrong. */
+#pill:not([data-mood='done'], [data-mood='error']) .logo,
+[data-mood='done'] .orb > .tick,
+[data-mood='error'] .orb > .alert {
   opacity: 1;
   scale: 1;
 }
-.orb:is(:hover, :focus-visible) :is(.jumper, .tick) {
+[data-mood='done'] .orb > .tick {
+  color: var(--light-teal);
+}
+[data-mood='error'] .orb > .alert {
+  color: var(--light-red);
+}
+[data-mood='hold'] .orb > .logo {
+  filter: grayscale(1);
+}
+.orb:is(:hover, :focus-visible) > .tune {
+  opacity: 1;
+  scale: 1;
+}
+#pill .orb:is(:hover, :focus-visible) > i:not(.tune) {
   opacity: 0;
 }
-[data-view='rest'] .orb > i[data-icon] {
+[data-view='rest'] .orb > .tune {
   display: none;
 }
-[data-view='rest'] .orb .jumper {
+#pill[data-view='rest'] .orb > .logo {
   opacity: 1;
 }
-
-/* The user lets it click and type without a question, except before risky steps. This
-   dot is there all the time, so nobody forgets it. */
-.orb .alone {
-  display: none;
-  position: absolute;
-  z-index: 1;
-  top: -2px;
-  right: -2px;
-  width: 12px;
-  height: 12px;
-  border: 2px solid #14203a;
-  border-radius: 50%;
-  background: #ffb84d;
+/* It hears you: the logo swells with the voice. */
+[data-mood='listen'] .orb > .logo {
+  scale: calc(1 + var(--level, 0) * 0.22) !important;
+  transition: scale 0.09s linear;
 }
-[data-alone] .orb .alone {
-  display: block;
+/* Done draws its tick. Something wrong shakes its head once. */
+[data-mood='done'] .orb > .tick path {
+  stroke-dasharray: 22;
+  animation: draw 0.4s 0.35s cubic-bezier(0.3, 0.8, 0.4, 1) backwards;
 }
-
-/* The flash when an AI app takes a picture of the screen. */
-.orb::after {
-  content: '';
-  position: absolute;
-  inset: 1.5px;
-  border-radius: 50%;
-  background: radial-gradient(#fff 25%, #dcebff 60%, #82b8ff);
-  opacity: 0;
-  pointer-events: none;
-}
-
-/* It listens: the sky glows with the voice. */
-[data-mood='listen'] .orb::before {
-  content: '';
-  position: absolute;
-  inset: 1.5px;
-  border-radius: 50%;
-  box-shadow:
-    0 0 0 calc(1px + var(--level) * 3.5px) #82b8ff66,
-    0 0 calc(4px + var(--level) * 5px) #82b8ff;
-}
-[data-mood='listen'] .orb > svg {
-  scale: calc(0.96 + var(--level) * 0.07);
-}
-/* It plans: an arc runs around. */
-[data-mood='think'] .ring {
-  opacity: 1;
-  stroke-dasharray: 26 74;
-  animation: orbit 1s linear infinite;
-}
-/* It works: the parachute sways and the clouds pass by. */
-[data-mood='act'] .jumper {
-  transform-origin: 20px 9px;
-  animation: sway 1.1s ease-in-out infinite alternate;
-}
-[data-mood='act'] .clouds {
-  animation: pass 1.9s linear infinite;
-}
-/* It asks: a sunrise and a ring. */
-#pill[data-mood='ask'] {
-  --high: #fff0c2;
-  --mid: #ffb84d;
-  --low: #e5720f;
-}
-[data-mood='ask'] .ring {
-  opacity: 1;
-}
-/* It waits: an overcast sky. */
-#pill[data-mood='hold'] {
-  --high: #eef2f8;
-  --mid: #a4b1c5;
-  --low: #566580;
-}
-#pill[data-mood='done'] {
-  --high: #d2fbe3;
-  --mid: #45cf8d;
-  --low: #0d8a58;
-}
-[data-mood='done'] .jumper,
-[data-mood='done'] .clouds {
-  opacity: 0;
-}
-[data-mood='done'] .orb:not(:hover, :focus-visible) .tick {
-  opacity: 1;
-  stroke-dashoffset: 0;
-  transition: stroke-dashoffset 0.38s 0.12s ease-out;
-}
-#pill[data-mood='error'] {
-  --high: #ffe0cc;
-  --mid: #ff8162;
-  --low: #c4303a;
-}
-[data-mood='error'] .orb > svg {
+[data-mood='error'] .orb > .alert {
   animation: shake 0.42s ease-out;
 }
-@keyframes orbit {
-  to {
-    transform: rotate(270deg);
-  }
-}
-@keyframes sway {
+@keyframes draw {
   from {
-    transform: rotate(-11deg);
-  }
-  to {
-    transform: rotate(11deg);
-  }
-}
-@keyframes pass {
-  to {
-    transform: translateX(-40px);
+    stroke-dashoffset: 22;
   }
 }
 @keyframes shake {
@@ -375,18 +244,56 @@
     translate: -1px 0;
   }
 }
+/* It asks: a ring that stands still. */
+#pill[data-mood='ask'] .orb {
+  box-shadow: inset 0 0 0 2px var(--orange);
+}
+
+/* The user lets it click and type without a question, except before risky steps. This
+   dot is there all the time, so nobody forgets it. */
+.orb .alone {
+  display: none;
+  position: absolute;
+  z-index: 1;
+  top: -2px;
+  right: -2px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--card);
+  border-radius: 50%;
+  background: var(--orange);
+}
+[data-alone] .orb .alone {
+  display: block;
+}
+
+/* The flash when an AI app takes a picture of the screen. */
+.orb::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--strong);
+  opacity: 0;
+  pointer-events: none;
+}
 
 /* --- Desktop mode: the window is a tall, clear column --- */
 
+/* Rows from the top: 1 spare, 2 message, 3 details, 4 text, 5 controls. In the slim
+   layouts everything is in row 4. */
 .desktop #dock {
-  --foot: 1;
   --head: 4;
+  --type: 4;
   --line: 4;
   --edge: 4;
   --from: main;
   --to: a;
   --talk: b;
   --send: c;
+  --round: 26px;
+  /* The shadow has little room: a screenshot leaves out only this much around the pill. */
+  --float: 0 4px 12px #00000059, 0 0 0 0.5px #00000080;
   position: fixed;
   inset: 0;
   width: auto;
@@ -399,7 +306,6 @@
   gap: 10px;
 }
 .desktop #dock[data-side='top'] {
-  --foot: 5;
   padding: var(--gap, 16px) 14px 14px;
   justify-content: flex-start;
 }
@@ -408,22 +314,6 @@
 }
 .desktop #dock[data-align='right'] {
   align-items: flex-end;
-}
-.desktop #settings {
-  position: static;
-  flex: 0 1 auto;
-  width: 420px;
-  max-width: 100%;
-  min-height: 0;
-  max-height: 560px;
-  transform: none;
-  background: linear-gradient(180deg, var(--dusk), var(--night) 46%);
-  box-shadow:
-    0 5px 14px #050a145c,
-    0 0 0 0.5px #050a1480,
-    inset 0 1px 0 #ffffff2e,
-    inset 0 0 0 1px #ffffff17;
-  backdrop-filter: none;
 }
 .desktop #dock[data-side='top'] :is(#settings, #hub) {
   order: 1;
@@ -436,9 +326,7 @@
   max-width: 100%;
   color: var(--text);
   font-size: 15px;
-  font-weight: 500;
   line-height: 1.35;
-  letter-spacing: -0.005em;
 }
 .desktop #pill[data-view='rest'],
 .desktop #pill[data-view='talk'][data-soft]:not([data-task], [data-rows], [data-input]),
@@ -460,13 +348,17 @@
   position: absolute;
   inset: 0;
   display: block;
-  border-radius: 23px;
-  background: var(--skin);
-  box-shadow:
-    0 5px 14px #050a145c,
-    0 0 0 0.5px #050a1480,
-    inset 0 1px 0 #ffffff2e,
-    inset 0 0 0 1px #ffffff17;
+  border-radius: var(--round);
+  background: var(--card);
+  box-shadow: var(--float);
+}
+/* The edge lies over the squares. */
+.desktop #shell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--lining);
 }
 .desktop #inside {
   position: relative;
@@ -475,21 +367,27 @@
     [orb] auto [wave] auto [main] minmax(0, 1fr) [a] auto [b] auto
     [c] auto [d] auto [end];
   align-items: center;
-  min-height: 46px;
-  padding: 7px;
+  min-height: 52px;
+  padding: 8px;
 }
 .desktop [data-view='rest'] #inside {
   min-height: 42px;
   padding: 5px 14px 5px 5px;
+}
+.desktop [data-view='note']:not([data-input], [data-report]) #inside {
+  min-height: 46px;
+  padding: 5px;
+}
+/* Room for the voice below the words. */
+.desktop [data-live] #inside {
+  padding-bottom: 32px;
 }
 .desktop :is(#feedback, #review):not([hidden]),
 .desktop :is(#panel, #compose, .statusHead) {
   display: contents;
 }
 
-/* Rows from the top: settings line, message, details, controls. At the top
-   edge of the screen the settings line goes below instead, and the parachute
-   and Stop stay next to the message. */
+/* At the top edge of the screen the button and Stop stay next to the message. */
 .desktop #pill[data-rows] {
   --head: 2;
   --from: orb;
@@ -517,15 +415,30 @@
   --head: 2;
   --edge: 2 / span 2;
 }
+/* Ready: the text has a row of its own, and the controls are below it. At the top edge of
+   the screen they come first, so that the button stays where it is. */
+.desktop #dock #pill[data-foot] {
+  --line: 5;
+  --edge: 5;
+}
+.desktop #dock[data-side='top'] #pill[data-foot] {
+  --line: 1;
+  --edge: 1;
+  --from: orb;
+}
 
 .desktop #pill .orb,
 .desktop #pill .icon,
 .desktop #pill #resume {
+  width: 36px;
+  height: 36px;
+}
+.desktop #pill[data-view='rest'] .orb {
   width: 32px;
   height: 32px;
 }
 .desktop #pill .icon {
-  margin-left: 5px;
+  margin-left: 6px;
 }
 .desktop #config {
   grid-row: var(--edge);
@@ -540,33 +453,49 @@
 .desktop #wave {
   grid-row: var(--edge);
   grid-column: wave;
-  margin-left: 9px;
+  margin-left: 10px;
 }
 .desktop [data-view='rest'] #wave {
   display: flex;
 }
-.desktop [data-view='rest'] #wave b {
-  background: #ffffff9e;
+/* Hands-free, it waits for its name. They stand still: drawing them all day costs more
+   than listening. */
+.desktop [data-view='rest'][data-ear] #wave {
+  gap: 1px;
 }
-/* Hands-free, it waits for its name. The bars breathe only at the start: drawing them all
-   day costs more than listening. */
 .desktop [data-view='rest'][data-ear] #wave b {
-  background: var(--sky);
-  animation: breathe 1.6s ease-in-out 3 alternate;
+  width: 3px;
+  height: 3px;
+  border-radius: 0;
+  background: var(--cyan);
 }
-@keyframes breathe {
-  from {
-    opacity: 0.45;
-  }
+.desktop [data-ear] #wave b:nth-child(2) {
+  translate: 0 -4px;
+}
+.desktop [data-view='rest'][data-ear] #wave b:nth-child(2) {
+  background: var(--violet);
+}
+.desktop [data-view='rest'][data-ear] #wave b:nth-child(3) {
+  background: var(--magenta);
+}
+.desktop [data-ear] #wave b:nth-child(4) {
+  translate: 0 -4px;
+}
+.desktop [data-view='rest'][data-ear] #wave b:nth-child(4) {
+  background: var(--pink);
+}
+.desktop [data-view='rest'][data-ear] #wave b:nth-child(5) {
+  background: var(--orange);
 }
 .desktop #caption {
   grid-row: var(--line);
   grid-column: main / a;
   display: flex;
   justify-content: flex-end;
-  height: 32px;
-  margin: 0 7px 0 10px;
-  line-height: 32px;
+  height: 36px;
+  margin: 0 6px 0 11px;
+  line-height: 36px;
+  color: var(--strong);
   white-space: pre;
   overflow: hidden;
 }
@@ -576,22 +505,31 @@
 }
 #caption > span > span {
   display: inline-block;
-  animation: word 0.28s ease-out;
+  animation: word 0.5s ease-out;
 }
 #caption.long {
   mask-image: linear-gradient(90deg, #0000, #000 40px);
 }
 /* The same width for each of the short hints. */
 .desktop [data-soft] #caption {
-  min-width: 82px;
-  color: var(--soft);
+  min-width: 132px;
+  color: var(--quiet);
 }
 .desktop #prompt {
-  grid-row: var(--line);
+  grid-row: var(--type);
   grid-column: main / a;
-  height: 32px;
+  height: 36px;
   margin: 0 6px 0 11px;
   font-size: 15px;
+}
+.desktop [data-foot] #prompt {
+  grid-column: orb / end;
+  height: 44px;
+  margin: 0 104px 8px 10px;
+  font-size: 16px;
+}
+.desktop [data-side='top'] [data-foot] #prompt {
+  margin-block: 8px 0;
 }
 /* Still there for the keyboard and screen readers. */
 .desktop #pill:not([data-input]) #prompt {
@@ -627,14 +565,14 @@
   grid-row: var(--head);
   grid-column: var(--from) / var(--to);
   max-height: 148px;
-  margin: 5px 9px 5px 10px;
+  margin: 5px 8px 5px 11px;
   line-height: 1.4;
 }
 .desktop #status > span {
-  color: var(--soft);
+  color: var(--quiet);
 }
 .desktop [data-rows] #status {
-  margin: 5px 9px 7px;
+  margin: 1px 8px 4px 10px;
 }
 .desktop [data-view='work'] #status {
   display: -webkit-box;
@@ -644,24 +582,46 @@
   overflow: hidden;
 }
 .desktop [data-view='work'][data-rows] #status {
-  margin-block: 5px 7px;
+  margin-block: 1px 4px;
+}
+/* Two lines fit in the same height, with room for the squares below them. */
+.desktop [data-long]:not([data-rows]) #status {
+  align-self: start;
+  margin-top: -3px;
+  font-size: 14px;
+  line-height: 17px;
+  height: 34px;
 }
 .desktop [data-view='talk'] #status {
   max-height: 63px;
-  color: var(--soft);
+  color: var(--quiet);
 }
 .desktop [data-view='note']:not([data-input]) #status {
   cursor: text;
+}
+/* A longer result keeps its last line above the squares. */
+.desktop [data-view='note'][data-tall]:not([data-input], [data-report]) #status {
+  margin-bottom: 14px;
 }
 .desktop #pill #dismiss {
   grid-row: var(--head);
   grid-column: c / end;
   justify-self: end;
   align-self: start;
-  margin: 1px 2px 0 0;
+  margin: 4px 4px 0 0;
   width: 28px;
   height: 28px;
-  color: var(--soft);
+  color: var(--quiet);
+  background: none;
+  box-shadow: none;
+}
+.desktop [data-rows] #dismiss,
+.desktop [data-report] #dismiss {
+  margin-top: 0;
+}
+.desktop #pill #dismiss:hover {
+  color: white;
+  background: var(--button);
 }
 .desktop #dismiss i {
   width: 15px;
@@ -670,58 +630,58 @@
 .desktop #activity {
   grid-row: 3;
   grid-column: var(--from) / end;
-  margin: 0 9px 6px 10px;
-  font-size: 12.5px;
-  color: var(--soft);
+  margin: 0 9px 6px 11px;
+  font-size: 13px;
+  color: var(--quiet);
+}
+.desktop [data-report]:not([data-input]) #activity {
+  margin-bottom: 16px;
 }
 .desktop [data-rows] #activity {
-  margin-inline: 9px;
+  margin-inline: 10px 9px;
 }
 .desktop #activity summary {
   margin: 0;
-  color: var(--sky);
+  color: var(--strong);
 }
 .desktop #workflow {
   max-height: 185px;
-  border-color: #ffffff24;
+  border-color: var(--line);
 }
 .desktop #workflow b {
   min-width: 52px;
   text-align: right;
   color: var(--text);
 }
-.desktop #workflow i {
-  background: linear-gradient(90deg, var(--sky) var(--progress), #ffffff1f var(--progress));
-}
 .desktop #pill #grant {
   grid-row: 3;
   grid-column: var(--from) / end;
   justify-self: start;
-  height: 32px;
-  margin: 0 9px 7px 10px;
-  padding: 0 15px;
-  border-radius: 16px;
+  height: 36px;
+  margin: 2px 9px 6px 10px;
+  padding: 0 16px;
+  border-radius: 18px;
   font-size: 14px;
-  font-weight: 600;
-  background: var(--text);
-  color: #0f1a30;
+  font-weight: 500;
+  background: var(--strong);
+  color: var(--dark);
   border: 0;
-  box-shadow: none;
 }
 .desktop #why {
   grid-row: 3;
   grid-column: var(--from) / end;
-  margin: -3px 9px 8px;
-  font-size: 13.5px;
+  margin: -2px 9px 9px 10px;
+  font-size: 13px;
+  line-height: 18px;
   font-variant-numeric: tabular-nums;
-  color: var(--soft);
+  color: var(--quiet);
   overflow-wrap: anywhere;
 }
 /* Hands-free, what to say to a question. */
 .desktop #say {
   grid-row: var(--line);
   grid-column: main / a;
-  margin: 0 8px 0 10px;
+  margin: 0 8px 0 11px;
   color: var(--text);
   font-size: 13px;
   line-height: 1.25;
@@ -732,13 +692,13 @@
   grid-row: 3;
   grid-column: var(--from) / end;
   max-height: 232px;
-  margin: -3px 5px 9px 9px;
+  margin: -2px 5px 9px 10px;
   padding: 0;
   overflow: hidden auto;
   overscroll-behavior: contain;
   list-style: none;
   counter-reset: step;
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.4;
 }
 .desktop #steps:is([data-above], [data-below]) {
@@ -763,49 +723,52 @@
   left: 0;
   width: 19px;
   border-radius: 10px;
-  background: #ffb84d;
-  color: #2b1a00;
-  font-size: 11.5px;
-  font-weight: 700;
+  background: var(--light-orange);
+  color: var(--dark);
+  font-size: 12px;
+  font-weight: 500;
   line-height: 19px;
   text-align: center;
 }
 .desktop #steps small {
   padding: 1px 7px;
   border-radius: 8px;
-  background: #ffb84d29;
-  color: #ffd08a;
-  font-size: 11.5px;
+  background: #f9712a2e;
+  color: var(--light-orange);
+  font-size: 12px;
   white-space: nowrap;
 }
 .desktop :is(#deny, #allow) {
-  height: 32px;
-  padding: 0 15px;
-  border-radius: 16px;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 18px;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
 }
 .desktop #deny {
   grid-row: var(--line);
   grid-column: a;
-  background: #ffffff1f;
 }
 .desktop #pill #allow {
   grid-row: var(--line);
   grid-column: b / d;
-  margin: 0 3px 0 8px;
+  margin: 0 2px 0 8px;
 }
 .desktop [data-side='top'] #pill #allow {
   grid-column: b / end;
   margin-right: 0;
 }
-.desktop #pill :is(#allow, #resume),
-.desktop #pill :is(#allow, #resume):hover {
-  background: var(--text);
-  color: #0f1a30;
+#pill :is(#allow, #resume) {
+  background: var(--strong);
+  color: var(--dark);
+}
+#pill :is(#allow, #resume):hover,
+.desktop #pill #grant:hover {
+  background: white;
+  color: var(--dark);
 }
 .desktop #pill #resume {
-  margin: 0 0 0 5px;
+  margin: 0 0 0 6px;
   padding: 0;
   border-radius: 50%;
   gap: 0;
@@ -820,54 +783,69 @@
   opacity: 1;
 }
 .desktop .deskbar {
-  grid-row: var(--foot);
-  grid-column: orb / end;
+  grid-row: var(--line);
+  grid-column: wave / a;
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 25px;
-  margin: -1px 5px 5px 9px;
-  font-size: 12.5px;
-  color: var(--soft);
-}
-.desktop [data-side='top'] .deskbar {
-  margin: 5px 5px -1px 9px;
+  gap: 7px;
+  min-width: 0;
+  height: 36px;
+  margin: 0 0 0 11px;
+  font-size: 13px;
+  color: var(--quiet);
 }
 .deskbar .dot {
+  flex: none;
   width: 7px;
   height: 7px;
-  background: #43cf8c;
+  background: var(--teal);
 }
 .deskbar button {
-  height: 24px;
-  padding: 0 6px;
-  border-radius: 8px;
+  flex: none;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 14px;
   font-size: inherit;
 }
-#panel .deskbar button:hover {
-  background: #ffffff1f;
+.deskbar button:hover {
+  background: var(--button);
 }
 #panelBrain {
-  color: var(--sky);
-  font-weight: 600;
+  padding: 0 8px;
+  color: var(--text);
+  background: var(--chip);
+  box-shadow: inset 0 0 0 1px var(--chip-rim);
 }
-#erase {
+.deskbar #erase {
+  width: 28px;
+  height: 28px;
   margin-left: auto;
+  padding: 0;
+  border-radius: 50%;
 }
 #erase i {
-  width: 16px;
-  height: 16px;
+  width: 17px;
+  height: 17px;
 }
-#leave {
-  gap: 6px;
+/* It stands at the end of the text row. */
+.desktop #leave {
+  position: absolute;
+  right: 10px;
+  bottom: 60px;
+  gap: 7px;
+  padding: 0 6px 0 9px;
+}
+.desktop [data-side='top'] #leave {
+  bottom: 16px;
 }
 kbd {
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: #ffffff1a;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--chip);
+  box-shadow: inset 0 0 0 1px var(--chip-rim);
   font-family: inherit;
   font-size: 11px;
-  color: inherit;
+  color: var(--quiet);
 }
 
 /* What does not belong to the current layout. */
@@ -883,56 +861,141 @@ kbd {
   display: none;
 }
 
-/* --- The small card above the pill --- */
+/* --- The cards above the pill: a list that scrolls, over a low wave that stands still --- */
 
-.desktop #hub:not([hidden]) {
+.desktop :is(#settings, #hub):not([hidden]) {
+  position: relative;
   flex: 0 1 auto;
   display: flex;
   flex-direction: column;
-  gap: 15px;
-  width: 356px;
+  width: 420px;
   max-width: 100%;
   min-height: 0;
-  max-height: 760px;
-  overflow: auto;
-  padding: 17px 18px 14px;
-  border-radius: 24px;
-  background: linear-gradient(180deg, var(--dusk), var(--night) 46%);
+  max-height: 620px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 32px;
+  background: var(--card);
   color: var(--text);
-  font-size: 13.5px;
-  line-height: 1.42;
-  box-shadow:
-    0 5px 14px #050a145c,
-    0 0 0 0.5px #050a1480,
-    inset 0 1px 0 #ffffff2e,
-    inset 0 0 0 1px #ffffff17;
-  animation: unfold 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+  box-shadow: var(--float);
+  backdrop-filter: none;
+  transform: none;
+  inset: auto;
+  transform-origin: 50% 100%;
+  animation: unfold 0.42s cubic-bezier(0.2, 1.1, 0.3, 1);
+}
+.desktop #dock[data-side='top'] :is(#settings, #hub) {
+  transform-origin: 50% 0;
+}
+.desktop #hub:not([hidden]) {
+  width: 372px;
+  max-height: 800px;
 }
 @keyframes unfold {
   from {
     opacity: 0;
-    translate: 0 8px;
+    scale: 0.92;
+    translate: 0 14px;
   }
 }
+/* The rows follow one after the other, from blurred to sharp. */
+.desktop :is(#settings, #hub) .scroll > * {
+  animation: rise 0.36s calc(var(--n, 0) * 28ms + 60ms) ease-out backwards;
+}
+/* The edge lies over the squares and the list. */
+:is(#settings, #hub)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--lining);
+  pointer-events: none;
+}
+.scroll {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  /* A list that is too long fades out above the buttons. */
+  mask: linear-gradient(#000 calc(100% - 14px), #0000);
+}
+.shore {
+  position: absolute;
+  inset: auto 0 0;
+  height: 40px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.shore canvas {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+}
+.shore .glow {
+  opacity: 0.42;
+  filter: blur(9px);
+}
+
+.scroll > :nth-child(2) {
+  --n: 2;
+}
+.scroll > :nth-child(3) {
+  --n: 3;
+}
+.scroll > :nth-child(4) {
+  --n: 4;
+}
+.scroll > :nth-child(5) {
+  --n: 5;
+}
+.scroll > :nth-child(6) {
+  --n: 6;
+}
+.scroll > :nth-child(7) {
+  --n: 7;
+}
+.scroll > :nth-child(8) {
+  --n: 8;
+}
+.scroll > :nth-child(n + 9) {
+  --n: 9;
+}
+
+/* --- The small start card --- */
+
+#hub {
+  font-size: 14px;
+  line-height: 1.45;
+}
+#hub .scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 22px 14px;
+}
+#hub .scroll > * {
+  flex: none;
+}
 #hub h2 {
-  font-size: 19px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
 }
 #hub h3 {
   margin: 0;
   font-size: 14px;
-  font-weight: 650;
+  font-weight: 500;
+  color: var(--strong);
 }
 #hub section {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-top: 14px;
-  border-top: 1px solid #ffffff1c;
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
 }
 #hub p {
-  color: var(--soft);
+  color: var(--quiet);
 }
 #hubHint {
   margin-top: -10px;
@@ -954,45 +1017,34 @@ kbd {
     background-color 0.15s,
     color 0.15s;
 }
-#hub button:not(:disabled):hover {
-  color: white;
-}
 #hub :focus-visible {
-  outline: 2px solid var(--sky);
+  outline: 2px solid var(--strong);
   outline-offset: 2px;
-}
-#hubClose {
-  width: 28px;
-  height: 28px;
-  margin-right: -6px;
-  color: var(--soft);
-}
-#hubClose:hover {
-  background: #ffffff24;
-}
-#hubClose i {
-  width: 15px;
-  height: 15px;
 }
 #hub .hubGo {
   flex: none;
-  height: 32px;
-  padding: 0 14px;
-  border-radius: 16px;
-  font-weight: 600;
-  background: var(--text);
-  color: #0f1a30;
+  height: 34px;
+  padding: 0 15px;
+  border-radius: 17px;
+  font-weight: 500;
+  background: var(--strong);
+  color: var(--dark);
 }
 #hub .hubGo:not(:disabled):hover {
   background: white;
-  color: #0f1a30;
+  color: var(--dark);
 }
-#hub .hubGo.calm {
-  background: #ffffff1c;
+#hub .hubGo.calm,
+#hubVoice:not([hidden]):has(#hubVoiceGet:not([hidden])) ~ section #hubUse,
+.hubChips button {
+  background: var(--chip);
   color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--chip-rim);
 }
-#hub .hubGo.calm:not(:disabled):hover {
-  background: #ffffff2e;
+#hub .hubGo.calm:not(:disabled):hover,
+#hub #hubVoice:not([hidden]):has(#hubVoiceGet:not([hidden])) ~ section #hubUse:hover,
+#hub .hubChips button:not(:disabled):hover {
+  background: var(--rim);
   color: white;
 }
 .hubChips {
@@ -1002,22 +1054,18 @@ kbd {
   display: contents;
 }
 .hubChips button {
-  height: 32px;
-  padding: 0 13px 0 10px;
-  border-radius: 16px;
+  height: 34px;
+  padding: 0 12px 0 10px;
+  border-radius: 17px;
   gap: 6px;
-  font-weight: 550;
-  background: #ffffff1c;
-}
-.hubChips button:not(:disabled):hover {
-  background: #ffffff2e;
+  font-weight: 500;
 }
 .hubChips i {
   width: 15px;
   height: 15px;
 }
 .hubChips [aria-pressed='true'] i {
-  color: #6fe0a8;
+  color: var(--teal);
 }
 #hubForm {
   flex-wrap: wrap;
@@ -1025,19 +1073,20 @@ kbd {
 #hubKey,
 #hubService {
   flex: 1 1 180px;
-  height: 34px;
-  padding: 0 12px;
-  border-radius: 11px;
-  background: #1c2741;
-  color: var(--text);
-  box-shadow: inset 0 0 0 1px #ffffff1f;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+  background-color: var(--chip);
+  color: var(--strong);
+  box-shadow: inset 0 0 0 1px var(--chip-rim);
 }
 #hubKey::placeholder {
-  color: #8fa0bd;
+  color: var(--quiet);
 }
 #hubService {
   flex-basis: 100%;
   width: 100%;
+  max-width: 100%;
   border: 0;
 }
 #hubModel {
@@ -1048,31 +1097,48 @@ kbd {
 #hubConsent,
 #hub .hubLink,
 .hubFoot {
-  font-size: 12.5px;
+  font-size: 13px;
 }
 #hub #hubKeyNote,
 #hub #hubAppNote {
-  color: #8ff0bd;
+  color: var(--light-teal);
 }
 #hub #hubKeyNote[data-error='yes'],
 #hub #hubAppNote[data-error='yes'],
 #hub #hubVoiceNote[data-error='yes'] {
-  color: #ffb4a3;
+  color: var(--light-red);
 }
 #hub .hubLink {
   align-self: flex-start;
-  color: var(--sky);
+  color: var(--strong);
+  text-decoration: underline var(--rim);
+  text-underline-offset: 3px;
 }
 .hubFoot {
-  padding-top: 12px;
-  border-top: 1px solid #ffffff1c;
+  position: relative;
+  z-index: 1;
+  flex: none;
   justify-content: space-between;
-  color: var(--soft);
+  margin: 4px 22px 32px;
+}
+.hubFoot button {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 16px;
+  color: var(--text);
+  background: var(--chip);
+  box-shadow: inset 0 0 0 1px var(--chip-rim);
+}
+.hubFoot button:hover {
+  background: var(--rim);
 }
 
-/* New parts rise in. Moving parts only fade, because pill.mjs moves them. */
+/* --- Movement --- */
+
+/* New parts come in from blurred to sharp and never leave the card or move over the squares.
+   Moving parts only fade, because pill.mjs moves them. */
 .desktop #inside :is(.deskbar, #activity, #why, #steps, #caption, #voiceStage) {
-  animation: rise 0.3s ease-out;
+  animation: rise 0.36s ease-out;
 }
 .desktop #inside :is(#wave, #mic, #submit, #pause, #stop, #resume, #dismiss, #deny, #allow) {
   animation: pop 0.26s ease-out;
@@ -1085,10 +1151,15 @@ kbd {
 }
 .desktop #inside button:active:not(:disabled) {
   scale: 0.92;
+  transition-duration: 0.06s;
+}
+/* The answers come one after the other, the safe one first. */
+.desktop #inside #allow {
+  animation: pop 0.34s 0.07s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
 }
 .desktop #inside :focus-visible {
-  outline: 2px solid var(--sky);
-  outline-offset: 1px;
+  outline: 2px solid var(--strong);
+  outline-offset: 2px;
 }
 .desktop #inside #prompt:focus-visible {
   outline: none;
@@ -1096,7 +1167,7 @@ kbd {
 @keyframes rise {
   from {
     opacity: 0;
-    translate: 0 5px;
+    filter: blur(4px);
   }
 }
 @keyframes pop {
@@ -1107,27 +1178,22 @@ kbd {
 }
 @keyframes word {
   from {
-    opacity: 0;
-    translate: 0 5px;
-    filter: blur(3px);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  /* Without movement, taller bars still say that the microphone is on. */
-  [data-mic] #wave b {
-    height: 9px;
-  }
-  [data-mic] #wave b:nth-child(2n) {
-    height: 14px;
-  }
-  [data-mic] #wave b:nth-child(3) {
-    height: 20px;
+    opacity: 0.25;
+    filter: blur(5px);
   }
 }
 @media (forced-colors: active) {
-  .desktop #shell,
+  .desktop :is(#shell, #settings, #hub),
   #panel {
     border: 1px solid CanvasText;
+  }
+  #tide,
+  .shore {
+    display: none;
+  }
+  /* The system hides the squares, so the small sign says that the microphone is on. */
+  [data-mic] #wave {
+    display: flex;
   }
   #wave b,
   .orb .alone {

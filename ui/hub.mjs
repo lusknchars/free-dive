@@ -288,7 +288,7 @@ export function createHub(options) {
   function open(part) {
     if (card.hidden) {
       card.hidden = false
-      card.scrollTop = 0
+      card.querySelector('.scroll').scrollTop = 0
       say('hubAppNote', '')
       say('hubKeyNote', '')
       loadApps()

@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron, chromium } from 'playwright-core'
-import { openPractice } from './launch-practice.mjs'
+import { chooseLanguage, openPractice } from './launch-practice.mjs'
 
 if (!/^:\d+$/.test(process.env.DISPLAY) || process.env.FREEDIVE_PRIVATE_XVFB !== process.env.DISPLAY) {
   throw Error('Use a private Xvfb instance with FREEDIVE_PRIVATE_XVFB set to DISPLAY')
@@ -65,10 +65,7 @@ try {
   const $ = (id) => panel.locator('#' + id)
   await openPractice(panel)
   if ((await panel.locator('html').getAttribute('lang')) !== (zh ? 'zh-CN' : 'en')) {
-    await $('language').click()
-    await panel.waitForSelector(
-      zh ? 'html[lang=zh-CN] body[data-ready=yes]' : 'html[lang=en] body[data-ready=yes]',
-    )
+    await chooseLanguage(panel, zh ? 'zh-CN' : 'en')
     await openPractice(panel)
   }
   const bar = await app.evaluate(async ({ BrowserWindow }, chinese) => {
@@ -84,9 +81,9 @@ try {
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
     })
     const bg = `<meta charset=utf-8><style>
-   body{margin:0;background:linear-gradient(118deg,#1b3048,#253e5d 50%,#111f36);font:18px Arial,sans-serif;color:#c4d5e7}
+   body{margin:0;background:#030303;font:18px Arial,sans-serif;color:#d0d0d0}
    header{display:flex;align-items:center;justify-content:space-between;padding:46px 44px}
-   strong{display:block;color:white;font-size:27px;letter-spacing:-.7px;margin-bottom:9px}
+   strong{display:block;color:#ebebeb;font-weight:500;font-size:27px;letter-spacing:-.7px;margin-bottom:9px}
    aside{text-align:right}
    </style><header><div><strong>FreeDive</strong>${chinese ? '本地指令 · 无需 API' : 'Local commands · No API'}</div>
    <aside><strong>Chromium</strong>${chinese ? '本地网页 · 脚本代为确认' : 'Local page · Scripted approvals'}</aside></header>`

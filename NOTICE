@@ -22,8 +22,7 @@ docs/media/wordmark*.svg) is the Inter typeface (https://rsms.me/inter/),
 Copyright (c) 2016 The Inter Project Authors, licensed under the SIL Open
 Font License 1.1, converted to outlines.
 
-The app is set in the Bricolage Grotesque typeface
-(ui/fonts/bricolage-grotesque.woff2 and docs/media/bricolage-grotesque.woff2,
-https://github.com/ateliertriay/bricolage),
-Copyright 2022 The Bricolage Grotesque Project Authors, licensed under the SIL
-Open Font License 1.1. The license is in docs/licenses/bricolage-grotesque.txt.
+The app and the project page are set in the same typeface (ui/fonts/inter.woff2
+and docs/media/inter.woff2, https://github.com/rsms/inter), Copyright (c) 2016
+The Inter Project Authors, licensed under the SIL Open Font License 1.1. The
+license is in docs/licenses/inter.txt.

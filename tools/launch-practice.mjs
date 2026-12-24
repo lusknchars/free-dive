@@ -9,3 +9,10 @@ export async function openPractice(page) {
   if (await launch.isVisible()) await launch.click()
   await page.locator('#prompt').waitFor({ state: 'visible' })
 }
+
+// Chooses the language in the settings, as a person does. The page then starts again.
+export async function chooseLanguage(page, lang) {
+  if (await page.locator('#settings').isHidden()) await page.locator('#config').click()
+  await page.locator('#language').selectOption(lang.startsWith('zh') ? 'zh' : 'en', { noWaitAfter: true })
+  await page.waitForSelector(`html[lang="${lang}"] body[data-ready=yes]`)
+}

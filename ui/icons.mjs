@@ -1,5 +1,6 @@
+import { mark } from './logo.mjs'
+
 const paths = {
-  logo: '<path fill="currentColor" stroke="none" d="M2 11.4C2.4 5.8 6.5 2.2 12 2.2S21.6 5.8 22 11.4c-2.3-1.9-4.5-1.6-6.5 0-2.1-1.9-4.8-1.9-7 0-2-1.6-4.3-1.9-6.5 0Z"/><path d="m3.2 13 7.6 7.3a1.6 1.6 0 0 0 2.4 0l7.6-7.3M9 13l3 7 3-7"/>',
   display: '<rect x="2" y="4" width="20" height="14" rx="2.8"/><path d="M8 21h8M12 18v3"/>',
   ridge: '<path d="m1 19 9-15 5 8 2-3 6 10ZM7 10l3 2 2-3"/>',
   reset: '<path d="M3 5v6h6M3.5 10a8.5 8.5 0 1 1 1.8 8"/>',
@@ -22,6 +23,7 @@ const paths = {
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   check: '<path d="m5 12.5 4.6 4.6L19 7.5"/>',
+  alert: '<path d="M12 5v9m0 4.4v.1" stroke-width="2.4"/>',
   cloud: '<path d="M7 19a5 5 0 0 1-.7-9.95A6.5 6.5 0 0 1 18.8 10.6 4.2 4.2 0 0 1 17.8 19Z"/>',
   chip: '<rect x="6" y="6" width="12" height="12" rx="2.5"/><path d="M10 2v4m4-4v4m-4 12v4m4-4v4M2 10h4m-4 4h4m12-4h4m-4 4h4"/>',
   bolt: '<path d="M13.5 2 4.5 13.5h7l-1 8.5 9-11.5h-7Z"/>',
@@ -29,6 +31,10 @@ const paths = {
 }
 export function icons(root = document) {
   for (const el of root.querySelectorAll('[data-icon]')) {
+    if (el.dataset.icon === 'logo') {
+      el.innerHTML = mark()
+      continue
+    }
     el.innerHTML =
       '<svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">' +
       paths[el.dataset.icon] +

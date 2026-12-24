@@ -1,8 +1,13 @@
 // The floating pill: what it shows, how big it is and how it moves.
 //
+// The wave along its bottom edge is in wave.mjs. This file says what it shows, how loud
+// the voice is and which rows are free below the words.
+//
 // The page always has its final layout. A backdrop, a clip and a few buttons
 // travel towards it, so text never wraps half way and the main process knows
 // the right size before the first frame is drawn.
+
+import { CELL, createWave } from './wave.mjs'
 
 const WORKING = ['thinking', 'running']
 const WIDEST = 420
@@ -24,7 +29,7 @@ export function pillView({ phase, compact = false, mic = false, note = false, op
   return open ? 'bar' : 'rest'
 }
 
-/** What the little parachute is doing. */
+/** What the button and the wave show. */
 export function pillMood({ phase, mic = false, note = false }) {
   if (phase === 'review') return 'ask'
   if (phase === 'paused') return 'hold'
@@ -33,6 +38,9 @@ export function pillMood({ phase, mic = false, note = false }) {
   if (mic) return 'listen'
   return note && (phase === 'done' || phase === 'error') ? phase : 'calm'
 }
+
+/** What the wave shows. An open microphone always shows the voice. '' is no wave. */
+export const tideOf = ({ view, mood, mic }) => (mic && view === 'talk' ? 'listen' : mood === 'calm' ? '' : mood)
 
 /** The optional parts of a layout: text box, settings line and more than one row. */
 export function pillParts({ view, open = false, typing = false, note = false }) {
@@ -91,9 +99,9 @@ export function createPill({ call, state, talk, t }) {
   const cards = [$('settings'), $('hub')]
   const card = () => cards.find((each) => !each.hidden)
   const caption = $('caption')
-  const bars = [...$('wave').children]
   const movers = ['config', 'wave', 'mic', 'pause', 'stop'].map($)
   const still = matchMedia('(prefers-reduced-motion: reduce)')
+  const tide = createWave($('tide'), { width: WIDEST, still })
 
   let active = false // Desktop mode is on.
   let near = false // The pointer is over the pill,
@@ -128,6 +136,7 @@ export function createPill({ call, state, talk, t }) {
     if (s.desktop !== active) s.desktop ? enter() : leave()
     const note = !$('feedback').hidden
     const typing = !!field.value
+    const came = pill.dataset.view
     // A click has to reach the button that was there when it began.
     if (!pressed && !dragging) firm = s.settings || typing || keyboard()
     const view = pillView({ phase: s.phase, compact: s.compact, mic: s.mic, note, open: firm || peek })
@@ -137,17 +146,22 @@ export function createPill({ call, state, talk, t }) {
     for (const part in parts) flag(part, parts[part])
     flag('typing', typing)
     flag('mic', s.mic)
+    // Room for the voice. It stays while the last words turn into a request.
+    flag('live', view === 'talk' && (s.mic || pill.dataset.live !== undefined) && !s.compact)
     flag('ear', s.ear) // Hands-free, it waits for its name.
     flag('alone', s.alone) // Only risky steps ask.
     flag('task', !['idle', 'done', 'error'].includes(s.phase))
     flag('report', view === 'note' && !($('activity').hidden && $('grant').hidden))
     $('config').title =
       t(active && view === 'rest' ? '开始说话' : '控制设置') + (s.alone ? ' · ' + t('只在有风险的步骤前询问') : '')
-    meter(s.live)
     say(s.caption)
     tell()
     hold(s, view)
-    if (active) layout()
+    if (active) {
+      measure(view)
+      layout()
+    }
+    swim(tideOf({ view, mood: pill.dataset.mood, mic: s.mic }), came)
   }
 
   function enter() {
@@ -166,6 +180,7 @@ export function createPill({ call, state, talk, t }) {
     clearTimeout(arrival)
     arrival = null
     pill.classList.remove('arriving')
+    tide.set({ mode: '', caps: null })
   }
 
   // The window is visible now, so the pill can come in.
@@ -227,7 +242,7 @@ export function createPill({ call, state, talk, t }) {
     const runs = [
       shell.animate({ inset: [edges, '0px 0px 0px 0px'] }, how),
       inside.animate(
-        { clipPath: [`inset(${edges} round 23px)`, 'inset(0px 0px 0px 0px round 23px)'] },
+        { clipPath: [`inset(${edges} round 26px)`, 'inset(0px 0px 0px 0px round 26px)'] },
         how,
       ),
     ]
@@ -239,7 +254,8 @@ export function createPill({ call, state, talk, t }) {
       const off = { x: old.x + way.x * (1 - part) - at.x, y: old.y + way.y * (1 - part) - at.y }
       if (!far(off, { x: 0, y: 0 })) continue
       flight.drift.set(el, off)
-      runs.push(el.animate({ translate: [`${off.x}px ${off.y}px`, '0px 0px'] }, how))
+      // The outline keeps this on the same clock as the clip, so no button gets past the edge.
+      runs.push(el.animate({ translate: [`${off.x}px ${off.y}px`, '0px 0px'], outlineOffset: ['2.1px', '2px'] }, how))
     }
     target = next
     spots = now
@@ -250,6 +266,75 @@ export function createPill({ call, state, talk, t }) {
       report()
     }
     report()
+  }
+
+  // --- The wave ----------------------------------------------------------
+
+  // Two lines while it works, or a long result: pill.css makes room below them.
+  function measure(view) {
+    flag('long', false)
+    flag('tall', false)
+    const tall = $('status').offsetHeight > 26
+    flag('long', view === 'work' && tall)
+    flag('tall', view === 'note' && tall)
+  }
+
+  // Where the last answer was given, kept because the button is gone a moment later.
+  let answer = null
+  for (const id of ['allow', 'deny', 'stop'])
+    $(id).addEventListener('click', () => (answer = tide.place($(id))), true)
+
+  const lines = ['status', 'why', 'steps', 'say', 'activity', 'voiceStage', 'scope', 'caption', 'prompt'].map($)
+
+  // The squares stay below the words. Around the buttons they may climb higher.
+  function room() {
+    // While the pill comes in it is scaled, so everything counts from its own corner.
+    const box = inside.getBoundingClientRect()
+    const wide = inside.offsetWidth
+    const zoom = box.width / wide || 1
+    const from = (WIDEST - wide) / 2
+    const caps = new Array(Math.ceil(WIDEST / CELL)).fill(Infinity)
+    for (const el of lines) {
+      const at = el.getBoundingClientRect()
+      if (at.width < 2 || !el.checkVisibility()) continue
+      // A box is higher than its letters. The letters stand in the middle of it.
+      const slack = el === caption || el === field ? (at.height / zoom - 20) / 2 : 1
+      const rows = Math.max(0, Math.floor(((box.bottom - at.bottom) / zoom + slack) / CELL))
+      const start = Math.floor((from + (at.x - box.x) / zoom) / CELL) - 2
+      const end = Math.ceil((from + (at.right - box.x) / zoom) / CELL) + 1
+      for (let c = Math.max(0, start); c <= Math.min(caps.length - 1, end); c++) caps[c] = Math.min(caps[c], rows)
+    }
+    return { caps, from, to: from + wide }
+  }
+
+  // The squares come a little towards the mouse. The wave only draws this while it moves anyway.
+  pill.addEventListener('pointermove', (e) => tide.touch(e.clientX))
+  pill.addEventListener('pointerleave', () => tide.touch(null))
+
+  // The logo swells a little with the voice, so the button is alive as well.
+  function hear(level) {
+    tide.hear(level)
+    if (!still.matches) $('config').style.setProperty('--level', level.toFixed(2))
+  }
+
+  // The first squares come out of the button that was pressed, the last ones go back into it.
+  function swim(mode, came) {
+    if (!active) return tide.set({ mode: '' })
+    const old = tide.mode
+    // A yes runs from Approve through the wave. A stop or a takeover drains it from there.
+    if (old === 'ask' && answer && mode !== 'ask') tide.ripple(answer)
+    if (mode !== 'ask') answer = null
+    const from = pill.dataset.view === 'rest' ? $('config') : $('mic')
+    if (!mode && ['listen', 'think', 'act', 'ask'].includes(old)) tide.gather(from)
+    tide.set({ mode, ...room() })
+    if (mode !== 'listen') $('config').style.removeProperty('--level')
+    if (mode !== 'listen' || old || arrival) return
+    const fresh = came === 'rest'
+    tide.burst(fresh ? $('config') : $('mic'), fresh ? $('mic') : null)
+    if (!fresh || still.matches) return
+    // The drop passes first, the words and the new button come in behind it.
+    $('mic').animate({ opacity: [0, 0, 1] }, { duration: 430 })
+    caption.animate({ opacity: [0, 0, 1] }, { duration: 460 })
   }
 
   // Where the pill can be until the next report. The main process lets clicks
@@ -301,7 +386,10 @@ export function createPill({ call, state, talk, t }) {
     if (text === told) return
     told = text
     if (active && !still.matches)
-      $('status').animate({ opacity: [0, 1], translate: ['0px 5px', '0px 0px'] }, { duration: 240, easing: 'ease-out' })
+      $('status').animate(
+        { opacity: [0.25, 1], filter: ['blur(5px)', 'blur(0px)'] },
+        { duration: 360, easing: 'ease-out' },
+      )
   }
 
   // A new question must not get a click that was meant for what was there before.
@@ -318,48 +406,6 @@ export function createPill({ call, state, talk, t }) {
         button.disabled = false
         button.removeAttribute('data-wait')
       }, 500)
-  }
-
-  // --- Live voice --------------------------------------------------------
-
-  const REACH = [1, 0.84, 0.58]
-  const trail = new Array(8).fill(0)
-  const sizes = []
-  let frame = 0
-  let heard = 0
-  let level = 0
-  let before = 0
-  let glow
-
-  function meter(on) {
-    on = !!on && !still.matches
-    if (on === !!frame) return
-    if (on) return void (frame = requestAnimationFrame(beat))
-    cancelAnimationFrame(frame)
-    frame = heard = level = 0
-    glow = null
-    trail.fill(0)
-    sizes.length = 0
-    for (const bar of bars) bar.style.height = ''
-    pill.style.removeProperty('--level')
-  }
-
-  // The middle bar follows the voice. The others repeat it a little later and lower.
-  function beat(now) {
-    frame = requestAnimationFrame(beat)
-    if (now - before < 14) return
-    level += (heard - level) * (1 - Math.exp(-Math.min(60, now - before) / (heard > level ? 22 : 95)))
-    before = now
-    heard = 0
-    trail.pop()
-    trail.unshift(level)
-    bars.forEach((bar, i) => {
-      const out = Math.abs(i - 2)
-      const size = Math.round((4 + 18 * trail[out * 3] * REACH[out]) * 2) / 2
-      if (sizes[i] !== size) bar.style.height = (sizes[i] = size) + 'px'
-    })
-    const shown = level.toFixed(2)
-    if (shown !== glow) pill.style.setProperty('--level', (glow = shown))
   }
 
   // --- Pointer -----------------------------------------------------------
@@ -481,7 +527,7 @@ export function createPill({ call, state, talk, t }) {
     }
   }
 
-  // An AI app has taken a picture of the screen. The orb flashes like a camera.
+  // An AI app has taken a picture of the screen. The button flashes like a camera.
   // Returns whether the pill has room to say more.
   function glance() {
     if (!active) return false
@@ -500,8 +546,12 @@ export function createPill({ call, state, talk, t }) {
     steady = false
     if (active) layout()
   })
-  const watch = new ResizeObserver(() => active && layout())
+  const watch = new ResizeObserver(() => {
+    if (!active) return
+    layout()
+    tide.set(room())
+  })
   for (const part of [inside, ...cards]) watch.observe(part)
 
-  return { sync, message, glance, level: (rms) => void (heard = Math.max(heard, loudness(rms))) }
+  return { sync, message, glance, level: (rms) => hear(loudness(rms)) }
 }

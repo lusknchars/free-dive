@@ -1,0 +1,88 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { LIGHT, VIVID, height } from '../ui/wave.mjs'
+
+const root = join(import.meta.dirname, '..')
+const read = (path) => readFileSync(join(root, path), 'utf8')
+const colours = Object.fromEntries(
+  [...read('ui/look.css').matchAll(/--([a-z-]+): (#[0-9a-f]{6});/g)].map(([, name, value]) => [name, value]),
+)
+// How well one colour can be read on another, from 1 to 21. Text needs 4.5.
+const light = (hex) => {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const part = parseInt(hex.slice(i, i + 2), 16) / 255
+    return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+const contrast = (a, b) => {
+  const [low, high] = [light(a), light(b)].sort((x, y) => x - y)
+  return (high + 0.05) / (low + 0.05)
+}
+
+test('every text colour can be read where it is used', () => {
+  const places = {
+    strong: ['page', 'card', 'chip', 'button'],
+    text: ['page', 'card', 'chip', 'button'],
+    quiet: ['page', 'card', 'chip', 'button'],
+    hint: ['page', 'card'],
+  }
+  for (const [text, grounds] of Object.entries(places))
+    for (const ground of grounds) {
+      const found = contrast(colours[text], colours[ground])
+      assert.ok(found >= 4.5, `${text} on ${ground}: ${found.toFixed(2)}`)
+    }
+  for (const ground of [colours.strong, ...VIVID, ...LIGHT]) {
+    const found = contrast(colours.dark, ground)
+    assert.ok(found >= 4.5, `dark on ${ground}: ${found.toFixed(2)}`)
+  }
+})
+
+test('the wave and the style sheet share the same 16 colours', () => {
+  const names = ['magenta', 'pink', 'red', 'orange', 'teal', 'cyan', 'blue', 'violet']
+  assert.deepEqual(names.map((name) => colours[name]), VIVID)
+  assert.deepEqual(names.map((name) => colours['light-' + name]), LIGHT)
+})
+
+test('the wave of the voice follows how loud it is', () => {
+  const top = (level) => Math.max(...Array.from({ length: 100 }, (_, i) => height('listen', i / 100, 1, { level })))
+  assert.ok(top(0.02) < top(0.06))
+  assert.ok(top(0.06) < top(0.2))
+})
+
+test('the project page has the same wave and letters as the app', () => {
+  assert.equal(read('docs/media/wave.mjs'), read('ui/wave.mjs'), 'Run npm run build:demo -- --docs')
+  const bytes = (path) => readFileSync(join(root, path))
+  assert.ok(bytes('docs/media/inter.woff2').equals(bytes('ui/fonts/inter.woff2')))
+})
+
+test('nothing of the old look is left in the app and on the project page', () => {
+  const files = [
+    ...readdirSync(join(root, 'ui'))
+      .filter((name) => /\.(css|html|mjs)$/.test(name))
+      .map((name) => 'ui/' + name),
+    'assets/icon.svg',
+    ...['index.html', 'connect.html', 'free-dive.html', 'field-guide.html'].map((name) => 'docs/' + name),
+    ...['banner.svg', 'banner-animated.svg', 'wordmark.svg', 'wordmark-dark.svg'].map((name) => 'docs/media/' + name),
+  ]
+  for (const file of files) assert.doesNotMatch(read(file), /bricolage|parachute|#2f72f6|#0b111e/i, file)
+})
+
+test('FreeDive starts in English on every computer', async () => {
+  const start = async (search, saved) => {
+    const fakes = {
+      location: { search },
+      localStorage: { getItem: (key) => saved[key] ?? null },
+      navigator: { language: 'zh-CN', languages: ['zh-CN'] },
+    }
+    for (const [name, value] of Object.entries(fakes))
+      Object.defineProperty(globalThis, name, { value, configurable: true })
+    return (await import(`../ui/language.mjs?${search}${JSON.stringify(saved)}`)).en
+  }
+  assert.equal(await start('', {}), true)
+  assert.equal(await start('', { language: 'zh' }), true, 'a click on the old button does not count any more')
+  assert.equal(await start('', { speaks: 'zh' }), false, 'the choice in the settings counts')
+  assert.equal(await start('?lang=en', { speaks: 'zh' }), true)
+})

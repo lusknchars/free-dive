@@ -8,19 +8,18 @@
   pointer-events: none;
 }
 .annotation svg {
-  filter: drop-shadow(0 1px 1px #fff9);
+  /* A thin dark edge keeps the bright lines clear on a white page too. */
+  filter: drop-shadow(0 0 1px #000000b3);
 }
 .annotation span {
   position: absolute;
   max-width: 80%;
   width: max-content;
-  border-radius: 8px;
-  padding: 5px 10px;
-  color: white;
-  box-shadow: 0 2px 8px #071b4238;
-  font:
-    600 14px/1.45 system-ui,
-    sans-serif;
+  border-radius: 99px;
+  padding: 5px 13px;
+  color: var(--dark);
+  box-shadow: 0 2px 8px #00000059;
+  font: 500 14px/1.45 var(--letters);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -30,12 +29,12 @@
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: #172234cc;
-  color: white;
-  font:
-    600 13px/1 system-ui,
-    sans-serif;
-  box-shadow: 0 2px 6px #071b4240;
+  background: var(--button);
+  color: var(--strong);
+  font: 500 13px/1 var(--letters);
+  box-shadow:
+    inset 0 0 0 1px var(--rim),
+    0 2px 6px #00000059;
   opacity: 0;
   pointer-events: none;
   transform: translate(-50%, -50%);
@@ -46,18 +45,17 @@
 #scene:hover .annotation .dismiss,
 .annotation .dismiss:focus-visible {
   pointer-events: auto;
-  opacity: 0.78;
+  opacity: 0.9;
 }
 @media (hover: none) {
   .annotation .dismiss {
     pointer-events: auto;
-    opacity: 0.78;
+    opacity: 0.9;
   }
 }
 .annotation .dismiss:hover {
   opacity: 1;
-  color: white;
-  background: #172234;
+  background: var(--rim);
   transform: translate(-50%, -50%) scale(1.1);
 }
 .annotation {

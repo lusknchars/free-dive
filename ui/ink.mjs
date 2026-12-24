@@ -1,11 +1,12 @@
 import { t } from './language.mjs'
+// Values from look.css. They are written out here because an SVG attribute takes no variable.
 const palette = {
-  blue: '#235bff',
-  red: '#ec3636',
-  green: '#07894f',
-  amber: '#ed8100',
-  white: '#fff',
-  black: '#19202d',
+  blue: '#3393f9',
+  red: '#fb4938',
+  green: '#1ee2c9',
+  amber: '#f9712a',
+  white: '#ebebeb',
+  black: '#1c1c1c',
 }
 const svgNS = 'http://www.w3.org/2000/svg'
 function item(tag, attributes) {
@@ -52,7 +53,7 @@ export function ink(layer, a, lifetime = 12000) {
     const mid = x ?? a.points[0][0],
       top = y ?? a.points[0][1]
     label.style.background = color
-    if (a.color === 'white') label.style.color = '#111'
+    if (a.color === 'black') label.style.color = palette.white
     label.style.left = mid / 10 + '%'
     label.style.top = (a.shape === 'label' ? top : top - (h || 0) / 2) / 10 + '%'
     box.append(label)

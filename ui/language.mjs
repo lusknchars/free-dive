@@ -1,7 +1,7 @@
 import { english } from './words.mjs'
 
-const requested =
-  new URLSearchParams(location.search).get('lang') || localStorage.getItem('language') || navigator.language
+// English on every computer. Chinese only after the user has chosen it in the settings.
+const requested = new URLSearchParams(location.search).get('lang') || localStorage.getItem('speaks') || 'en'
 export const en = !requested.toLowerCase().startsWith('zh')
 
 const setupErrors = {
@@ -34,16 +34,16 @@ export function localize() {
     }
   }
   const language = document.getElementById('language')
-  language.textContent = en ? '中文' : 'EN'
-  language.onclick = () => {
-    localStorage.setItem('language', en ? 'zh' : 'en')
+  language.value = en ? 'en' : 'zh'
+  language.onchange = () => {
+    localStorage.setItem('speaks', language.value)
     if (window.sky) {
       window.sky.call('reloadLanguage')
       return
     }
     const url = new URL(location.href)
     if (url.searchParams.has('lang')) {
-      url.searchParams.set('lang', en ? 'zh' : 'en')
+      url.searchParams.set('lang', language.value)
       location.replace(url)
     } else location.reload()
   }

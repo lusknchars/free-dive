@@ -1,211 +1,139 @@
-// An original, seeded landscape. The same composition in every palette makes
-// a useful, non-sensitive target for visual regression and model tests.
+import { CELL, LIGHT, VIVID, dither } from './wave.mjs'
+
+// An original, seeded landscape in small squares, like the wave: a sun, five ridges and firs.
+// The same composition in every palette makes a useful, non-sensitive target for visual
+// regression and model tests.
+const [magenta, pink, red, orange, teal, cyan, blue, violet] = VIVID
+const [, paleRed, , paleOrange, paleTeal, paleCyan, paleBlue, paleViolet] = LIGHT
+// Sun: top and bottom. Glow around it. Then the ridges from far to near: edge and body.
 const schemes = {
-  sea: [
-    '#1260ad',
-    '#66b9eb',
-    '#ffe4b9',
-    '#fff8e6',
-    '#b3c6d6',
-    '#6995bc',
-    '#376d9b',
-    '#1e4d7c',
-    '#123451',
-    '#0c2237',
-    '#ff5431',
-  ],
-  forest: [
-    '#125959',
-    '#7ac4b7',
-    '#ffdfaa',
-    '#fffad8',
-    '#b3c5aa',
-    '#689e91',
-    '#347773',
-    '#225c54',
-    '#153d3a',
-    '#082f2e',
-    '#ffb435',
-  ],
-  dusk: [
-    '#632c68',
-    '#ef7656',
-    '#ffda93',
-    '#fff5ce',
-    '#e6a18a',
-    '#c66b65',
-    '#89455f',
-    '#662e54',
-    '#3f2549',
-    '#221a37',
-    '#ffebc6',
-  ],
+  sea: [paleCyan, cyan, blue, [paleViolet, violet], [paleBlue, blue], [paleCyan, cyan], [paleBlue, blue], [teal, violet]],
+  dusk: [paleOrange, orange, pink, [LIGHT[0], magenta], [paleRed, pink], [paleOrange, red], [LIGHT[2], orange], [pink, magenta]],
+  forest: [paleOrange, paleTeal, teal, [paleBlue, blue], [paleCyan, cyan], [paleTeal, teal], [paleCyan, teal], [teal, blue]],
 }
-export function paint(canvas, theme) {
-  const c = canvas.getContext('2d')
-  canvas.width = 2400
-  canvas.height = 1040
-  c.scale(2, 2)
+const { ceil, exp, floor, hypot, max, min, round } = Math
+
+// The skylines, as heights from the top (0) to the bottom (1).
+const RIDGES = [
+  [0.6, 0.62, 0.65, 0.6, 0.56, 0.61, 0.58, 0.54, 0.6, 0.57, 0.5, 0.42, 0.46, 0.4, 0.45, 0.5, 0.46],
+  [0.66, 0.7, 0.65, 0.68, 0.72, 0.67, 0.63, 0.66, 0.61, 0.65, 0.6, 0.55, 0.59, 0.61, 0.54, 0.57, 0.52],
+  [0.71, 0.74, 0.78, 0.73, 0.7, 0.74, 0.77, 0.72, 0.75, 0.78, 0.74, 0.69, 0.66, 0.7, 0.73, 0.67, 0.64],
+  [0.79, 0.76, 0.8, 0.84, 0.82, 0.8, 0.83, 0.86, 0.84, 0.82, 0.85, 0.81, 0.77, 0.79, 0.75, 0.73, 0.76],
+  [0.84, 0.87, 0.9, 0.88, 0.92, 0.95, 0.93, 0.96, 0.94, 0.91, 0.93, 0.89, 0.87, 0.84, 0.86, 0.82, 0.79],
+]
+
+// Which part of the picture each square belongs to: 0 is empty, 1 a star, 2 and 3 the sun, 4 its
+// glow, then two for each ridge.
+function compose(cols, rows) {
   let seed = 87613
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-  const colors = schemes[theme]
-  function fill(color) {
-    c.fillStyle = color
-    c.fill()
-  }
-  function stroke(color, width) {
-    c.lineWidth = width
-    c.strokeStyle = color
-    c.stroke()
-  }
-  function path(d, color) {
-    c.fillStyle = color
-    c.fill(new Path2D(d))
-  }
-  function circle(x, y, r, color) {
-    c.beginPath()
-    c.arc(x, y, r, 0, 2 * Math.PI)
-    fill(color)
-  }
-  const sky = c.createLinearGradient(0, 0, 0, 430)
-  sky.addColorStop(0, colors[0])
-  sky.addColorStop(0.55, colors[1])
-  sky.addColorStop(0.93, colors[2])
-  c.fillStyle = sky
-  c.fillRect(0, 0, 1200, 520)
-  const halo = c.createRadialGradient(926, 278, 10, 926, 278, 340)
-  halo.addColorStop(0, '#fff5cd99')
-  halo.addColorStop(1, '#fff0c800')
-  c.fillStyle = halo
-  c.fillRect(400, 0, 800, 500)
-  circle(945, 283, 83, colors[3])
-  for (let i = 0; i < 50; i++) {
-    const x = rnd() * 1380 - 90,
-      y = 130 + rnd() * 190
-    c.save()
-    c.translate(x, y)
-    c.scale(0.45 + rnd(), 0.15 + rnd() * 0.38)
-    c.globalAlpha = 0.06 + rnd() * 0.18
-    path('M-170 14 Q-50 8 -30 2 Q-8 -11 6 -5 Q42 -33 66 -7 Q95 -9 109 5 L184 10Z', colors[3])
-    c.restore()
-  }
-
-  const ridges = [
-    [294, 289, 311, 315, 334, 285, 298, 256, 304, 311, 342, 337, 329, 245, 268, 208, 220],
-    [249, 285, 299, 328, 324, 356, 325, 312, 341, 330, 383, 371, 348, 322, 268, 290, 250],
-    [300, 296, 347, 356, 341, 319, 287, 369, 383, 392, 395, 409, 350, 335, 323, 314, 300],
-    [353, 339, 310, 343, 396, 373, 385, 399, 429, 422, 411, 386, 382, 357, 352, 338, 332],
-    [408, 372, 413, 415, 456, 437, 441, 483, 464, 450, 423, 414, 385, 391, 408, 371, 354],
-    [439, 445, 432, 474, 467, 505, 506, 526, 509, 493, 473, 455, 425, 429, 400, 411, 379],
-  ]
-  function ridge(arr, layer) {
-    const line = []
-    function fragment(x, y, x2, y2, spread) {
-      if (x2 - x < 2) {
-        line.push([x, y])
-        return
+  const lines = RIDGES.map((points, layer) => {
+    // Halve every stretch and move the middle a little, always in the same way.
+    let line = points
+    for (let spread = 0.05 - layer * 0.006; line.length < 500; spread *= 0.55)
+      line = line.flatMap((y, i) => (i ? [(line[i - 1] + y) / 2 + (rnd() - 0.5) * spread, y] : [y]))
+    const edge = Array.from({ length: cols }, (_, c) => line[floor((c / cols) * line.length)] * rows)
+    // Firs on the two ridges in front.
+    if (layer > 2)
+      for (let c = floor(rnd() * 5); c < cols; c += 3 + floor(rnd() * (layer > 3 ? 9 : 6))) {
+        const tall = (layer > 3 ? 5 : 3) + rnd() ** 2 * (layer > 3 ? 11 : 6)
+        const foot = edge[c]
+        for (let i = -4; i <= 4; i++)
+          if (edge[c + i] !== undefined) edge[c + i] = min(edge[c + i], foot - tall + Math.abs(i) * 2.6)
       }
-      const mid = (x + x2) / 2,
-        height = (y + y2) / 2 + (rnd() - 0.5) * spread
-      fragment(x, y, mid, height, spread * 0.63)
-      fragment(mid, height, x2, y2, spread * 0.63)
+    return edge
+  })
+  const sun = { x: cols * 0.79, y: rows * 0.4, r: min(rows * 0.235, cols * 0.2) }
+  const cells = new Uint8Array(cols * rows)
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++) {
+      const i = r * cols + c
+      const chance = rnd()
+      const front = lines.findLastIndex((edge) => r >= edge[c])
+      if (front >= 0) {
+        if (lines.some((edge, layer) => layer > front && r + 1.5 >= edge[c])) continue
+        const deep = r - lines[front][c]
+        const near = front / 4
+        // A bright edge, and below it fewer and fewer squares, like mist in a valley.
+        const bright = deep < 1.4 || exp(-deep / (3.5 + near * 2)) * 0.9 > dither(c + 1, r + 2)
+        const dense = max(front > 3 ? 0.07 : 0.2, 0.97 * exp(-deep / (rows * (0.1 + 0.05 * near))))
+        if (dense > dither(c, r)) cells[i] = 5 + front * 2 + (bright ? 0 : 1)
+        continue
+      }
+      // A dark line above every ridge keeps it apart from the one behind it.
+      if (lines.some((edge, layer) => layer && r + 1.5 >= edge[c])) continue
+      const way = hypot(c + 0.5 - sun.x, r + 0.5 - sun.y)
+      if (way < sun.r) {
+        const low = (r - sun.y + sun.r) / (2 * sun.r)
+        cells[i] = low * 1.7 - 0.45 > dither(c + 2, r + 1) ? 3 : 2
+      } else if (0.62 * exp(-(way - sun.r) / (rows * 0.17)) > dither(c, r) + 0.02) cells[i] = 4
+      // No stars behind the words.
+      else if (chance > 0.996 && (c > cols * 0.58 || r < rows * 0.15 || r > rows * 0.58)) cells[i] = 1
     }
-    for (let i = 0; i < arr.length - 1; i++)
-      fragment(i * 75, arr[i], (i + 1) * 75, arr[i + 1], 35 - layer * 4)
-    c.beginPath()
-    c.moveTo(-5, 535)
-    for (const [x, y] of line) c.lineTo(x, y)
-    c.lineTo(1205, arr.at(-1))
-    c.lineTo(1205, 535)
-    c.closePath()
-    const fog = c.createLinearGradient(0, 245, 0, 515)
-    fog.addColorStop(0, colors[4 + layer])
-    fog.addColorStop(1, colors[Math.min(5 + layer, 9)])
-    fill(fog)
-    if (layer < 3) {
-      c.save()
-      c.clip()
-      for (let i = 8; i < line.length - 1; i += 4) {
-        const [x, y] = line[i],
-          [px, py] = line[i - 8]
-        const len = 15 + rnd() * 65
-        c.beginPath()
-        c.moveTo(x, y - 1)
-        c.lineTo(px, py - 1)
-        c.lineTo(x - 12 + rnd() * 22, y + 8 + rnd() * 12)
-        c.lineTo(x - len * 0.7, y + len)
-        c.globalAlpha = ((py > y ? 0.55 : 0.17) * rnd()) / (layer + 1)
-        fill(colors[3])
-      }
-      c.restore()
+  return cells
+}
+
+// Pictures whose new colours are still on their way, with the way to end that at once.
+const sweeps = new WeakMap()
+/** Shows the finished picture now. Says if the colours were still running. */
+export function settle(canvas) {
+  const finish = sweeps.get(canvas)
+  finish?.()
+  return Boolean(finish)
+}
+/** Draws the landscape. With `sweep` the new colours run over it from left to right. */
+export function paint(canvas, theme, { sweep = false } = {}) {
+  const width = canvas.clientWidth || 1200
+  const height = canvas.clientHeight || 520
+  const scale = window.devicePixelRatio || 1
+  const cols = ceil(width / CELL)
+  const rows = ceil(height / CELL)
+  settle(canvas)
+  const c = canvas.getContext('2d')
+  const wide = round(width * scale)
+  const tall = round(height * scale)
+  if (canvas.width !== wide || canvas.height !== tall) {
+    canvas.width = wide
+    canvas.height = tall
+  }
+  const cells = compose(cols, rows)
+  const [top, bottom, glow, ...ridges] = schemes[theme]
+  const colours = ['', '#8a8a8a', top, bottom, glow, ...ridges.flat()]
+  const dot = max(1, round(3 * scale))
+  // The columns from `from` up to `to`, with a bright front.
+  function draw(from, to, front = 0) {
+    for (let i = 0; i < cells.length; i++) {
+      const col = i % cols
+      const row = floor(i / cols)
+      const at = col + dither(col, row) * 14
+      if (at < from || at >= to) continue
+      const [x, y] = [round(col * CELL * scale), round(row * CELL * scale)]
+      c.clearRect(x, y, round((col + 1) * CELL * scale) - x, round((row + 1) * CELL * scale) - y)
+      const lit = at >= to - front && dither(col + 1, row) < 0.5
+      if (!cells[i] && !lit) continue
+      c.fillStyle = lit ? colours[cells[i] >= 5 ? 5 + ((cells[i] - 5) & ~1) : 2] : colours[cells[i]]
+      c.globalAlpha = lit && !cells[i] ? 0.5 : 1
+      c.fillRect(x, y, dot, dot)
     }
-    if (layer >= 3)
-      for (const [x, y] of line) {
-        const h = (layer - 2) ** 2 * (0.1 + rnd() ** 3) * 5
-        for (let j = 0; j < 3; j++) {
-          c.beginPath()
-          const w = h * (0.095 + 0.038 * j),
-            a = y - h + 0.22 * j * h
-          c.moveTo(x, a)
-          c.lineTo(x + w, a + 0.58 * h)
-          c.lineTo(x - w, a + 0.58 * h)
-          fill(colors[layer + 4])
-        }
-      }
+    c.globalAlpha = 1
   }
-  ridges.forEach(ridge)
-  for (const [x, y, size] of [
-    [606, 176, 1.2],
-    [659, 196, 0.7],
-    [634, 163, 0.85],
-    [701, 176, 0.55],
-  ]) {
-    c.save()
-    c.translate(x, y)
-    c.scale(size, size)
-    path('M-9 -4 Q-4 -5 0 0 Q4 -6 10 -5 Q4 -4 0 2 Q-3 -2 -9 -4', colors[8])
-    c.restore()
+  if (!sweep) return draw(0, Infinity)
+  const start = performance.now()
+  const end = cols + 30
+  let done = 0
+  let frame = requestAnimationFrame(step)
+  sweeps.set(canvas, finish)
+  function step(now) {
+    const p = min(1, max(0, (now - start) / 620))
+    if (p === 1) return finish()
+    const to = end * (1 - (1 - p) ** 2)
+    draw(max(0, done - 16), to, 12)
+    done = to
+    frame = requestAnimationFrame(step)
   }
-
-  // A banked wing, suspension lines and harness.
-  c.save()
-  c.translate(846, 78)
-  c.rotate(-0.28)
-  for (let i = 0; i < 7; i++) {
-    c.beginPath()
-    c.moveTo(-94 + i * 31, 41 - 38 * Math.sin((Math.PI * i) / 6))
-    c.lineTo(i < 3 ? -8 : 6, 118)
-    stroke('#202f424f', 0.75)
+  function finish() {
+    cancelAnimationFrame(frame)
+    sweeps.delete(canvas)
+    draw(max(0, done - 16), Infinity)
   }
-  path('M-99 49 Q-87 -29 5 -33 Q89 -29 97 45 Q60 -2 -2 2 Q-60 -2 -99 49', colors[10])
-  path('M-99 49 Q-81 -15 5 -16 Q65 -15 97 45 Q54 -6 -2 2 Q-70 2 -99 49', '#650d244f')
-  path('M-78 28Q-62 -8 -37 -26L-17 -31Q-35 -13 -42 8Z', colors[3])
-  for (let i = 0; i < 17; i++) {
-    const t = i / 16,
-      x = 184 * t - 92,
-      a = 2 * t - 1
-    c.beginPath()
-    c.moveTo(x, -33 + 60 * a * a)
-    c.quadraticCurveTo(x * 0.92, -17 + 51 * a * a, x, 2 + 36 * a * a)
-    stroke('#2e174221', 0.7)
-  }
-  const dark = colors[9]
-  circle(-2, 117, 4, dark)
-  path('M-7 120L2 119 6 131 18 127 19 130 6 137 -6 136 -10 132Z', dark)
-  c.beginPath()
-  c.moveTo(-5, 128)
-  c.lineTo(-12, 114)
-  c.moveTo(1, 126)
-  c.lineTo(9, 111)
-  stroke(dark, 1.9)
-  c.restore()
-
-  const pixels = c.getImageData(0, 0, canvas.width, canvas.height)
-  for (let i = 0; i < pixels.data.length; i += 4) {
-    const delta = 10 * (rnd() - 0.5)
-    pixels.data[i] += delta
-    pixels.data[i + 1] += delta
-    pixels.data[i + 2] += delta
-  }
-  c.putImageData(pixels, 0, 0)
 }

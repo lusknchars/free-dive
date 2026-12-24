@@ -32,7 +32,7 @@ test('a review never offers the text box, and an open pill always does', () => {
   assert.deepEqual(pillParts({ view: 'rest' }), { input: false, foot: false, rows: false })
 })
 
-test('the parachute shows what is going on', () => {
+test('the logo shows what is going on', () => {
   assert.equal(pillMood({ phase: 'idle' }), 'calm')
   assert.equal(pillMood({ phase: 'idle', mic: true }), 'listen')
   assert.equal(pillMood({ phase: 'thinking', mic: true }), 'think')

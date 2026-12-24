@@ -6,7 +6,7 @@
 
 FreeDive opens as a small pill at the bottom of your screen. The first time, this card sits above it. You can close it right away: nothing in it has to be filled in.
 
-<img src="media/card-en.png" width="448" alt="The FreeDive card with a voice download, buttons for AI apps, a field for your own AI model and a switch for approving a whole list, above the open pill">
+<img src="media/card-en.png" width="448" alt="The FreeDive card with switches for hands-free and for asking only before risky steps, a voice download, buttons for AI apps and a button for your own AI model, above the open pill">
 
 | You want to | Do this |
 | --- | --- |
@@ -19,7 +19,7 @@ FreeDive opens as a small pill at the bottom of your screen. The first time, thi
 | Stop | Press **Esc**. Press it twice within one second to put the pill away. |
 | Bring the pill back | Press **Control+Space**, or click the FreeDive icon in the menu bar (Mac) or next to the clock (Windows and Linux). |
 | Move it | Drag it to any place. It stays there next time. |
-| Open the card again | Click the parachute. |
+| Open the card again | Click the logo. |
 
 On a Mac, the first tasks ask for two [permissions](packaging.md#mac-first-launch). If one is missing, the pill has a button that opens the right settings page.
 
@@ -29,7 +29,7 @@ On a Mac, the first tasks ask for two [permissions](packaging.md#mac-first-launc
 
 *This comes with the version after 0.7.0. If you want it now, [run FreeDive from source](../README.md#build).*
 
-Your voice starts a command, answers the questions of FreeDive and stops it. Turn this on once: click the parachute, then switch on **Hands-free**. If the [speech pack](#speech) is missing, FreeDive gets it first (134 MB).
+Your voice starts a command, answers the questions of FreeDive and stops it. Turn this on once: click the logo, then switch on **Hands-free**. If the [speech pack](#speech) is missing, FreeDive gets it first (134 MB).
 
 | You say | FreeDive does |
 | --- | --- |
@@ -64,7 +64,7 @@ Your voice starts a command, answers the questions of FreeDive and stops it. Tur
 
 *This comes with the version after 0.7.0. If you want it now, [run FreeDive from source](../README.md#build).*
 
-FreeDive asks before every click and before it types. With this switch, it does the usual steps by itself and asks only before the risky ones. That holds for your own commands, for your [AI model](#model) and for [AI apps](mcp.md). It is off until you turn it on: click the parachute, then switch on **Ask only before risky steps**. An orange dot on the pill shows that it is on.
+FreeDive asks before every click and before it types. With this switch, it does the usual steps by itself and asks only before the risky ones. That holds for your own commands, for your [AI model](#model) and for [AI apps](mcp.md). It is off until you turn it on: click the logo, then switch on **Ask only before risky steps**. An orange dot on the pill shows that it is on.
 
 | FreeDive does this by itself | It still asks before this |
 | --- | --- |
@@ -91,7 +91,7 @@ FreeDive asks before every click and before it types. With this switch, it does 
 
 ### One yes for a whole list of steps
 
-FreeDive asks before every click and before it types. For longer jobs, one yes can cover a whole list. This is off until you turn it on: click the parachute, then **All settings → Speech and action options**, switch on **Approve a whole list at once** and click **Apply**.
+FreeDive asks before every click and before it types. For longer jobs, one yes can cover a whole list. This is off until you turn it on: click the logo, then **All settings → Speech and action options**, switch on **Approve a whole list at once** and click **Apply**.
 
 <img src="media/list-en.png" width="448" alt="The pill shows five numbered steps from Claude Code and asks: Do these 5 steps? The last one, Click Send, is marked: asks again. The buttons are Cancel and Approve all.">
 
@@ -110,7 +110,7 @@ Read the list, then click **Approve all** or **Cancel**. Such a list comes from 
 
 ## 2. Edit a poster offline
 
-**No account, key, speech pack or desktop permissions needed.** Click the parachute, then **Practice canvas**. The [standalone HTML](free-dive.html?raw=true) has the same exercises for a browser.
+**No account, key, speech pack or desktop permissions needed.** Click the logo, then **Practice canvas**. The [standalone HTML](free-dive.html?raw=true) has the same exercises for a browser.
 
 Open **♫ Moon Beat → Poster**, paste this command and press Enter.
 
@@ -128,7 +128,7 @@ Check the yellow background, **08.24** and the sticker. **Export** saves an edit
 
 Choose **Cancel** for a wrong target. Completed actions stay in effect.
 
-**Only one part of the screen.** Click the parachute, then **All settings → Select area**, drag around the part you want and click **Enable desktop**. The selection limits screenshots and pointer targets. Keystrokes still go to the focused window.
+**Only one part of the screen.** Click the logo, then **All settings → Select area**, drag around the part you want and click **Enable desktop**. The selection limits screenshots and pointer targets. Keystrokes still go to the focused window.
 
 <a id="model"></a>
 
@@ -136,7 +136,7 @@ Choose **Cancel** for a wrong target. Completed actions stay in effect.
 
 The built-in commands need no AI. For longer requests in your own words, FreeDive can use a model of your choice.
 
-1. Click the parachute, then **Add**, and paste your API key (the password that an AI service gives you for its models). FreeDive recognizes keys of OpenAI, Anthropic, Gemini, DeepSeek and OpenRouter, and tests the connection.
+1. Click the logo, then **Add**, and paste your API key (the password that an AI service gives you for its models). FreeDive recognizes keys of OpenAI, Anthropic, Gemini, DeepSeek and OpenRouter, and tests the connection.
 2. For **Ollama**, **LM Studio** or another compatible service, click the link below the field instead. Ollama and LM Studio run on your own computer, without a key.
 3. Keep the field guide visible, click the pill and ask `Circle the start time`. When a step is a click, check the place before you approve it.
 
@@ -157,13 +157,13 @@ When goal checks are enabled, the app can verify favorite, unfavorite and reset 
 
 ## 5. Use it from an AI app
 
-Claude Code, Cursor, ChatGPT & Codex and other AI apps can use FreeDive as their eyes and hands. Click the parachute and choose your app, or give it [one line](mcp.md#one-line). It asks before it looks at your screen, and you approve every click, unless you turn on [one yes for a whole list](#lists) or [Ask only before risky steps](#alone). [MCP guide](mcp.md)
+Claude Code, Cursor, ChatGPT & Codex and other AI apps can use FreeDive as their eyes and hands. Click the logo and choose your app, or give it [one line](mcp.md#one-line). It asks before it looks at your screen, and you approve every click, unless you turn on [one yes for a whole list](#lists) or [Ask only before risky steps](#alone). [MCP guide](mcp.md)
 
 <a id="speech"></a>
 
 ## 6. Optional English and Mandarin speech
 
-Click the parachute, then **Download · 134 MB**. That is needed once. Then click the pill, allow the microphone and speak. White bars follow your voice, and your words appear as you say them. The audio stays on this computer. **Option+Space** (Alt+Space on Windows and Linux) starts and stops listening from any app.
+Click the logo, then **Download · 134 MB**. That is needed once. Then click the pill, allow the microphone and speak. A wave of small squares follows your voice, and your words appear as you say them. The audio stays on this computer. **Option+Space** (Alt+Space on Windows and Linux) starts and stops listening from any app.
 
 With a model connected, scrolling can start while you are still finishing “Scroll down, then circle the start time.”
 
@@ -192,7 +192,7 @@ With a model connected, scrolling can start while you are still finishing “Scr
 
 - **A window won't respond.** macOS requires Accessibility and Screen Recording under Privacy & Security. Use a non-elevated window on Windows. Linux needs an X11 session, libX11 and libXtst. On Wayland, use the practice canvas or [switch to X11](packaging.md#linux-on-wayland).
 - **On Linux, FreeDive says that typing would lose what you copied.** It types through the clipboard there and puts copied text back afterwards. A picture, files or part of a document would be lost, so it stops first. Copy some plain text, then try again.
-- **A shortcut does nothing.** Another app or input method may own it. Click the parachute, then **All settings → System & permission check** to see the active keys, and [choose your own](packaging.md#shortcuts).
+- **A shortcut does nothing.** Another app or input method may own it. Click the logo, then **All settings → System & permission check** to see the active keys, and [choose your own](packaging.md#shortcuts).
 - **The connection fails.** Check network access, key, quota and model permissions. A successful test only verifies a text response.
 - **It picks the wrong target.** Select a smaller area and keep nearby labels visible.
 - **The speech download fails.** Check GitHub access or [install offline](packaging.md#optional-speech-pack).
