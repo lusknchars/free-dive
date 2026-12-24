@@ -249,7 +249,7 @@ test('an old approval cannot dispatch while a semantic voice revision is being c
   }, () => {})
   session.config = {
     ...defaults, mode: 'vision', brain: 'dual', fastDecision: true, reviseGoal: true,
-    desktop: true, quick: false, countdown: false,
+    desktop: true, quick: false,
   }
   const classification = Promise.withResolvers()
   let replacement
@@ -287,7 +287,7 @@ test('background speech releases a pending action without replacing its task', a
     recordAction() {},
     perform: (a) => performed.push(a.key),
   }, () => {})
-  session.config = { ...defaults, mode: 'vision', brain: 'dual', fastDecision: true, desktop: true, quick: false, countdown: false }
+  session.config = { ...defaults, mode: 'vision', brain: 'dual', fastDecision: true, desktop: true, quick: false }
   const classification = Promise.withResolvers()
   const turns = new SpeechTurns({
     preview: { cancel() {} },

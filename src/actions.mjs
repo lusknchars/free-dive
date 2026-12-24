@@ -59,6 +59,8 @@ export const reasons = {
   unknown: 'FreeDive 看不出这里是什么',
   moved: '这个位置已经变了',
   window: '现在是另一个窗口',
+  start: '同意后，只有有风险的步骤才会再问',
+  replace: '这会替换全部文字',
   key: '这个按键可能会发送、删除或确认',
   drag: '拖动可能会移动或删除内容',
 }
@@ -220,14 +222,10 @@ export function stepText(a, seen = '') {
   return verbs[gesture(a)] + ' “' + (name.length > 40 ? name.slice(0, 39).trimEnd() + '…' : name) + '”'
 }
 
+// Every click and key needs a yes. Scrolling and moving the pointer change nothing.
 export function needsReview(a, config) {
   if (!config.desktop || visibleOnly.has(a.name)) return false
-  if (a.review) return true
-  // Even after opting in to fast navigation, keystrokes and text are always reviewed.
-  return (
-    ['key', 'type', 'drag', 'rightClick', 'doubleClick'].includes(a.name) ||
-    (a.name === 'click' && !config.fastClicks)
-  )
+  return !!a.review || ['click', 'key', 'type', 'drag', 'rightClick', 'doubleClick'].includes(a.name)
 }
 
 export function delay(ms, signal) {

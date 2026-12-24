@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PassThrough } from 'node:stream'
 import { clientName, createBridgeClient, createMcpServer, TOOLS } from '../desktop/mcp.mjs'
+import { english } from '../ui/words.mjs'
 import { fakeApp, PICTURE, TOKEN } from './fake-app.mjs'
 
 const NOW = '2026-07-28'
@@ -183,6 +184,55 @@ test('one yes can cover a list of steps from an AI app, but not the ones it flag
   const usual = await pair(t, { launcher: { open: async () => {} } })
   assert.equal(read(await usual.server.runTool('freedive_observe')).note, undefined)
   assert.match(read(await usual.server.runTool('freedive_status')).note, /approves each click/)
+})
+
+test('an AI app hears that only risky steps ask, and when it has to look again', async (t) => {
+  // With both switches on, this one counts.
+  const launcher = { open: async () => ({ desktop: true, alone: true, lists: true }) }
+  const { app, server, act } = await pair(t, { alone: true, lists: true, launcher })
+  const { note } = read(await server.runTool('freedive_observe'))
+  assert.match(note, /without a question, except before risky steps/)
+  assert.ok(read(await server.runTool('freedive_status')).note.endsWith(note))
+
+  let yes = true
+  const asked = []
+  app.onQuestion = ({ review }) => {
+    asked.push(english(review))
+    setImmediate(() => app.answer(yes))
+  }
+  // How a call has ended, what was wrong, and the questions that the user saw meanwhile.
+  const send = async (actions, to = act) => {
+    const { outcome, problem } = read(await to({ actions }))
+    return [outcome, ...(problem ? [problem] : []), asked.splice(0)]
+  }
+  const first = 'After your yes, only risky steps ask again.'
+  const TAB = [{ name: 'key', key: 'tab' }]
+  const form = [...TAB, { name: 'type', text: 'Ada' }]
+  assert.deepEqual(await send(form), ['done', [first]])
+  assert.deepEqual(await send(form), ['done', []])
+  assert.deepEqual(app.done, ['key', 'type', 'key', 'type'])
+  // It names the risk itself. After a no, it has to ask again for its next step.
+  const order = [{ ...CLICK[0], review: 'Places the order.' }]
+  assert.deepEqual(await send(order), ['done', ['Places the order.']])
+  yes = false
+  assert.deepEqual(await send(order), ['refused', ['Places the order.']])
+  yes = true
+  assert.deepEqual(await send(TAB), ['done', [first]])
+
+  // Another window has come up by itself.
+  app.window = 2
+  assert.deepEqual(await send(TAB), ['failed', 'The window has changed. Look at the screen again.', []])
+  await server.runTool('freedive_observe')
+  assert.deepEqual(await send(TAB), ['done', []])
+
+  // Each AI app has to be allowed by itself.
+  const agent = { name: 'Cursor' }
+  const bridge = createBridgeClient({ url: app.url, token: TOKEN, agent })
+  const other = createMcpServer({ bridge, agent, waitMs: 2000 })
+  const cursor = (args) => other.runTool('freedive_act', { live: true, ...args })
+  assert.deepEqual(await send(TAB, cursor), ['done', [first]])
+  assert.deepEqual(await send(TAB, cursor), ['done', []])
+  assert.deepEqual(await send(TAB), ['done', []])
 })
 
 test('a step that takes longer is answered in time, and the status tells its end', async (t) => {

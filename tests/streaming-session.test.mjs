@@ -70,7 +70,6 @@ function setup(plan, { config, host, publish } = {}) {
     brain: 'dual',
     fastDecision: true,
     quick: false,
-    countdown: false,
     ...config,
   }
   return { events, inputs, requests, watchers, session, run: () => session.submit(command) }

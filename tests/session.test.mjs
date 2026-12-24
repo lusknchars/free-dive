@@ -215,7 +215,7 @@ test('a correction invalidates the old approval and starts a fresh review', asyn
         return [typeof goal === 'object' ? replacement : oldSave]
       },
     },
-    { desktop: true, mode: 'vision', reviseGoal: true, countdown: false },
+    { desktop: true, mode: 'vision', reviseGoal: true },
   )
   const original = session.submit('Save the booking')
   await tick()
@@ -279,8 +279,8 @@ test('approval belongs to one action and one request', async () => {
   session.review(session.state.id, true)
   await current
   assert.deepEqual(actions, [{ name: 'type', text: 'safe' }])
-  assert.equal(needsReview({ ...click, review: '确认' }, { desktop: true, fastClicks: true }), true)
-  assert.equal(needsReview({ name: 'key', key: 'enter' }, { desktop: true, fastClicks: true }), true)
+  assert.equal(needsReview({ ...click, review: '确认' }, { desktop: true }), true)
+  assert.equal(needsReview({ name: 'key', key: 'enter' }, { desktop: true }), true)
 })
 test('takeover aborts execution and forces replanning from a fresh frame', async () => {
   let rounds = 0
@@ -355,8 +355,11 @@ test('multi-action model loops stop before replaying a field edit', async () => 
 
 test('offline fallback rejects withdrawn, conditional and malformed commands before dispatch or review', async () => {
   for (const quick of [true, false])
-    for (const fastClicks of [true, false]) {
-      const { session, actions, states } = harness({}, { desktop: true, localOcr: true, quick, fastClicks })
+    for (const onlyRisky of [true, false]) {
+      const { session, actions, states } = harness(
+        { stepRisk: async () => '' },
+        { desktop: true, localOcr: true, quick, onlyRisky },
+      )
       for (const text of [
         '向下滚动，等等，先别动',
         '向下滚动，如果菜单已经打开',
@@ -456,7 +459,7 @@ test('continuous approval is bound to fresh evidence until dispatch, including a
           await gate.promise
         },
       },
-      { desktop: true, mode: 'vision', speed: 'fast', countdown: false, continuous: true },
+      { desktop: true, mode: 'vision', speed: 'fast', continuous: true },
     )
     const work = session.submit('Click Sunset', { voice: true, flow: {} })
     await tick()
@@ -502,7 +505,7 @@ test('resume can review the same field edit if takeover preceded its first dispa
         return history.length ? [done] : [click, type]
       },
     },
-    { mode: 'vision', desktop: true, countdown: false },
+    { mode: 'vision', desktop: true },
   )
   const first = session.submit('fill a field')
   await tick()
@@ -565,8 +568,8 @@ test('the second nearby model click is stopped before review, within or across b
     ],
   ]) {
     const { session, actions, states } = harness(
-      { plan: ({ rounds }) => batches[rounds - 1] ?? [done] },
-      { mode: 'vision', desktop: true, fastClicks: true },
+      { plan: ({ rounds }) => batches[rounds - 1] ?? [done], stepRisk: async () => '' },
+      { mode: 'vision', desktop: true, onlyRisky: true },
     )
     await session.submit('Choose nearby seats')
     assert.equal(session.state.phase, 'error')
@@ -585,7 +588,7 @@ test('reviewed model OCR clicks retain distinct label identity at one location',
   const next = { ...click, review: 'OCR · Finish', [ocrTarget]: 'Finish' }
   const { session, actions, states } = harness(
     { plan: ({ rounds }) => [[first], [next], [first]][rounds - 1] },
-    { mode: 'vision', desktop: true, fastClicks: true },
+    { mode: 'vision', desktop: true },
   )
   const pending = session.submit('Start then finish')
   await tick()
@@ -784,9 +787,7 @@ function dualSession(targets = [click]) {
         return [target]
       },
     },
-    // Even a caller requesting fast clicks and a countdown cannot bypass
-    // either decision on a dual-mode desktop.
-    { desktop: true, mode: 'vision', brain: 'dual', quick: false, fastClicks: true, countdown: true },
+    { desktop: true, mode: 'vision', brain: 'dual', quick: false },
   )
   return { ...result, checks }
 }
@@ -797,7 +798,6 @@ test('dual mode starts visual verification during review and waits for both deci
     const pending = session.submit('Click Sunset')
     await tick()
     assert.equal(session.state.phase, 'review')
-    assert.equal(session.state.countdownMs, 0)
     assert.equal(checks.length, 1)
     assert.deepEqual(checks[0].proposal, click)
     const { id } = session.state

@@ -202,7 +202,8 @@ let wanted = null // What to do as soon as the pill can be seen.
 let ask = null // An AI app that waits for a yes.
 const jobs = createJobs() // What AI apps have sent.
 let lists = false // One yes for a whole list of steps. Only the user's own switch sets this.
-let listsWork = false // This computer can read its screen well enough for that.
+let alone = false // Only a risky step asks. Also only the user's own switch.
+let listsWork = false // This computer can read its screen well enough for both.
 let free = false // Hands-free: the microphone stays open for its name. Also only the user's own switch.
 const handsFree = () => free && !!control
 let pageLang = 'en'
@@ -974,6 +975,7 @@ const host = {
   spokenRisk: (a, step, typed, signal) => unmarked(signal, () => stepCheck.spokenRisk(a, step, typed, signal)),
   risky: (a) => !!ownRisk(a),
   secureField: () => control?.driver.secure?.() === true,
+  usersWindow: () => control && control.working,
   preview(a, steps) {
     // Ask for the permission now, not after the user has approved the click.
     if (!session.config.guide) control?.driver.ready?.()
@@ -1452,7 +1454,7 @@ async function stepBack() {
 // The model the user has agreed to, or else the built-in commands.
 function pillOptions() {
   if (pillSettings) return pillSettings
-  const common = { desktop: true, region: null, speed: 'fast', quick: true, guide: false, fastClicks: false, countdown: false }
+  const common = { desktop: true, region: null, speed: 'fast', quick: true, guide: false }
   const modelSlot = choice.vision && defaultVisionSlot(config)
   if (!modelSlot) return { ...common, mode: 'local', localOcr: true }
   return { ...common, mode: 'vision', modelSlot, brain: choice.brain, incremental: true, continuous: true, prelocate: false }
@@ -1544,27 +1546,32 @@ function showAsk() {
   if (!control) return openPill().catch(showProblem)
   if (!restful(session.state.phase)) return
   const zh = pageLang === 'zh'
+  ask.trust = session.config.onlyRisky // What the card says is what the yes means.
   send('state', {
     step: 0,
     phase: 'review',
     id: ask.id,
     ask: true,
     ...(free && { word: ears.ask(ask.id, { hard: true, lang: pageLang }) }),
-    countdownMs: 0,
     text: zh ? `${callAgent(ask.name)} 想使用 FreeDive` : `${ask.name} wants to use FreeDive`,
-    review: lists
+    review: ask.trust
       ? zh
-        ? '它可以查看你的主屏并提出操作。点击和输入都要先经你同意。'
-        : 'It can see your main screen and suggest steps. Nothing is clicked or typed before your yes.'
-      : zh
-        ? '它可以查看你的主屏并提出操作。每次点击都会先问你。'
-        : 'It can see your main screen and suggest steps. You approve every click.',
+        ? '它可以查看你的主屏。它会直接点击和输入，只在有风险的步骤前询问。'
+        : 'It can see your main screen. It clicks and types without asking, except before risky steps.'
+      : lists
+        ? zh
+          ? '它可以查看你的主屏并提出操作。点击和输入都要先经你同意。'
+          : 'It can see your main screen and suggest steps. Nothing is clicked or typed before your yes.'
+        : zh
+          ? '它可以查看你的主屏并提出操作。每次点击都会先问你。'
+          : 'It can see your main screen and suggest steps. You approve every click.',
   })
 }
 async function answerAsk(yes) {
-  const { name } = ask
+  const { name, trust } = ask
   if (yes && !bridge) await enableAgents()
   ask = null
+  if (yes && trust) session.trust(name)
   try {
     writeAnswer(answerFile(app.getPath('userData')), yes)
   } catch {} // The app then waits a little longer.
@@ -1615,7 +1622,7 @@ function labelTray() {
 
 async function configure(options, notify = true) {
   const settings = executionSettings(
-    { ...options, approveList: lists && listsWork, handsFree: free },
+    { ...options, approveList: lists && listsWork, onlyRisky: alone && listsWork, handsFree: free },
     config,
     !!goalVerifier,
     !!fastDecider,
@@ -1659,11 +1666,7 @@ async function configure(options, notify = true) {
           }
         },
         user: ({ onPanel, changedFocus }) => {
-          if (
-            session.state.phase !== 'review' ||
-            changedFocus ||
-            (session.state.countdownMs > 0 && !onPanel)
-          ) {
+          if (session.state.phase !== 'review' || changedFocus) {
             if (!onPanel && (changedFocus || turns.acoustic || (turns.current && !turns.current.committed))) supersedeSpeech()
             session.takeOver()
           }
@@ -1798,6 +1801,7 @@ async function openBridge(port, token) {
       waiting: !!ask,
       job: jobs.view(),
       ...(session.config.approveList && { lists }),
+      ...(session.config.onlyRisky && { alone: true }),
     }),
     start({ agent }) {
       if (!control) askAgent(agent || 'An AI app')
@@ -1805,7 +1809,9 @@ async function openBridge(port, token) {
     async observe(signal, { agent }) {
       mayAct()
       try {
+        const focus = focusToken()
         const image = await snapshot(electron, control, pill, session.config.region, signal)
+        session.looked(focus)
         // The user sees in the pill who has looked.
         send('pill', { seen: callAgent(agent || 'An AI app') })
         return image
@@ -1821,13 +1827,15 @@ async function openBridge(port, token) {
       if (!overlay || overlay.isDestroyed()) throw Error(controlOff)
       mark(a)
     },
-    act: (actions, goal, { agent }) => carryOut(agent, goal, () => session.submitActions(actions, goal)),
-    submit: (command, { agent }) => carryOut(agent, command, () => session.submitLocalCommand(command)),
+    act: (actions, goal, { agent }) =>
+      carryOut(agent, goal, () => session.submitActions(actions, goal, agent || 'An AI app')),
+    submit: (command, { agent }) =>
+      carryOut(agent, command, () => session.submitLocalCommand(command, agent || 'An AI app')),
     stop: ({ clear, job }) => {
       // An AI app can take back its own steps. By then others may run.
       if (job !== undefined && !jobs.unfinished(job)) return
       hush()
-      session.stop()
+      session.stop(undefined, false)
       if (clear) mark({ name: 'clear' })
     },
   })
@@ -1905,6 +1913,8 @@ async function lookGap() {
   )
   listsWork = !gap
   session.setApproveList(lists && listsWork && !!control)
+  session.setOnlyRisky(alone && listsWork && !!control)
+  if (ask && control) showAsk() // Its card says how the app would work.
   return gap
 }
 
@@ -2016,9 +2026,15 @@ function register() {
         case 'approveList': {
           lists = data === true
           session.setApproveList(lists && !!control)
-          if (lists && pillSettings) pillSettings = { ...pillSettings, fastClicks: false }
           // The card tells the user what this computer lacks for it.
           return lists ? await lookGap() : ''
+        }
+        case 'onlyRisky': {
+          alone = data === true
+          if (alone) return await lookGap()
+          session.setOnlyRisky(false)
+          if (ask && control) showAsk()
+          return ''
         }
         case 'handsFree': {
           const on = data === true

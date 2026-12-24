@@ -89,7 +89,7 @@ export async function findModels(call, draft, { list, note, input }) {
 
 // Keep setup separate from the active desktop. Editing the draft, unlocking
 // a key and installing speech must never open a mic or start screen sharing.
-export function createLaunch({ call, connected, settings, practice, agents }) {
+export function createLaunch({ call, connected, settings, practice, agents, onlyRisky }) {
   let caps,
     brain,
     path = localStorage.getItem('launchPath') === 'none' ? 'none' : null,
@@ -241,13 +241,13 @@ export function createLaunch({ call, connected, settings, practice, agents }) {
     $('launchDisclosure').hidden = !offline && !ai
     $('launchDisclosure').textContent = offline
       ? en
-        ? 'Nothing leaves this computer. Clicks ask you first. Press Esc twice to exit.'
-        : '所有内容都留在本机。点击前会先问你。双按 Esc 退出。'
+        ? `Nothing leaves this computer. ${onlyRisky() ? 'Risky steps' : 'Clicks'} ask you first. Press Esc twice to exit.`
+        : `所有内容都留在本机。${onlyRisky() ? '有风险的步骤' : '点击'}前会先问你。双按 Esc 退出。`
       : en
         ? `Audio stays local. ${to} receives partial transcripts, commands, recent actions and main screen images.` +
           (form && local ? '' : ' API fees may apply.') +
-          ' Steps can run as you speak. Approve clicks. Press Esc twice to exit.'
-        : `语音在本机识别。${to} 接收转写片段、指令、近期操作和主屏截图${form && local ? '' : '，可能计费'}。边说边执行，点击需确认。双按 Esc 退出。`
+          ` Steps can run as you speak. Approve ${onlyRisky() ? 'risky ones' : 'clicks'}. Press Esc twice to exit.`
+        : `语音在本机识别。${to} 接收转写片段、指令、近期操作和主屏截图${form && local ? '' : '，可能计费'}。边说边执行，${onlyRisky() ? '有风险的步骤' : '点击'}需确认。双按 Esc 退出。`
     const endpoint = form ? (provider === 'proxy' ? $('launchBase').value.trim() : '') : to
     if (ai && endpoint?.startsWith('http:')) $('launchDisclosure').textContent += t('当前连接使用明文 HTTP。')
     $('launchPrelocateRow').hidden = offline || (form ? provider !== 'deepseek' : slot !== 'deepseek' || !connectedNow)
@@ -330,8 +330,6 @@ export function createLaunch({ call, connected, settings, practice, agents }) {
           quick: true,
           localOcr: true,
           guide: false,
-          fastClicks: false,
-          countdown: false,
         })
         return
       }
@@ -359,8 +357,6 @@ export function createLaunch({ call, connected, settings, practice, agents }) {
         continuous: true,
         prelocate: modelSlot === 'deepseek' && prelocate,
         quick: true,
-        fastClicks: false,
-        countdown: false,
       })
     } catch (e) {
       $('launchError').textContent = connectionMessage(e.message)

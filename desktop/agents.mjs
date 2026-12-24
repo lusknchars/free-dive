@@ -61,7 +61,7 @@ export function removeBridgeRecord(file) {
 
 export const newToken = () => randomBytes(32).toString('hex')
 
-// The name an AI app gives for itself is only shown to the user, so keep it
+// The name an AI app gives for itself. The user sees it and says yes to it, so keep it
 // short and plain.
 export const plainName = (text) =>
   String(text)

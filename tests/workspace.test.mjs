@@ -160,7 +160,6 @@ test('local label commands require permission and obey guide mode before any cap
   assert.equal(captures, 1)
   assert.equal(actions[0].name, 'mark')
   s.config.guide = false
-  s.config.fastClicks = true
   for (const voice of [false, true]) {
     const pending = s.submit(voice ? 'click Save note.' : 'click Save note', { voice })
     await new Promise((resolve) => setImmediate(resolve))

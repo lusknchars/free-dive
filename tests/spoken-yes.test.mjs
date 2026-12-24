@@ -9,7 +9,7 @@ import { box, drawing, letters, reader } from './drawing.mjs'
 
 // Hands-free: the user says what to do, and FreeDive does it. The names of the buttons are
 // drawn on a screen, and the real check reads them there. `world` changes meanwhile.
-function start(t, { config = {}, countdownMs, ...host } = {}) {
+function start(t, { config = {}, ...host } = {}) {
   const pass = clock(t)
   const world = { front: 'Terminal', words: [], done: [], asked: [], secure: false }
   let read
@@ -48,13 +48,11 @@ function start(t, { config = {}, countdownMs, ...host } = {}) {
     (state) => {
       if (state.phase === 'review') world.asked.push(state)
     },
-    { countdownMs },
   )
   session.config = {
     ...session.config,
     desktop: true,
     mode: 'local',
-    countdown: false,
     localOcr: true,
     speed: 'fast',
     handsFree: true,
@@ -121,7 +119,6 @@ test('what sends, deletes or changes a lot asks, and says why', async (t) => {
     assert.equal(phase, 'done', text)
     assert.deepEqual(asked, [why], text)
     assert.equal(world.asked[0].risky, true, text)
-    assert.equal(world.asked[0].countdownMs, 0, text)
     assert.equal(done.length, before.length + 1, text)
   }
 })
@@ -220,12 +217,3 @@ test('with a model, spoken typing and keys still run on this computer', async (t
   assert.equal(plans, 3)
 })
 
-test('a question that needs the word never runs by itself', async (t) => {
-  const { session, world, play } = start(t, { config: { countdown: true }, countdownMs: 500 })
-  session.submitActions([{ name: 'click', x: 1, y: 1 }])
-  await play((state) => {
-    assert.equal(state.countdownMs, 0)
-    session.review(state.id, true)
-  })
-  assert.equal(world.asked.length, 1)
-})

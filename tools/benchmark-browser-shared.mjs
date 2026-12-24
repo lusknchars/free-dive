@@ -105,7 +105,6 @@ export async function injectAudio(wav) {
       trace.reviews.push({
         proposal: Date.now(),
         id: data.id,
-        countdown: data.countdownMs,
         point: match ? { x: +match[1], y: +match[2] } : null,
       })
     }

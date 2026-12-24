@@ -54,7 +54,7 @@ function start({ guide = false, veto = false } = {}) {
     if (state.phase === 'review') reviews.push(state.id)
   })
   session.config = {
-    ...defaults, mode: 'vision', brain: 'dual', desktop: true, speed: 'fast', quick: false, countdown: false, guide,
+    ...defaults, mode: 'vision', brain: 'dual', desktop: true, speed: 'fast', quick: false, guide,
   }
   const run = session.submit('Find the requested panel')
   return {

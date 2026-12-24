@@ -4,6 +4,7 @@ import { loadConfig, modelMenu, selectModel } from '../desktop/config.mjs'
 import { askValen, locateWithValen, planValen } from '../desktop/valen-decision.mjs'
 import { createGoalVerifier, planWithGoalCheck } from '../desktop/goal-check.mjs'
 import { needsReview } from '../src/actions.mjs'
+import { ownRisk } from '../src/risk.mjs'
 import { Session } from '../src/session.mjs'
 
 const IMAGE = 'data:image/jpeg;base64,AAAA'
@@ -183,6 +184,7 @@ test('planValen runs full 2-round Session flow (click + post-action verification
           }
         })
       },
+      stepRisk: async (a) => ownRisk(a),
       async perform(a) {
         performed.push(a)
         frameHash = 'after-click'
@@ -190,7 +192,7 @@ test('planValen runs full 2-round Session flow (click + post-action verification
     },
     (s) => states.push(s),
   )
-  session.config = { ...session.config, desktop: true, mode: 'vision', modelSlot: 'valen', fastClicks: true }
+  session.config = { ...session.config, desktop: true, mode: 'vision', modelSlot: 'valen', onlyRisky: true }
 
   await session.submit('Click the settings gear')
   assert.equal(round, 2)
@@ -216,9 +218,10 @@ test('planValen fails closed on high/missing risk, malformed boxes, and unknown 
     }),
   }))
   assert.equal(highRisk[0].review, 'Valen · Risk 96%')
-  assert.equal(needsReview(highRisk[0], { desktop: true, fastClicks: true }), true)
+  assert.equal(needsReview(highRisk[0], { desktop: true }), true)
+  assert.equal(ownRisk(highRisk[0]), highRisk[0].review)
 
-  // Missing risk probability must fail closed (require review) even when fastClicks is on.
+  // Missing risk probability must fail closed, also when only risky steps ask.
   const missingRisk = await planValen(provider, { goal: 'Click Save', config: { desktop: true } }, IMAGE, signal, async () => ({
     ok: true,
     json: async () => ({
@@ -229,7 +232,8 @@ test('planValen fails closed on high/missing risk, malformed boxes, and unknown 
     }),
   }))
   assert.equal(missingRisk[0].review, 'Valen · Risk unknown')
-  assert.equal(needsReview(missingRisk[0], { desktop: true, fastClicks: true }), true)
+  assert.equal(needsReview(missingRisk[0], { desktop: true }), true)
+  assert.equal(ownRisk(missingRisk[0]), missingRisk[0].review)
 
   // Out-of-range pixel bbox (> 1) and inverted bbox must fail closed instead of clamping to an edge.
   for (const badBox of [

@@ -92,7 +92,6 @@ export function createPill({ call, state, talk, t }) {
   const card = () => cards.find((each) => !each.hidden)
   const caption = $('caption')
   const bars = [...$('wave').children]
-  const ring = pill.querySelector('.ring')
   const movers = ['config', 'wave', 'mic', 'pause', 'stop'].map($)
   const still = matchMedia('(prefers-reduced-motion: reduce)')
 
@@ -139,9 +138,11 @@ export function createPill({ call, state, talk, t }) {
     flag('typing', typing)
     flag('mic', s.mic)
     flag('ear', s.ear) // Hands-free, it waits for its name.
+    flag('alone', s.alone) // Only risky steps ask.
     flag('task', !['idle', 'done', 'error'].includes(s.phase))
     flag('report', view === 'note' && !($('activity').hidden && $('grant').hidden))
-    $('config').title = t(active && view === 'rest' ? '开始说话' : '控制设置')
+    $('config').title =
+      t(active && view === 'rest' ? '开始说话' : '控制设置') + (s.alone ? ' · ' + t('只在有风险的步骤前询问') : '')
     meter(s.live)
     say(s.caption)
     tell()
@@ -310,7 +311,6 @@ export function createPill({ call, state, talk, t }) {
     asked = key
     sent = null // The main process waits to hear that a card has closed.
     clearTimeout(guard)
-    for (const run of ring.getAnimations()) run.cancel()
     const button = key && $(view === 'review' ? 'allow' : 'resume')
     for (const each of [$('allow'), $('resume')]) each.toggleAttribute('data-wait', (each.disabled = each === button))
     if (button)
@@ -318,8 +318,6 @@ export function createPill({ call, state, talk, t }) {
         button.disabled = false
         button.removeAttribute('data-wait')
       }, 500)
-    if (view === 'review' && s.countdown && !still.matches)
-      ring.animate({ strokeDashoffset: [0, 100] }, { duration: s.countdown, fill: 'forwards' })
   }
 
   // --- Live voice --------------------------------------------------------

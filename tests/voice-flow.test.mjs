@@ -363,6 +363,38 @@ test('cancellation and abort release a waiting controller without issuing an act
   await assert.rejects(next.wait(signal()), /更改/)
 })
 
+test('without a question before each step, the first one waits for the end of the sentence', async (t) => {
+  const { createFlow, log, tick } = setup(t, { ...deepseek, desktop: true })
+  const early = createFlow()
+  early.update(two)
+  tick()
+  await early.wait(signal()) // The first step is known.
+  let whole = false
+  const waiting = early.whole(signal()).then(() => (whole = true))
+  early.update(three)
+  tick()
+  await new Promise(setImmediate)
+  assert.equal(whole, false)
+  assert.equal(log.stages.at(-1), 'following')
+  early.finish(three)
+  await waiting
+  await early.whole(signal()) // From then on, no step waits any more.
+  await assert.rejects(early.whole(AbortSignal.abort()), { name: 'AbortError' })
+
+  // Stopping ends the wait, and so does a sentence that has changed.
+  const stopped = createFlow()
+  stopped.update(two)
+  const controller = new AbortController()
+  const pending = stopped.whole(controller.signal)
+  controller.abort()
+  await assert.rejects(pending, { name: 'AbortError' })
+  await assert.rejects(stopped.whole(controller.signal), { name: 'AbortError' })
+  const changed = stopped.whole(signal())
+  stopped.cancel()
+  await assert.rejects(changed, /更改/)
+  await assert.rejects(stopped.whole(signal()), /更改/)
+})
+
 test('speech ownership yields exactly one submission whether the endpoint or timer wins', (t) => {
   const { createFlow, tick, log } = setup(t)
   const submissions = []

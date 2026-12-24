@@ -92,7 +92,6 @@ async function run(streaming) {
     fastDecision: true,
     quick: false,
     speed: 'fast',
-    countdown: false,
   }
   await session.submit('Use the visible item')
   assert.equal(session.state.phase, 'done', session.state.text)

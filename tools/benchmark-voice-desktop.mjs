@@ -143,14 +143,13 @@ function eligibleTime(i, proposal, endpoint) {
 
 async function approve(i) {
   const trace = await page.evaluate(() => window.trace)
-  const { point, id, countdown, proposal } = trace.reviews[i]
+  const { point, id, proposal } = trace.reviews[i]
   const { index, box } = scene.targets[i]
   const pixel = point && toPoint(point, scene.bounds)
   const valid =
     pixel &&
     point.x <= 1000 &&
     point.y <= 1000 &&
-    countdown === 0 &&
     trace.reviews.length === i + 1 &&
     trace.dispatches.length === i &&
     eligibleTime(i, proposal, trace.times.endpoint) &&
@@ -267,8 +266,6 @@ async function trial(options) {
     incremental: !baseline,
     continuous,
     prelocate,
-    countdown: false,
-    fastClicks: false,
     guide: false,
     verifyGoal: false,
     localOcr: false,
@@ -286,8 +283,7 @@ async function trial(options) {
       settings.modelSlot === config.modelSlot &&
       settings.brain === brain &&
       settings.speed === config.speed &&
-      !settings.countdown &&
-      !settings.fastClicks &&
+      !settings.onlyRisky &&
       !settings.verifyGoal &&
       settings.incremental === !baseline &&
       !settings.localOcr &&

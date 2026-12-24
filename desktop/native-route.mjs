@@ -57,10 +57,9 @@ export function executionSettings(options, config, textVerifier = false, fastDec
     localOcr: desktop && (vision ? provider.textOnly : options.localOcr === true),
     verifyGoal: !!(options.verifyGoal && textVerifier && provider.textOnly && !options.guide),
     reviseGoal: !!(vision && !options.guide && (provider.textOnly || fastDecision)),
-    fastClicks: desktop && !dual && options.fastClicks === true,
     approveList: desktop && options.approveList === true,
+    onlyRisky: desktop && options.onlyRisky === true,
     handsFree: desktop && options.handsFree === true,
-    countdown: !dual && options.countdown !== false,
   }
   settings.incremental = vision && !settings.verifyGoal && (options.incremental ?? native) === true
   settings.continuous = native && options.continuous !== false && supportsFlow(settings)
@@ -70,9 +69,6 @@ export function executionSettings(options, config, textVerifier = false, fastDec
     desktop &&
     !settings.guide &&
     options.prelocate === true
-  if (settings.continuous) settings.fastClicks = settings.countdown = false
-  // One yes for a list still asks before a risky click. The other switch does not.
-  if (settings.approveList) settings.fastClicks = false
   return settings
 }
 
