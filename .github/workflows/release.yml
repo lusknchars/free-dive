@@ -41,6 +41,10 @@ jobs:
           cache: npm
       - name: Install locked dependencies without package scripts
         run: npm ci --ignore-scripts --no-audit --no-fund
+      # The check of each change has no Mac. A release needs one anyway.
+      - name: Unit tests on macOS
+        if: matrix.target == 'darwin-x64'
+        run: npm test
       - name: Install NSIS
         if: startsWith(matrix.target, 'win32-')
         run: sudo apt-get update && sudo apt-get install -y nsis
