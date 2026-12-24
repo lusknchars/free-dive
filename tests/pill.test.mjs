@@ -28,6 +28,7 @@ function setup(t, { file, displays } = {}) {
     setIgnoreMouseEvents: (on) => state.ignore.push(on),
     isFocused: () => false,
     getNativeWindowHandle: () => Buffer.from([0x03, 0x00, 0xe0, 0x01, 0, 0, 0, 0]),
+    getMediaSourceId: () => 'window:261:0',
     blur: () => {},
     webContents: { sendInputEvent: (e) => e.type === 'mouseLeave' && state.left++ },
   }
@@ -90,6 +91,15 @@ test('clicks fall through the window except on the pill, and only for a pointer 
   // It stopped there. The next click by the user must not reach the app below.
   pill.track(spot, { now: 2400 })
   assert.deepEqual(state.ignore, [true, false, true, false])
+})
+
+test('the pill knows its own window by the number that a Mac gives it', (t) => {
+  const { pill } = setup(t)
+  assert.equal(pill.takes(261), true)
+  for (const window of [26, 2610, 1]) assert.equal(pill.takes(window), false)
+  // No window there, or a system that does not say. Nobody needs its number then.
+  pill.win.getMediaSourceId = () => assert.fail('asked for its number')
+  for (const window of [0, undefined]) assert.equal(pill.takes(window), false)
 })
 
 test('a press belongs to the place where it started', (t) => {

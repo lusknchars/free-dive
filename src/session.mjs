@@ -9,6 +9,7 @@ import {
   settleFocus,
   stepText,
   staysInWindow,
+  TargetMoved,
   visibleOnly,
 } from './actions.mjs'
 import { PlanningTurn, StalePlan, untilAbort } from './planning-turn.mjs'
@@ -44,6 +45,8 @@ const isTyped = (a) => a.name === 'key' || a.name === 'type'
 const mayOpen = (a) => clicks.has(a.name) || (a.name === 'key' && !staysInWindow.has(a.key))
 // What a step of an approved list has changed gets this long to appear (ms).
 const APPEARS = 300
+// So often a name is looked for again if it has moved right before the press.
+const LOOKS_AGAIN = 2
 // After "select all" these leave everything selected, so the next text still replaces it.
 const keepsSelection = new Set(
   'a c b i u s z shift+z'.split(' ').map((key) => 'primary+' + key).concat('escape'),
@@ -753,14 +756,15 @@ export class Session {
           continue
         }
       }
-      let a = task.pending[0]
+      const step = task.pending[0]
+      let a = step
       if (a.name === 'locate') {
         if (!cfg.desktop || !cfg.localOcr) throw Error('请在设置中启用本地文字定位')
         this.update('thinking', a.label)
         signal.throwIfAborted()
         a = action(await this.host.locate(a, signal))
         signal.throwIfAborted()
-        if (a.name !== task.pending[0].gesture) throw Error('文字定位结果无效')
+        if (a.name !== step.gesture) throw Error('文字定位结果无效')
       }
       if (cfg.guide && !visibleOnly.has(a.name)) throw Error('仅标注模式下不能操作界面，请改用“圈出”或“指出”')
       if (!task.local) checkModelStep(task, a, cfg)
@@ -835,6 +839,8 @@ export class Session {
         question = await this.#question(a, task, focus, signal)
         signal.throwIfAborted()
       }
+      // A person has said yes to this name in another place.
+      if (review && task.moved?.asked && !question?.steps) question = { why: question?.why || reasons.moved }
       if (task.turn && a.name !== 'wait') {
         if (!cfg.fastDecision || !isInput(a)) await task.turn.check(a)
         signal.throwIfAborted()
@@ -942,15 +948,27 @@ export class Session {
         signal.throwIfAborted()
         dispatchEpoch = epoch
       } : undefined
-      if (a.name === 'wait') await delay(a.ms, signal)
-      else await this.host.perform(a, cfg, signal, () => {
-        // A new utterance can start during pointer travel or focus restore.
-        // Never send a key or mouse-down on the preceding approval then.
-        if (guardVoice && (dispatchEpoch !== task.voiceEpoch || this.voiceHold?.task === task))
-          throw Error('指令未确认，已暂停操作')
-        if (guardSecret && this.host.secureField?.()) throw Error('出现了密码框，已停止输入')
-        assertFocus()
-      }, beforePress)
+      try {
+        if (a.name === 'wait') await delay(a.ms, signal)
+        else await this.host.perform(a, cfg, signal, () => {
+          // A new utterance can start during pointer travel or focus restore.
+          // Never send a key or mouse-down on the preceding approval then.
+          if (guardVoice && (dispatchEpoch !== task.voiceEpoch || this.voiceHold?.task === task))
+            throw Error('指令未确认，已暂停操作')
+          if (guardSecret && this.host.secureField?.()) throw Error('出现了密码框，已停止输入')
+          assertFocus()
+        }, beforePress)
+      } catch (error) {
+        // A menu that is still opening moves its names. Nothing was pressed, so this step starts
+        // again: the name is looked up, its place is checked, and a question comes again.
+        const times = task.moved?.times ?? 0
+        if (!(error instanceof TargetMoved) || step.name !== 'locate' || times === LOOKS_AGAIN) throw error
+        task.moved = { times: times + 1, asked: !!question }
+        task.inputInFlight = null
+        task.pending.unshift(step)
+        continue
+      }
+      task.moved = null
       signal.throwIfAborted()
       if (!task.local && task.inputInFlight) {
         // Only a dispatched input advances the comparison baseline.

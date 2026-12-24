@@ -228,6 +228,9 @@ export function needsReview(a, config) {
   return !!a.review || ['click', 'key', 'type', 'drag', 'rightClick', 'doubleClick'].includes(a.name)
 }
 
+/** The name is not where it was found any more, and nothing has been pressed yet. */
+export class TargetMoved extends Error {}
+
 export function delay(ms, signal) {
   signal.throwIfAborted()
   return new Promise((resolve, reject) => {

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Session } from '../src/session.mjs'
-import { action, needsReview, ocrTarget } from '../src/actions.mjs'
+import { action, needsReview, ocrTarget, TargetMoved } from '../src/actions.mjs'
 import { resolveLabel, verifyOcrClick } from '../desktop/ocr.mjs'
 import { textPlan } from '../desktop/text-model.mjs'
 
@@ -84,10 +84,22 @@ test('local and model clicks stop when a reviewed target is replaced, moved or d
     const verify = (labels) => verifyOcrClick(a, (cmd) => resolveLabel(cmd, labels), controller.signal)
     await verify([button])
     await verify([{ ...button, x: button.x + 1 }])
-    await assert.rejects(verify([]), /未找到/)
-    await assert.rejects(verify([replacement]), /未找到/)
-    await assert.rejects(verify([moved, replacement]), /已移动/)
-    await assert.rejects(verify([button, moved]), /多个/)
+    // Nothing has been pressed yet, and whoever asked for this click can look for the name again.
+    const refused = async (labels, message) =>
+      assert.rejects(verify(labels), (error) => error instanceof TargetMoved && message.test(error.message))
+    await refused([], /未找到/)
+    await refused([replacement], /未找到/)
+    await refused([moved, replacement], /已移动/)
+    await refused([button, moved], /多个/)
+  }
+})
+
+test('a stop during the last look at a name stays a stop', async () => {
+  const a = action(resolveLabel(command, [button]))
+  for (const end of [() => Promise.reject(Error('killed')), () => resolveLabel(command, [moved])]) {
+    const stop = new AbortController()
+    const look = async () => (stop.abort(), end())
+    await assert.rejects(verifyOcrClick(a, look, stop.signal), { name: 'AbortError' })
   }
 })
 

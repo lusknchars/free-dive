@@ -28,6 +28,10 @@ const RESTING = 40
 // and does not wait longer than this for it.
 const STILL = 80
 const PATIENCE = 600
+// On a Mac the pill's window can take a click for a moment after it was told to let it through (ms).
+const GIVES_WAY = 400
+// A busy computer can show a move of FreeDive late. For so long it is no hand on the mouse (ms).
+const SHOWS = 1000
 // A window that comes to the front this soon after a person's click or key is where that
 // person works now (ms). A program needs longer to open than a window.
 const BRINGS = 3000
@@ -94,7 +98,7 @@ export class Control {
     const moved = distance(current, prior) > 1
     const synthetic =
       moved &&
-      !!this.synthetic?.some((p) => performance.now() - p.time < 100 && distance(p, current) <= 2)
+      !!this.synthetic?.some((p) => performance.now() - p.time < SHOWS && distance(p, current) <= 2)
     if (moved && !synthetic) this.movedAt = performance.now()
     this.panel.track?.(current, { moved, ai: synthetic })
     if (current.esc && !prior.esc) {
@@ -152,6 +156,9 @@ export class Control {
       this.driver.activate(target)
       if (this.panel.isFocused()) this.panel.blur()
     } else {
+      // The pill's window covers more than the pill, and lets clicks through there once it is told
+      // to. Right after blur(), a Mac would do that too late for a click that comes next.
+      this.panel.pass?.()
       this.panel.blur()
       this.driver.activate(target)
     }
@@ -254,6 +261,12 @@ export class Control {
     }
     if (a.x != null) await move(a, false)
     if (a.name === 'move') return
+    // A Mac can say which window will get the click. It must never be the pill's.
+    const late = performance.now() + GIVES_WAY
+    while (presses && this.panel.takes?.(this.driver.windowAt?.(this.sample))) {
+      if (performance.now() >= late) throw Error('操作位置被控制条遮挡，请拖动控制条后重试')
+      await delay(8, signal)
+    }
     if (a.name === 'click' && beforePress) {
       await beforePress()
       signal.throwIfAborted()
