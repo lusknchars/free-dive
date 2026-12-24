@@ -1,0 +1,30 @@
+name: CI
+
+# Starts another check as the bot of GitHub Actions.
+on:
+  workflow_dispatch:
+    inputs:
+      file:
+        description: Workflow file
+        required: true
+        type: string
+      ref:
+        description: Branch
+        required: true
+        type: string
+
+permissions:
+  actions: write
+
+jobs:
+  start:
+    name: Start another check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          FILE: ${{ inputs.file }}
+          BRANCH: ${{ inputs.ref }}
+        run: gh workflow run "$FILE" --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
