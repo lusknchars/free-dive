@@ -1,7 +1,6 @@
 import { chromium } from 'playwright-core'
 import { start } from './demo.mjs'
 import { checkIncrementalUI } from './check-incremental-ui.mjs'
-import { chooseLanguage } from './launch-practice.mjs'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
@@ -128,7 +127,10 @@ try {
     await $('#prompt').press('Enter')
     await wait('error')
     assert.equal(await $('.poster').getAttribute('data-theme'), 'forest')
-    await chooseLanguage(page, lang.startsWith('zh') ? 'en' : 'zh-CN')
+    // Only the address can ask for the other language.
+    const other = lang.startsWith('zh') ? 'en' : 'zh-CN'
+    await page.goto(url + '?lang=' + other)
+    await page.waitForSelector(`html[lang="${other}"] body[data-ready=yes]`)
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     console.log(lang, width, url === standalone ? 'standalone' : 'dev server', 'OK')
     await page.close()

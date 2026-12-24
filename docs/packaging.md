@@ -24,7 +24,7 @@ Not sure which Mac you have? Open **Apple menu → About This Mac**. "Chip: Appl
 
 Keep the security protections of your system on. The Windows installers and Linux packages are unsigned, so Windows SmartScreen may ask you to confirm with **More info → Run anyway**. The standalone `free-dive.html` offers a local practice canvas in a browser.
 
-After launch, follow [your first session](getting-started.md) or the [Chinese guide](getting-started.zh-CN.md) for offline speech, model connections and your first desktop action. To plug FreeDive into an AI app, see the [MCP guide](mcp.md).
+After launch, follow [your first session](getting-started.md) for offline speech, model connections and your first desktop action. To plug FreeDive into an AI app, see the [MCP guide](mcp.md).
 
 <a id="mac-first-launch"></a>
 
@@ -44,7 +44,7 @@ macOS then asks for two permissions, each when FreeDive needs it for the first t
 
 ## Updating from 0.5.0
 
-Install the new version over the old one. Your model connection, settings file, language and speech pack stay.
+Install the new version over the old one. Your model connection, settings file and speech pack stay.
 
 | System | How |
 | --- | --- |

@@ -9,9 +9,9 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-343434?style=flat&amp;labelColor=1C1C1C" alt="Apache 2.0"></a>
 </p>
 
-<p align="center"><b>A small floating pill that uses your computer as you speak.</b><br>Click it and say what to do in English or Mandarin, or just type. Your voice stays on your computer and you approve every click.</p>
+<p align="center"><b>A small floating pill that uses your computer as you speak.</b><br>Click it and say what to do in English, or just type. Your voice stays on your computer and you approve every click.</p>
 
-<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a>　<a href="#download">Download</a> · <a href="#agents">Plug into an AI agent</a> · <a href="#first-run">First task</a> · <a href="#build">Run from source</a> · <a href="docs/getting-started.md">Setup guide</a></p>
+<p align="center"><a href="#download">Download</a> · <a href="#agents">Plug into an AI agent</a> · <a href="#first-run">First task</a> · <a href="#build">Run from source</a> · <a href="docs/getting-started.md">Setup guide</a></p>
 
 <p align="center">
   <img src="docs/media/pill.gif" width="720" alt="The FreeDive pill opens, listens to a request, shows each step, asks before it sends something and shrinks again">

@@ -18,7 +18,7 @@ Before a release, the [release workflow](../.github/workflows/release.yml) runs 
 | `npm run build:demo` | Rebuilds the standalone HTML under out/. Add `-- --docs` to refresh the three README downloads. |
 | `npx playwright-core install chromium` and `npm run test:ui` | English and Chinese, desktop and narrow screens, the dark look on a computer set to light, the pill and its card, hands-free, guide mode and takeover |
 | `node tools/build-mcp.mjs` | Builds the two [MCP](mcp.md) packages under out/ and starts the finished server once, away from the checkout. |
-| `npm run test:moon` | Switch languages, apply all three poster edits with one command, reset the scene, change seats and check music and session isolation. |
+| `npm run test:moon` | With commands in Mandarin and in English, apply all three poster edits with one command, reset the scene, change seats and check music and session isolation. |
 | `FREEDIVE_POSTER_WAV=/path/to/poster.wav npm run test:moon` | With the local pack installed, play a 16 kHz mono WAV through a virtual microphone. Start with 1.25 seconds of silence, say “把海报底色换成奶油黄，日期改到八月二十四日，把贴纸贴到唱片上”, then leave 3 seconds of silence. Check the resulting date, sticker and color. |
 | `npm run test:desktop` | Electron practice canvas and annotation layer |
 | `npm run test:dual-brain` | Electron practice canvas with local planner and Valen fixtures. Exercises partial completion, early completion, repeated-action recovery, timeout, takeover, task revision and opt-in. The revision case cancels both in-flight requests, changes the palette to Forest, retains the requested title and leaves the poster unstarred. Also checks local completion and rejection of oversized title edits. Set `FREEDIVE_SCREENSHOTS` to an existing directory to capture the demo. |
@@ -210,7 +210,7 @@ npx playwright-core install chromium
 xvfb-run -a -s "-screen 0 1280x800x24" sh -c 'xcompmgr -n & FREEDIVE_PRIVATE_XVFB=$DISPLAY node tools/demo-native.mjs'
 ```
 
-For the Chinese recording, export `FREEDIVE_DEMO_LANG=zh` before launching. Both language versions use a normal-speed recording. Inspect [English events](media/chromium-search.json) or [Chinese events](media/chromium-search-zh.json). Use [the same English page](field-guide.html) or [its Chinese version](field-guide-zh.html) to follow along in a browser.
+The app is in English only for now, so this makes the English recording. An earlier Chinese one exists too, and both run at normal speed. Inspect [English events](media/chromium-search.json) or [Chinese events](media/chromium-search-zh.json). Use [the same English page](field-guide.html) or [its Chinese version](field-guide-zh.html) to follow along in a browser.
 
 ## Voice control of a separate Chromium browser
 

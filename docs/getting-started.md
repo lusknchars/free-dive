@@ -1,6 +1,6 @@
 # Your first session with FreeDive
 
-[简体中文](getting-started.zh-CN.md) · [Download the app](../README.md#download) · [Run from source](../README.md#build)
+[Download the app](../README.md#download) · [Run from source](../README.md#build)
 
 ## 1. Meet the pill
 

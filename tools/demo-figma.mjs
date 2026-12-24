@@ -34,7 +34,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron } from 'playwright-core'
-import { chooseLanguage, openPractice } from './launch-practice.mjs'
+import { openPractice } from './launch-practice.mjs'
 import { cleanName } from '../desktop/accessibility.mjs'
 import { openAx } from '../desktop/ax.mjs'
 import { WIDEST } from '../desktop/pill.mjs'
@@ -184,10 +184,6 @@ try {
   const panel = await app.firstWindow()
   const $ = (id) => panel.locator('#' + id)
   await openPractice(panel)
-  if ((await panel.locator('html').getAttribute('lang')) !== 'en') {
-    await chooseLanguage(panel, 'en')
-    await openPractice(panel)
-  }
   const display = await app.evaluate(({ screen, systemPreferences }) => {
     // The voice comes from files, not the microphone, so do not ask for it.
     systemPreferences.askForMediaAccess = async () => true

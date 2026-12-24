@@ -2,7 +2,7 @@
 // Requires Playwright Chromium, FFmpeg, Tesseract (eng), xdotool, Xvfb and a compositor.
 // npx playwright-core install chromium
 // xvfb-run -a -s "-screen 0 1280x800x24" sh -c 'xcompmgr -n & FREEDIVE_PRIVATE_XVFB=$DISPLAY node tools/demo-native.mjs'
-// For the Chinese edition, set FREEDIVE_DEMO_LANG=zh.
+// The Chinese edition (FREEDIVE_DEMO_LANG=zh) waits until the app offers Chinese again.
 // The document is local. Chromium's native Find, X11 keyboard events,
 // the control bar, the review prompts and the annotation are real.
 import { fieldGuide } from './field-guide.mjs'
@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron, chromium } from 'playwright-core'
-import { chooseLanguage, openPractice } from './launch-practice.mjs'
+import { openPractice } from './launch-practice.mjs'
 
 if (!/^:\d+$/.test(process.env.DISPLAY) || process.env.FREEDIVE_PRIVATE_XVFB !== process.env.DISPLAY) {
   throw Error('Use a private Xvfb instance with FREEDIVE_PRIVATE_XVFB set to DISPLAY')
@@ -24,6 +24,7 @@ const x = (...args) => execFileSync('xdotool', args.map(String)).toString().trim
 assert.equal(x('getdisplaygeometry'), '1280 800')
 const root = fileURLToPath(new URL('../', import.meta.url))
 const zh = process.env.FREEDIVE_DEMO_LANG === 'zh'
+if (zh) throw Error('The app is in English only for now, so there is no Chinese recording.')
 const stem = zh ? 'chromium-search-zh' : 'chromium-search'
 const locale = zh ? 'zh_CN.UTF-8' : 'en_US.UTF-8'
 const output = resolve(process.argv[2] || 'out/native')
@@ -64,10 +65,6 @@ try {
   const panel = await app.firstWindow()
   const $ = (id) => panel.locator('#' + id)
   await openPractice(panel)
-  if ((await panel.locator('html').getAttribute('lang')) !== (zh ? 'zh-CN' : 'en')) {
-    await chooseLanguage(panel, zh ? 'zh-CN' : 'en')
-    await openPractice(panel)
-  }
   const bar = await app.evaluate(async ({ BrowserWindow }, chinese) => {
     const control = BrowserWindow.getAllWindows()[0]
     const wallpaper = new BrowserWindow({

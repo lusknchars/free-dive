@@ -6,11 +6,11 @@ FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive)
 
 ### A new look
 
-- **One calm look everywhere.** The pill, its cards, every window and the project page are now very round, dark grey cards with smooth letters (Inter). Every word, button and shortcut from before is still there, except the 中文 button at the top of the window. See the languages below.
+- **One calm look everywhere.** The pill, its cards, every window and the project page are now very round, dark grey cards with smooth letters (Inter). Every button and shortcut from before is still there, except the one for Chinese at the top of the window.
 - **A wave of small squares shows what FreeDive does.** It follows your voice, runs from side to side while FreeDive thinks, moves one way while it works, turns orange when FreeDive needs your yes, stands still when you pause it and runs once in teal when it is done. Words and icons always say the same. At rest there is no wave, and nothing is drawn.
 - **A new logo:** a mouse pointer that dives into the wave. It takes the place of the parachute in the app icon, the menu bar, the pill and the guides.
 - **The menu bar icon opens a small card** with the same five entries. The menu of the system is still there with a right-click, and on Linux.
-- **English at the first start, on every computer.** To get Chinese, choose it under **All settings → Language**. Commands in Mandarin work as before.
+- **English on every computer.** The app no longer offers Chinese for now, also not on a computer set to Chinese. Commands in Mandarin work as before.
 - **Less motion when you want it.** With reduced motion switched on in your system, the wave stands still. High contrast and the keyboard work in every new part.
 
 ### Hands-free

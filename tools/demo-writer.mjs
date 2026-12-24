@@ -28,7 +28,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron } from 'playwright-core'
-import { chooseLanguage, openPractice } from './launch-practice.mjs'
+import { openPractice } from './launch-practice.mjs'
 
 if (!/^:\d+$/.test(process.env.DISPLAY) || process.env.FREEDIVE_PRIVATE_XVFB !== process.env.DISPLAY) {
   throw Error('Use a private Xvfb instance with FREEDIVE_PRIVATE_XVFB set to DISPLAY')
@@ -211,10 +211,6 @@ try {
   // The practice entry is the quickest way to the settings. It closes
   // before recording starts.
   await openPractice(panel)
-  if ((await panel.locator('html').getAttribute('lang')) !== 'en') {
-    await chooseLanguage(panel, 'en')
-    await openPractice(panel)
-  }
   const backdrop = await app.evaluate(async ({ BrowserWindow, screen }) => {
     const { width, height } = screen.getPrimaryDisplay().bounds
     const wallpaper = new BrowserWindow({

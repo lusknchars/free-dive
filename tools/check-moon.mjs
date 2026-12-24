@@ -1,7 +1,7 @@
 // A dedicated temporary profile. Tests never need live input, existing keys or model access.
 import assert from 'node:assert/strict'
 import { _electron } from 'playwright-core'
-import { chooseLanguage, openPractice } from './launch-practice.mjs'
+import { openPractice } from './launch-practice.mjs'
 import { mkdtemp, mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -32,12 +32,6 @@ try {
   const errors = []
   win.on('pageerror', (e) => errors.push(e.message))
   await openPractice(win)
-  const other = async (lang) => {
-    if ((await win.locator('html').getAttribute('lang')) !== lang) {
-      await chooseLanguage(win, lang)
-      await openPractice(win)
-    }
-  }
   const shot = async (lang, which) => {
     if (!dest) return
     await mkdir(dest, { recursive: true })
@@ -45,9 +39,14 @@ try {
     await win.screenshot({ path: join(dest, which + '-' + lang + '.jpg'), quality: 90 })
   }
   const micShortcut = process.platform === 'darwin' ? 'Meta+d' : 'Control+d'
+  // The app is in English and understands commands in both languages.
   for (const lang of ['zh-CN', 'en']) {
     if (lang === 'en' && wav) break
-    await other(lang)
+    if (lang === 'en') {
+      await win.reload()
+      await openPractice(win)
+    }
+    assert.equal(await win.locator('html').getAttribute('lang'), 'en')
     const zh = lang === 'zh-CN'
     const command = async (s) => {
       await $('studioPrompt').fill(s)

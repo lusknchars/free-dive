@@ -83,6 +83,14 @@ test('FreeDive starts in English on every computer', async () => {
   }
   assert.equal(await start('', {}), true)
   assert.equal(await start('', { language: 'zh' }), true, 'a click on the old button does not count any more')
-  assert.equal(await start('', { speaks: 'zh' }), false, 'the choice in the settings counts')
-  assert.equal(await start('?lang=en', { speaks: 'zh' }), true)
+  assert.equal(await start('?lang=en', { language: 'zh' }), true)
+  assert.equal(await start('?lang=zh', {}), false, 'the checks can still open the Chinese page')
+  assert.doesNotMatch(read('ui/index.html'), /id="language"|>中文/, 'nothing offers another language')
+})
+
+test('no English text holds a Chinese word', () => {
+  const words = read('ui/words.mjs')
+  const pairs = [...words.matchAll(/^ {2}(?:'[^'\n]*'|[^\s':]+):\s*(?:'((?:[^'\\\n]|\\.)*)'|"([^"\n]*)")/gm)]
+  assert.ok(pairs.length > 300, String(pairs.length))
+  for (const [, single, double] of pairs) assert.doesNotMatch(single ?? double, /\p{Script=Han}/u)
 })
