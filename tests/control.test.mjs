@@ -450,6 +450,47 @@ test('Control enforces panel occlusion, region bounds, guide mode, and restores 
   assert.deepEqual(state.events.at(-1), ['key', 'enter'])
 })
 
+// On a Mac, a red button or a text takes no click while the pill has the keyboard.
+test('On a Mac, the app before is in front again before it gets a click', async (t) => {
+  const cfg = { guide: false, speed: 'fast' }
+  const { signal } = new AbortController()
+  const first = async (os, a) => {
+    const { state, control } = harness(t, { os, driver: { activate: (id) => state.events.push(['activate', id]) } })
+    state.panelFocused = true
+    await control.perform(a, cfg, signal)
+    assert.equal(state.panelFocused, state.events[0][0] !== 'activate')
+    return state.events[0]
+  }
+  const place = { x: 300, y: 300 }
+  for (const name of ['click', 'doubleClick', 'rightClick']) {
+    assert.deepEqual(await first('darwin', { name, ...place }), ['activate', 10], name)
+  }
+  assert.deepEqual(await first('darwin', { name: 'drag', ...place, x2: 350, y2: 300 }), ['activate', 10])
+  // These reach every window, so a person can go on writing in the pill.
+  assert.equal((await first('darwin', { name: 'scroll', dy: 100 }))[0], 'wheel')
+  assert.equal((await first('darwin', { name: 'move', ...place }))[0], 'move')
+  for (const os of ['win32', 'linux']) assert.equal((await first(os, { name: 'click', ...place }))[0], 'move', os)
+})
+
+test('A click on a Mac works without an app to go back to, and ends with a stop', async (t) => {
+  const cfg = { guide: false, speed: 'fast' }
+  const presses = (state) => state.events.filter((e) => e[0] === 'button' && e[2]).length
+  const alone = harness(t, { os: 'darwin' })
+  alone.state.panelFocused = true
+  alone.state.foreground = null
+  alone.control.target = null
+  await alone.control.perform({ name: 'click', x: 300, y: 300 }, cfg, new AbortController().signal)
+  assert.equal(presses(alone.state), 1)
+
+  const stop = new AbortController()
+  const stopped = harness(t, { os: 'darwin', driver: { activate: () => stop.abort() } })
+  stopped.state.panelFocused = true
+  await assert.rejects(stopped.control.perform({ name: 'click', x: 300, y: 300 }, cfg, stop.signal), {
+    name: 'AbortError',
+  })
+  assert.equal(presses(stopped.state), 0)
+})
+
 test('Control observes physical mouse button pressed during doubleClick inter-click gap', async (t) => {
   const { state, control } = harness(t)
   let clicks = 0
