@@ -141,6 +141,19 @@ async function open(program, folder, args = [], more = {}) {
     const { x, y } = await (await app.browserWindow(page)).evaluate((win) => win.getBounds())
     return { x: Math.round(x + box.x + box.width / 2), y: Math.round(y + box.y + box.height / 2) }
   }
+  const press = async (selector) => {
+    await page.locator(selector).scrollIntoViewIfNeeded()
+    await point(await place(selector), true)
+  }
+  const openCard = async () => {
+    // Next to a message, a click on the parachute starts to listen.
+    if (await page.locator('#dismiss').isVisible()) await press('#dismiss')
+    await point(await place('#config')) // The first click on a resting pill only opens it.
+    await pause(800)
+    await press('#config')
+    await page.waitForSelector('#hub:not([hidden])')
+    await pause(800)
+  }
   const middle = await app.evaluate(({ screen }) => {
     const { x, y, width, height } = screen.getPrimaryDisplay().workArea
     return { x: x + Math.round(width / 2), y: y + Math.round(height / 4) }
@@ -172,7 +185,7 @@ async function open(program, folder, args = [], more = {}) {
     await app.close()
     assert.deepEqual(errors, [])
   }
-  return { page, place, middle, ringed, above, close }
+  return { page, place, press, openCard, middle, ringed, above, close }
 }
 
 async function clearScreen() {
@@ -397,12 +410,11 @@ async function readText(program) {
 // FreeDive in a folder of its own, and an AI app that the user lets in.
 async function letIn(program, folder) {
   const app = await open(program, folder, ['--agent=Claude Code'])
-  const press = async (selector) => point(await app.place(selector), true)
   await app.page.waitForSelector('#pill[data-view=review]')
   await pause(800)
-  await press('#allow')
+  await app.press('#allow')
   await until('the yes', () => existsSync(bridgeFile(folder)))
-  return { ...app, press, ...(await connect({ FREEDIVE_BRIDGE_FILE: bridgeFile(folder) })) }
+  return { ...app, ...(await connect({ FREEDIVE_BRIDGE_FILE: bridgeFile(folder) })) }
 }
 
 // Larger letters are for Tesseract: it misses words in the small ones that editors start with.
@@ -462,7 +474,7 @@ async function write(program) {
   await close()
 }
 
-// --- One yes covers a list of steps, but never the one that sends something ---
+// --- With fewer questions, there is still one before something is sent ---
 
 // Runs in the page of the app: the same picture, twice as large.
 async function enlarge({ data, mimeType }) {
@@ -491,29 +503,57 @@ function placesOf(names, seen) {
   })
 }
 
-async function list(program) {
-  const folder = join(work, 'list')
+// Both switches are off at first. The first one takes the place of the second.
+async function turnOn(program, folder, reads) {
+  const { page, press, openCard, close } = await open(program, folder)
+  await page.waitForSelector('body.desktop #hub:not([hidden])')
+  await pause(800)
+  for (const [on, note] of [
+    [true, reads ? /^The orange dot on the pill means this is on/ : /^This needs Tesseract/],
+    [false, /^It then clicks and types by itself/],
+  ]) {
+    await press('#hubAlone')
+    await pause(3000)
+    if (on) await picture('the-switch-for-fewer-questions')
+    assert.equal(await page.locator('#hubAlone').isChecked(), on)
+    const says = await page.locator('#hubAloneNote').innerText()
+    assert.match(says, note)
+    assert.equal(await page.locator('#config .alone').isVisible(), on && reads)
+    say(`the switch says: ${says}`)
+  }
+  await press('#hubMore')
+  await page.waitForSelector('#settings:not([hidden])')
+  await pause(500)
+  await press('#advanced summary')
+  await press('#approveList')
+  await pause(300)
+  await picture('the-option-for-lists')
+  await press('#apply')
+  await page.waitForSelector('#settings', { state: 'hidden' })
+  await pause(3000)
+  // The card has it too, for those who use it.
+  await openCard()
+  await picture('the-switch-for-lists')
+  assert.ok(await page.locator('#hubList').isChecked())
+  const says = await page.locator('#hubListNote').innerText()
+  assert.match(says, reads ? /^Sending, deleting, paying and passwords still ask/ : /^This needs Tesseract/)
+  say(`the switch for lists says: ${says}`)
+  await close()
+}
+
+async function fewerQuestions(program) {
+  const folder = join(work, 'fewer')
   // Only a Mac with Apple silicon needs no Tesseract for this.
   const reads = (mac && process.arch === 'arm64') || (await tesseractLanguages().catch(() => [])).includes('eng')
-  const first = await open(program, folder)
-  await first.page.waitForSelector('body.desktop #hub:not([hidden])')
-  await pause(800)
-  await first.page.locator('#hubList').scrollIntoViewIfNeeded()
-  await point(await first.place('#hubList'), true)
-  await pause(3000)
-  await picture('the-switch-for-lists')
-  assert.ok(await first.page.locator('#hubList').isChecked())
-  const hint = await first.page.locator('#hubListNote').innerText()
-  assert.match(hint, reads ? /^Sending, deleting, paying and passwords still ask/ : /^This needs Tesseract/)
-  await first.close()
-  say(`the switch says: ${hint}`)
+  await turnOn(program, folder, reads)
   // Only a person can turn on Accessibility on a Mac.
   if (mac) return
 
-  // It stays on after a restart.
-  const { page, press, call, leave, ringed, above, close } = await letIn(program, folder)
+  // The switch for lists stays on after a restart.
+  const { page, press, openCard, call, leave, ringed, above, close } = await letIn(program, folder)
   const file = join(work, 'list.txt')
   const typed = 'one yes for four steps'
+  const typedLater = 'no more questions'
   const names = ['Preview', 'Rename', 'Send']
   const text = names.map((name) => `\n    ${name}\n`).join('\n').replaceAll('\n', windows ? '\r\n' : '\n')
   writeFileSync(file, text)
@@ -539,10 +579,20 @@ async function list(program) {
     return at
   }
   const again = async () => (await page.locator('#steps li').allInnerTexts()).map((line) => line.includes('asks again'))
+  // FreeDive first asks Tesseract what it can read.
+  const told = (words) =>
+    until('the note for the AI app', async () => words.test((await call('freedive_status')).data.note))
+  async function eachAsks() {
+    const result = act('Look at the note', [{ name: 'key', key: 'end' }, { name: 'key', key: 'home' }])
+    for (const words of ['Press End', 'Press Home']) {
+      await asked(words)
+      assert.deepEqual(await again(), [], 'A list without a look at the screen')
+      await press('#allow')
+    }
+    assert.equal((await result).data?.outcome, 'done')
+  }
   try {
-    // FreeDive first asks Tesseract what it can read.
-    const note = reads ? /approves a whole list of steps at once/ : /approves each click/
-    await until('the note for the AI app', async () => note.test((await call('freedive_status')).data.note))
+    await told(reads ? /approves a whole list of steps at once/ : /approves each click/)
     if (reads) {
       const large = await page.evaluate(enlarge, (await call('freedive_observe')).image)
       const [preview, rename, send] = placesOf(names, await recognize(large, AbortSignal.timeout(30_000)))
@@ -565,15 +615,36 @@ async function list(program) {
       await press('#deny')
       assert.equal((await result).data?.outcome, 'refused')
       say(`one yes has covered four steps, ${Math.round(next - yes)} ms until the question about "Send"`)
+
+      // With the other switch there is no list to read, only one yes for the AI app.
+      await openCard()
+      await press('#hubAlone')
+      await press('#hubClose')
+      await told(/click and type without a question, except before risky steps/)
+      const later = act('Change it again', [preview, { name: 'type', text: typedLater }, keys[1], send])
+      await asked('After your yes, only risky steps ask again')
+      assert.deepEqual(await again(), [], 'A list although most steps do not ask')
+      await picture('one-yes-for-the-ai-app')
+      await above()
+      await ringed([preview])
+      await press('#allow')
+      const start = performance.now()
+      const risky = await asked('This can send something')
+      await picture('only-sending-asks')
+      await ringed([send])
+      const both = readFileSync(file, 'utf8')
+      assert.ok(both.includes(typed) && both.includes(typedLater), both)
+      await press('#deny')
+      assert.equal((await later).data?.outcome, 'refused')
+      say(`three steps without a question, ${Math.round(risky - start)} ms until the one about "Send"`)
     } else {
-      const result = act('Look at the note', [{ name: 'key', key: 'end' }, { name: 'key', key: 'home' }])
-      for (const words of ['Press End', 'Press Home']) {
-        await asked(words)
-        assert.deepEqual(await again(), [], 'A list without a look at the screen')
-        await press('#allow')
-      }
-      assert.equal((await result).data?.outcome, 'done')
-      say('without Tesseract every step still asks')
+      await eachAsks()
+      await openCard()
+      await press('#hubAlone')
+      await press('#hubClose')
+      await told(/approves each click/)
+      await eachAsks()
+      say('without Tesseract every step still asks, with each of the two switches')
     }
     assert.equal(await leave(), 0)
   } finally {
@@ -638,7 +709,7 @@ try {
   // Only a person can turn on Accessibility on a Mac.
   if (mac) await readText(program)
   else await write(program)
-  await list(program)
+  await fewerQuestions(program)
   if (windows) await update(program)
   if (!mac && !windows) await wayland(program)
   say('FreeDive works on this computer')

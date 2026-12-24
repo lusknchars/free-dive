@@ -253,6 +253,24 @@
   opacity: 1;
 }
 
+/* The user lets it click and type without a question, except before risky steps. This
+   dot is there all the time, so nobody forgets it. */
+.orb .alone {
+  display: none;
+  position: absolute;
+  z-index: 1;
+  top: -2px;
+  right: -2px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #14203a;
+  border-radius: 50%;
+  background: #ffb84d;
+}
+[data-alone] .orb .alone {
+  display: block;
+}
+
 /* The flash when an AI app takes a picture of the screen. */
 .orb::after {
   content: '';
@@ -291,7 +309,7 @@
 [data-mood='act'] .clouds {
   animation: pass 1.9s linear infinite;
 }
-/* It asks: a sunrise, and the ring shows the time that is left. */
+/* It asks: a sunrise and a ring. */
 #pill[data-mood='ask'] {
   --high: #fff0c2;
   --mid: #ffb84d;
@@ -875,7 +893,7 @@ kbd {
   width: 356px;
   max-width: 100%;
   min-height: 0;
-  max-height: 680px;
+  max-height: 760px;
   overflow: auto;
   padding: 17px 18px 14px;
   border-radius: 24px;
@@ -1111,7 +1129,8 @@ kbd {
   #panel {
     border: 1px solid CanvasText;
   }
-  #wave b {
+  #wave b,
+  .orb .alone {
     background: CanvasText;
   }
 }

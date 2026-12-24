@@ -5,7 +5,6 @@ import { setImmediate as tick } from 'node:timers/promises'
 import { loadConfig, selectModel } from '../desktop/config.mjs'
 import { executionSettings, nativePlanner, visualReviewer } from '../desktop/native-route.mjs'
 import { needsReview } from '../src/actions.mjs'
-import { canCountdown } from '../src/session.mjs'
 
 const config = loadConfig(devNull, {
   DEEPSEEK_API_KEY: 'key-deepseek',
@@ -29,43 +28,45 @@ const signal = new AbortController().signal
 
 test('native vision starts in fast Single and both continuous modes require manual desktop approval', () => {
   for (const brain of [undefined, 'dual']) {
-    const cfg = executionSettings({ ...desktop, brain, fastClicks: true, countdown: true }, config)
+    const cfg = executionSettings({ ...desktop, brain }, config)
     assert.equal(cfg.modelSlot, 'deepseek')
     assert.equal(cfg.brain, brain ?? 'single')
     assert.equal(cfg.speed, 'fast')
     assert(cfg.incremental && cfg.continuous)
     assert(!cfg.prelocate && !cfg.localOcr && !cfg.verifyGoal)
     assert(needsReview(click, cfg))
-    assert(!canCountdown(click, cfg))
   }
 })
 
-test('Dual cannot bypass review even with early execution disabled or legacy fast-click options', () => {
+test('Dual still needs a review with early execution disabled', () => {
   for (const change of [
     { continuous: false },
     { incremental: false },
     { instructions: 'Use French' },
     { speed: 'normal' },
   ]) {
-    const cfg = executionSettings(
-      { ...desktop, brain: 'dual', fastClicks: true, countdown: true, prelocate: true, ...change },
-      config,
-    )
-    assert(!cfg.continuous && !cfg.prelocate && !cfg.fastClicks && !cfg.countdown)
+    const cfg = executionSettings({ ...desktop, brain: 'dual', prelocate: true, ...change }, config)
+    assert(!cfg.continuous && !cfg.prelocate)
     assert(needsReview(click, cfg))
-    assert(!canCountdown(click, cfg))
   }
 })
 
-test('one yes for a list is off by default, needs the desktop and takes the place of free clicks', () => {
-  assert.equal(executionSettings(desktop, config).approveList, false)
-  const options = { ...desktop, continuous: false, fastClicks: true }
-  assert(executionSettings(options, config).fastClicks)
-  const cfg = executionSettings({ ...options, approveList: true }, config)
-  assert(cfg.approveList && !cfg.fastClicks)
-  assert(needsReview(click, cfg))
-  for (const change of [{ desktop: false }, { approveList: 'yes' }, { approveList: undefined }])
-    assert.equal(executionSettings({ ...options, approveList: true, ...change }, config).approveList, false)
+test('one yes for a list, and working without asking, are off by default and need the desktop', () => {
+  for (const name of ['approveList', 'onlyRisky']) {
+    assert.equal(executionSettings(desktop, config)[name], false)
+    for (const options of [
+      { ...desktop, [name]: true },
+      { ...desktop, brain: 'dual', [name]: true },
+      { mode: 'local', desktop: true, [name]: true },
+    ]) {
+      const cfg = executionSettings(options, config)
+      assert.equal(cfg[name], true)
+      // The click still counts as one that needs a yes. The session decides what covers it.
+      assert(needsReview(click, cfg))
+      for (const change of [{ desktop: false }, { [name]: 'yes' }, { [name]: 1 }, { [name]: undefined }])
+        assert.equal(executionSettings({ ...options, ...change }, config)[name], false)
+    }
+  }
 })
 
 test('advance capture needs explicit consent on a supported DeepSeek desktop', () => {

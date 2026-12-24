@@ -30,7 +30,7 @@ test('model OCR clicks bind to a unique observed label and cannot bypass approva
     const a = action(raw)
     assert.equal(a[ocrTarget], button.text)
     assert.equal(a.x, button.x)
-    assert.equal(needsReview(a, { desktop: true, fastClicks: true }), true)
+    assert.equal(needsReview(a, { desktop: true }), true)
     const [coords] = await modelClick([button], { name, x: button.x, y: button.y })
     assert.equal(coords[ocrTarget], button.text)
     await assert.rejects(modelClick([button], { name, x: 2, y: 3 }), /未找到/)
@@ -58,7 +58,7 @@ test('text planner asks for a fresh proposal after an ambiguous OCR click', asyn
   )
   assert.equal(calls, 2)
   assert.equal(click[ocrTarget], fieldLabel.text)
-  assert.equal(needsReview(click, { desktop: true, fastClicks: true }), true)
+  assert.equal(needsReview(click, { desktop: true }), true)
 })
 
 test('an OCR field edit keeps the binding and can follow a reviewed focus click without clicking again', async () => {
@@ -70,7 +70,7 @@ test('an OCR field edit keeps the binding and can follow a reviewed focus click 
   const plan = await textPlan(config, task, [field], controller.signal, send)
   assert.deepEqual(plan.map((step) => step.name), ['click', 'key', 'type'])
   assert.equal(plan[0][ocrTarget], field.text)
-  assert(plan.every((item) => needsReview(item, { desktop: true, fastClicks: true })))
+  assert(plan.every((item) => needsReview(item, { desktop: true })))
   const focusedTask = { ...task, history: [plan[0]], canVerifyGoal: () => true }
   const focused = await textPlan(config, focusedTask, [field], controller.signal, send)
   assert.deepEqual(focused.map((step) => step.name), ['key', 'type'])
@@ -112,7 +112,7 @@ test('takeover cancels a pending recheck even when the recognizer returns late',
     },
     () => {},
   )
-  Object.assign(session.config, { desktop: true, localOcr: true, fastClicks: true })
+  Object.assign(session.config, { desktop: true, localOcr: true })
   const pending = session.submit('click "Save draft" then type "draft"')
   await new Promise((resolve) => setImmediate(resolve))
   assert.equal(session.state.phase, 'review')

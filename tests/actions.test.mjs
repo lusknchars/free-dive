@@ -64,12 +64,22 @@ test('scroll, mark, needsReview, describe and toPoint handle boundary values', (
     shape: 'circle',
     color: 'blue',
   })
-  assert.equal(needsReview({ name: 'click', x: 1, y: 1 }, { desktop: true, fastClicks: true }), false)
-  assert.equal(
-    needsReview({ name: 'click', x: 1, y: 1, review: 'Check' }, { desktop: true, fastClicks: true }),
-    true,
-  )
-  assert.equal(needsReview({ name: 'type', text: 'hi' }, { desktop: true, fastClicks: true }), true)
+  // On the desktop every click and key needs a yes. The session decides what counts as one.
+  for (const a of [
+    { name: 'click', x: 1, y: 1 },
+    { name: 'type', text: 'hi' },
+    { name: 'key', key: 'tab' },
+    { name: 'scroll', dy: 100, review: 'Check' },
+  ]) {
+    assert.equal(needsReview(a, { desktop: true, onlyRisky: true }), true)
+    assert.equal(needsReview(a, { desktop: false }), false)
+  }
+  for (const a of [
+    { name: 'scroll', dy: 100 },
+    { name: 'move', x: 1, y: 1 },
+    { name: 'mark', x: 1, y: 1 },
+  ])
+    assert.equal(needsReview(a, { desktop: true }), false)
   assert.equal(describe({ name: 'scroll', dy: -100 }), '向上滚动')
   assert.deepEqual(toPoint({ x: 500, y: 500 }, { x: 100, y: 200, width: 1001, height: 501 }), {
     x: 600,

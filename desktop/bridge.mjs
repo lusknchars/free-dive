@@ -16,7 +16,8 @@ function authorized(req, expected) {
   return timingSafeEqual(digest(header.slice(7)), expected)
 }
 
-// The AI app that sends the request. The name is only shown to the user.
+// The AI app that sends the request. The user sees this name and answers for it. It is
+// no proof: any program that knows the token can give any name.
 function caller(req) {
   try {
     return { agent: plainName(decodeURIComponent(req.headers['x-freedive-agent'] ?? '')) }

@@ -64,11 +64,12 @@ function say(id, text, error = false) {
 }
 
 export function createHub(options) {
-  const { call, state, changed, connected, install, settings, practice, approveLists, handsFree } = options
+  const { call, state, changed, connected, install, settings, practice, approveLists, workAlone, handsFree } = options
   const card = $('hub')
   let agents = null // What the main process knows about the AI apps.
   let editing = false // The field for a key is open.
   let busy = false
+  let usesLists = false
   // Someone who knows the big window should hear where it went.
   let moved = false
 
@@ -268,9 +269,20 @@ export function createHub(options) {
         ? '麦克风保持打开，只等你说“FreeDive”。声音不会离开这台电脑。'
         : '先下载语音包（134 MB），然后开始聆听。声音不会离开这台电脑。',
     )
+    $('hubAlone').checked = now.alone
+    $('hubAloneNote').textContent = now.aloneNote
+    $('hubAloneHelp').hidden = !now.alone || !now.gap
+    $('hubAppsRule').textContent = t(
+      now.alone && !now.gap
+        ? '它可以使用这台电脑。第一步会先问你，之后只在有风险的步骤前询问。'
+        : '它可以使用这台电脑，操作前会先问你。',
+    )
+    // Without a question for most steps, there is no list to approve. The settings have this
+    // switch too, so the card only shows it to those who use it, and until the card closes.
+    $('hubLists').hidden = now.alone || !(usesLists ||= now.lists)
     $('hubList').checked = now.lists
     $('hubListNote').textContent = now.listNote
-    $('hubListHelp').hidden = !now.listGap
+    $('hubListHelp').hidden = !now.lists || !now.gap
     changed()
   }
   function open(part) {
@@ -280,7 +292,9 @@ export function createHub(options) {
       say('hubAppNote', '')
       say('hubKeyNote', '')
       loadApps()
-      if (state().lists) approveLists(true) // What was missing may be there by now.
+      // What was missing may be there by now.
+      if (state().alone) workAlone(true)
+      else if (state().lists) approveLists(true)
     }
     refresh()
     if (part === 'voice') $('hubVoice').scrollIntoView({ block: 'nearest' })
@@ -289,7 +303,7 @@ export function createHub(options) {
   function close() {
     if (card.hidden) return
     card.hidden = true
-    moved = editing = false
+    moved = editing = usesLists = false
     $('hubKey').value = ''
     changed()
   }
@@ -297,7 +311,9 @@ export function createHub(options) {
   $('hubVoiceGet').onclick = () => install()
   $('hubList').onchange = () => approveLists($('hubList').checked)
   $('hubFree').onchange = () => handsFree($('hubFree').checked)
-  $('hubListHelp').onclick = () => call('openHelp', en ? 'lists' : 'listsZh').catch(() => {})
+  $('hubAlone').onchange = () => workAlone($('hubAlone').checked)
+  for (const id of ['hubAloneHelp', 'hubListHelp'])
+    $(id).onclick = () => call('openHelp', en ? 'lists' : 'listsZh').catch(() => {})
   $('hubMore').onclick = () => settings()
   $('hubPractice').onclick = () => practice(false)
   $('hubOther').onclick = () => practice(true)

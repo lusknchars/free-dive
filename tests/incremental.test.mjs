@@ -15,7 +15,6 @@ const settings = {
   mode: 'vision',
   modelSlot: 'primary',
   desktop: true,
-  fastClicks: true,
   localOcr: true,
 }
 const { signal } = new AbortController()
@@ -171,7 +170,6 @@ test('a partial overlaps inference but only a matching final command can open de
   await flush()
   assert.equal(marks.at(-1).name, 'clearPreview')
   assert.equal(session.state.phase, 'review')
-  assert.equal(session.state.countdownMs, 0)
   assert.deepEqual(performed, [])
   session.review(session.state.id, true)
   await pending

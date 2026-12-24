@@ -245,7 +245,7 @@ We alternated the same two revisions on an isolated 1440 × 900 Linux X11 displa
 | DeepSeek Vision, baseline | 3,469 / 1,599 / 1,189 | 1,599 | 3/3 | 2/3 |
 | DeepSeek Vision, updated | 1,385 / 1,310 / 1,623 | 1,385 | 2/3 | 2/3 |
 
-These times include all proposals, including a wrong one. They stop when the review appears and exclude approval time. In three baseline runs a repeated action was blocked after the first successful click. In the last updated DeepSeek run there was no early request. The last observed partial differed from “Click Sunset” and the proposal was at (500, 440) for a button centered at (379, 546). The test withheld approval. The trace cannot distinguish an ASR error from a grounding error. After this comparison we also required manual confirmation for first-round incremental DeepSeek desktop clicks when an early proposal is unavailable. This guard prevents countdown approval. It cannot correct a misplaced target.
+These times include all proposals, including a wrong one. They stop when the review appears and exclude approval time. In three baseline runs a repeated action was blocked after the first successful click. In the last updated DeepSeek run there was no early request. The last observed partial differed from “Click Sunset” and the proposal was at (500, 440) for a button centered at (379, 546). The test withheld approval. The trace cannot distinguish an ASR error from a grounding error. After this comparison we also required manual confirmation for first-round incremental DeepSeek desktop clicks when an early proposal is unavailable. That kept such a click from the countdown approval FreeDive had at the time. It cannot correct a misplaced target.
 
 ### Earlier endpoint-only replay on Linux X11
 

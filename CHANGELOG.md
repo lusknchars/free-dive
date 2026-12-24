@@ -2,19 +2,39 @@
 
 FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive) 0.4.0 (commit `cc2df15`). This file lists what FreeDive changes. For earlier history, see the Open Skydive repository.
 
-## Unreleased · total hands-free
+## Unreleased · total hands-free, and fewer questions
+
+### Hands-free
 
 - **Nothing to touch any more.** Click the parachute once and switch on **Hands-free**. From then on, say “FreeDive” and what to do, such as “FreeDive, scroll down” or “FreeDive, click on Save”. For eight seconds after a command, the next one needs no name. This is off until you turn it on. [How it works](https://github.com/lusknchars/free-dive/blob/main/docs/getting-started.md#hands-free)
 - **Yes, no and stop work by voice.** The pill shows what to say. “Stop” works at once and never needs the name.
-- **What you say yourself is your yes.** FreeDive still asks before it clicks a button that sends, deletes, buys or confirms something, before passwords and dangerous lines in a terminal, and when it cannot tell what a button does. Every step from an AI app or an AI model asks as before.
-- **A word that only you can see.** Risky steps, and everything from an AI app, need “yes” and a word that the pill shows, such as “yes maple”. So a video, a phone call or an AI app cannot say yes for you. The word is not in the pictures that FreeDive gives to an AI app.
+- **What you say yourself is your yes.** FreeDive still asks before it clicks a button that sends, deletes, buys or confirms something, before passwords and dangerous lines in a terminal, and when it cannot tell what a button does. Every step from an AI app or an AI model asks as before, unless you turn on **Ask only before risky steps**.
+- **A word that only you can see.** Risky steps, and every question about an AI app, need “yes” and a word that the pill shows, such as “yes maple”. So a video, a phone call or an AI app cannot say yes for you. The word is not in the pictures that FreeDive gives to an AI app.
 - **It listens on your computer, and only for its name.** Everything else is dropped at once: it is not shown, saved or sent. The microphone button closes it, and a hidden pill or a locked screen does not listen.
 - **Quick, and light on the computer.** On a Mac with Apple silicon, FreeDive acts 0.45 to 0.66 seconds after the last word, and it uses about 5 % of one processor core while it waits. We measured this with computer voices.
 - **More ways to say it**, also without hands-free: “click on the Save button”, “open the File menu”, “hit the return key”, “undo that”.
+
+### Ask only before risky steps
+
+- **FreeDive can now work without asking, except before risky steps.** Click the parachute and switch on **Ask only before risky steps**. It then clicks and types by itself, for your own commands, for your AI model and for AI apps. This is off until you turn it on. [How it works](https://github.com/lusknchars/free-dive/blob/main/docs/getting-started.md#alone)
+- **These steps still ask every time:** sending, sharing, deleting, paying, passwords and codes, buttons that confirm something, dragging, and keys such as Enter that can do the same. FreeDive also asks when it cannot tell what is there, such as a button with only a picture.
+- **You see that it is on, and you can end it at once.** An orange dot on the pill shows it all the time. “Stop” or **Esc** ends a task, and moving the mouse pauses it.
+- **An AI app asks once before its first step.** It asks again after you say no, stop it or take over, and when you have gone to another window. No AI app and no voice can turn the switch on.
+- **It can click the wrong thing.** Nobody looks at the usual steps before they happen, so use it for work that you can undo.
+- **A question now always waits for you.** Before, with some choices under **All settings** and an AI model that sees pictures, a plain click ran 2.5 seconds after the question unless you stopped it. That is gone, and so is the old option **Click without asking me (risky)**. The new switch takes its place.
+- **A better look before each step.** This helps one yes for a whole list, too. A small cross or picture at the end of a name now counts as a button of its own, so it asks. And there are fewer needless questions: about a quarter fewer in our test with button names in 41 languages.
+- **One yes for a whole list has moved.** You find **Approve a whole list at once** under **All settings → Speech and action options**. The small card shows it only while it is on.
+
+### Fixes
+
 - **Clearer questions.** For a click by name, the pill now names the button it wants to click. Before, it showed only the position.
 - **No question left behind.** When an AI app took a step back at once, the pill could still show its question. Now it goes away.
+- **Menu names on Windows, Linux and Intel Macs.** In many menu bars the names stand close together, and FreeDive took them for one long name. Now “click File” finds its menu. Where large letters stand very close together, it can still miss.
+- **Small letters and colored buttons on Windows, Linux and Intel Macs.** Tesseract now gets the screen as sharp as it is, with dark letters on white. Before, it got a smaller picture, and on a full HD screen most small names were lost in it. In our test with made-up windows of 1920 × 1080 pixels, FreeDive now finds 268 of 276 names. Version 0.7.0 found 100. When FreeDive misses a name, it looks again, twice as close.
+- **White names on colored buttons, and menu names with dots.** On Windows, Linux and Intel Macs, “click Send” now also finds a white name on a colored button or in a thin colored bar. In our test with 43 public web pages, this finds 89 more of 1,277 short names. And on every system, “click Save As” finds “Save As...”.
+- **Fewer failed clicks after your yes.** Right before a click by name, FreeDive looks for the name once more, while the button already lights up under the pointer. On Windows, Linux and Intel Macs it often missed a name in a thin frame then, and the click could fail, as on “Yes” when Windows asks about replacing a file. Now it reads the name without the frame. In our test with 680 names on drawn buttons, this quick look finds 657. Version 0.7.0 found 111.
 
-Not tried yet: people's own voices with a real microphone, and hands-free on Windows and Linux machines.
+Not tried yet: people's own voices with a real microphone.
 
 ## 0.7.0 · one yes for a whole list
 

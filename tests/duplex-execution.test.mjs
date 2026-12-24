@@ -30,7 +30,7 @@ function setup(frames, batches, extra = {}) {
     },
     () => {},
   )
-  Object.assign(session.config, { mode: 'vision', quick: false, countdown: false })
+  Object.assign(session.config, { mode: 'vision', quick: false })
   return { session, actions, planned, stages, captures: () => captures }
 }
 
@@ -133,8 +133,9 @@ test('a click opening another window requires a fresh sample bound to the new fo
   const hold = Promise.withResolvers()
   const { session, planned, actions } = setup(['A', hold.promise, 'B', 'C'], [[first], [second]], {
     focusToken: () => focus,
+    stepRisk: async () => '',
   })
-  Object.assign(session.config, { desktop: true, fastClicks: true })
+  Object.assign(session.config, { desktop: true, onlyRisky: true })
   const pending = session.submit('Open a window and choose a tab')
   await tick()
   focus++
@@ -186,13 +187,14 @@ test('clicking into an inactive field replans text on the new window with a fres
     [[first, { name: 'type', text: 'stale' }], [text]],
     {
       focusToken: () => focus,
+      stepRisk: async (a) => (a.name === 'type' ? 'Check the text' : ''),
       perform(a) {
         actions.push(a)
         if (a.name === 'click') focus = 2
       },
     },
   )
-  Object.assign(session.config, { desktop: true, fastClicks: true })
+  Object.assign(session.config, { desktop: true, onlyRisky: true })
   const pending = session.submit('Update a title in the second window')
   await tick()
   assert.equal(session.state.phase, 'review')

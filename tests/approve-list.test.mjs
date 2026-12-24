@@ -13,7 +13,7 @@ const key = (name) => ({ name: 'key', key: name })
 
 // A session with a list option. `risks` has the reason for each risky step, as
 // describe() names it. `world` changes while the steps run.
-function start(t, { config = {}, countdownMs, ...host } = {}) {
+function start(t, { config = {}, ...host } = {}) {
   const pass = clock(t)
   const world = { front: 'Editor', risks: {}, done: [], asked: [], looks: [], secure: false }
   const risk = (a) => world.risks[a.name === 'locate' ? a.label : describe(a)] ?? ''
@@ -41,14 +41,12 @@ function start(t, { config = {}, countdownMs, ...host } = {}) {
     (state) => {
       if (state.phase === 'review') world.asked.push(state)
     },
-    { countdownMs },
   )
   session.config = {
     ...session.config,
     desktop: true,
     mode: 'vision',
     quick: false,
-    countdown: false,
     localOcr: true,
     speed: 'fast',
     approveList: true,
@@ -97,7 +95,7 @@ test('one yes covers a list, and its question shows every step', async (t) => {
   session.submitLocalCommand('click "Name" then type "Ann" then wait 200 then scroll down then press tab')
   assert.equal((await play()).phase, 'done')
   assert.equal(world.asked.length, 1)
-  const [{ text, steps, review, countdownMs }] = world.asked
+  const [{ text, steps, review }] = world.asked
   assert.equal(text, '执行这 4 步？')
   assert.deepEqual(
     steps.map((step) => [step.text, step.asks]),
@@ -108,7 +106,7 @@ test('one yes covers a list, and its question shows every step', async (t) => {
       ['按下 tab', false],
     ],
   )
-  assert.deepEqual([review, countdownMs], ['', 0])
+  assert.equal(review, '')
   assert.deepEqual([steps[0].x, steps[0].y], [5, 5])
   assert.deepEqual(marks, [['click', 4]])
   assert.deepEqual(world.done, ['点击 (5, 5)', '输入 “Ann”', '向下滚动', '按下 tab'])
@@ -213,16 +211,6 @@ test('a password field that appears while text is typed stops the typing', async
   assert.equal((await play()).phase, 'done')
 })
 
-test('switched on, it takes the place of clicks that never ask', async (t) => {
-  const { session, play, questions } = start(t, { config: { approveList: false, fastClicks: true } })
-  session.submitActions([click(1), click(2)])
-  assert.equal((await play()).phase, 'done')
-  assert.deepEqual(questions(), [])
-  session.setApproveList(true)
-  session.submitActions([click(1), click(2)])
-  assert.equal((await play()).phase, 'done')
-  assert.deepEqual(questions(), ['执行这 2 步？'])
-})
 
 test('taking over or switching the option off ends the yes', async (t) => {
   const { session, world, play, questions } = start(t, { config: { mode: 'local' } })
@@ -255,25 +243,31 @@ test('after a break the rest of a list needs a new yes', async (t) => {
   assert.deepEqual(questions(), ['执行这 3 步？', '执行这 2 步？'])
 })
 
-test('a click that looks risky never runs by itself while the option is on', async (t) => {
-  const { session, world, pass, questions } = start(t, {
-    config: { countdown: true },
-    countdownMs: 50,
-    async plan(task) {
-      task.observe({ hash: String(task.history.length) })
-      return task.history.length ? [{ name: 'done', text: 'OK' }] : [click(1)]
-    },
-  })
-  world.risks['点击 (1, 1)'] = reasons.delete
-  session.submit('Clean up')
-  await pass(500)
-  assert.deepEqual(world.done, [])
-  assert.deepEqual(questions(), [['点击 (1, 1)', reasons.delete]])
-  session.stop()
-  world.risks = {}
-  session.submit('Open the settings')
-  await pass(500)
-  assert.deepEqual(world.done, ['点击 (1, 1)'])
+test('a question waits for its answer, however long that takes', async (t) => {
+  for (const approveList of [true, false]) {
+    const { session, world, play, pass } = start(t, {
+      config: { approveList },
+      async plan(task) {
+        task.observe({ hash: String(task.history.length) })
+        return task.history.length ? [{ name: 'done', text: 'OK' }] : [click(1)]
+      },
+    })
+    for (const end of ['no', 'escape', 'takeOver', 'yes']) {
+      session.submit('Open the settings')
+      await pass(10_000)
+      assert.equal(session.state.phase, 'review')
+      assert.deepEqual(world.done, [], end)
+      if (end === 'yes') session.review(session.state.id, true)
+      else if (end === 'no') session.review(session.state.id, false)
+      else session[end]()
+      await pass(10)
+      if (end !== 'yes') assert.deepEqual(world.done, [], end)
+    }
+    assert.equal((await play()).phase, 'done')
+    assert.deepEqual(world.done, ['点击 (1, 1)'])
+    t.mock.reset()
+    t.mock.timers.reset()
+  }
 })
 
 test('a streamed plan is known as a whole before its question, and a new plan asks again', async (t) => {

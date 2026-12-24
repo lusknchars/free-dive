@@ -459,22 +459,33 @@ export class VoiceFlow {
     this.finalText = text
   }
 
+  // Until the next words, or the end of the sentence.
+  async #listen(signal) {
+    signal.throwIfAborted()
+    this.stage('following')
+    await new Promise((resolve, reject) => {
+      const abort = () => {
+        this.wake = null
+        reject(signal.reason)
+      }
+      this.wake = () => {
+        signal.removeEventListener('abort', abort)
+        resolve()
+      }
+      signal.addEventListener('abort', abort, { once: true })
+    })
+  }
+
+  // Without a question before each step, none may run while the user is still speaking.
+  async whole(signal) {
+    while (!this.closed && !this.ended) await this.#listen(signal)
+    signal.throwIfAborted()
+    if (this.closed) throw changed()
+  }
+
   async wait(signal, dispatch = false) {
-    while (!this.closed && !this.ended && (this.hold || (!dispatch && this.index >= this.ready))) {
-      signal.throwIfAborted()
-      this.stage('following')
-      await new Promise((resolve, reject) => {
-        const abort = () => {
-          this.wake = null
-          reject(signal.reason)
-        }
-        this.wake = () => {
-          signal.removeEventListener('abort', abort)
-          resolve()
-        }
-        signal.addEventListener('abort', abort, { once: true })
-      })
-    }
+    while (!this.closed && !this.ended && (this.hold || (!dispatch && this.index >= this.ready)))
+      await this.#listen(signal)
     signal.throwIfAborted()
     if (this.closed) throw changed()
     if (dispatch) return

@@ -129,8 +129,7 @@ async function launchDesktop(page, options) {
       settings.continuous &&
       settings.speed === 'fast' &&
       !!settings.prelocate === prelocate &&
-      !settings.countdown &&
-      !settings.fastClicks &&
+      !settings.onlyRisky &&
       !settings.localOcr &&
       !settings.verifyGoal &&
       !settings.guide,
@@ -222,7 +221,7 @@ async function review(page, i) {
   )
   stage('approval')
   const step = scene.steps[i]
-  const { point, id, countdown } = trace.reviews[index]
+  const { point, id } = trace.reviews[index]
   const pixel = point && toPoint(point, scene.bounds)
   const { label, box, onTarget, focus } = await measure(scene, step, pixel)
   report.steps.push({ label: step.label, proposal: pixel, target: box })
@@ -232,7 +231,6 @@ async function review(page, i) {
     pixel &&
     point.x <= 1000 &&
     point.y <= 1000 &&
-    countdown === 0 &&
     label === step.label &&
     onTarget &&
     focus &&

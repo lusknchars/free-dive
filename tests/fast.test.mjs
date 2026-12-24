@@ -167,7 +167,10 @@ test('a missing or expired offline follow-up never defaults to scrolling down', 
 })
 
 test('fast commands honor guide mode, separate click consent and stale approval IDs', async () => {
-  const { session, plans, actions } = harness({ guide: true })
+  const { session, plans, actions } = harness(
+    { guide: true },
+    { stepRisk: async (a) => (a.name === 'key' ? 'A key' : '') },
+  )
   await session.submit('click 10,20')
   assert.equal(session.state.phase, 'error')
   await session.submit('圈出 10,20')
@@ -176,9 +179,10 @@ test('fast commands honor guide mode, separate click consent and stale approval 
   const first = session.submit('click 10,20')
   assert.equal(session.state.phase, 'review')
   const stale = session.state.id
-  session.config.fastClicks = true
+  session.config.onlyRisky = true
   const second = session.submit('new tab')
   await first
+  await new Promise((resolve) => setImmediate(resolve))
   session.review(stale, true)
   assert.equal(session.state.phase, 'review')
   assert.equal(actions.length, 1)
@@ -202,10 +206,7 @@ test('quoted OCR targets stay local, require review, and fail closed on ambiguit
   assert.throws(() => quickPlan('click "  "', { ...desktop, localOcr: true }))
   const button = { text: 'Save; then close', x: 500, y: 500, width: 150, height: 40 }
   let labels = [button]
-  const { session, plans, actions } = harness(
-    { localOcr: true, fastClicks: true },
-    { locate: (a) => resolveLabel(a, labels) },
-  )
+  const { session, plans, actions } = harness({ localOcr: true }, { locate: (a) => resolveLabel(a, labels) })
   const task = session.submit('点击「Save; then close」')
   await new Promise((resolve) => setImmediate(resolve))
   assert.equal(session.state.phase, 'review')
@@ -224,7 +225,7 @@ test('takeover during a local click never replays it or sends it to the model on
   const hold = Promise.withResolvers()
   let clicks = 0
   const { session, plans } = harness(
-    { fastClicks: true },
+    {},
     {
       perform: () => {
         clicks++
@@ -233,6 +234,8 @@ test('takeover during a local click never replays it or sends it to the model on
     },
   )
   const pending = session.submit('click 500,500')
+  session.review(session.state.id, true)
+  await new Promise((resolve) => setImmediate(resolve))
   assert.equal(session.state.phase, 'running')
   session.takeOver()
   hold.resolve()
@@ -314,7 +317,7 @@ test('quoted desktop find skips planning, capture and OCR but requires two indep
     ['find then type "if; then cancel"', 'if; then cancel'],
   ]) {
     const { session, actions, plans } = harness(
-      { fastClicks: true, localOcr: true },
+      { localOcr: true },
       {
         locate() {
           throw Error('unexpected OCR')

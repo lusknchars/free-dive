@@ -37,19 +37,20 @@ let acting,
   spoken = '',
   spokenTimer,
   doing = '',
-  countdown = 0,
   lastSeen = { agent: '', at: -Infinity },
   launch,
   hub,
   desktopFromLaunch = false,
   probeVersion = 0,
   voiceState = 'idle',
-  hideTimer,
-  countdownTimer
-// One yes for a whole list of steps, if the user wants that. The main process knows it
-// only from this page, so no AI app can switch it on.
+  hideTimer
+// One yes for a whole list of steps, or no question at all except before risky steps, if
+// the user wants that. The main process knows it only from this page, so no AI app can
+// switch it on.
 let lists = !!native && localStorage.getItem('approveList') === 'yes'
-let listGap = '' // What this computer lacks for it, as the main process says.
+let alone = !!native && localStorage.getItem('onlyRisky') === 'yes'
+let gap = '' // What this computer lacks for both, as the main process says.
+const onlyRisky = () => alone && !gap // With a gap every step asks.
 // Hands-free: the microphone opens by itself and waits for the name of FreeDive.
 let free = !!native && localStorage.getItem('handsFree') === 'yes'
 let muted = '', // Who has closed the microphone: the 'user', or an 'error'.
@@ -60,11 +61,17 @@ let muted = '', // Who has closed the microphone: the 'user', or an 'error'.
   reopenTimer,
   sayTimer
 const always = () => free && cfg.desktop
-const listNotes = {
+const gapNotes = {
   reader: '这需要 Tesseract，一款读取屏幕文字的免费程序。在此之前，FreeDive 每一步都会先问你。',
   language: 'FreeDive 还看不懂这台电脑的语言，所以每一步仍会先问你。',
 }
-const listNote = () => t((lists && listNotes[listGap]) || '发送、删除、付款和密码仍会每次询问。')
+const listNote = () => t((lists && gapNotes[gap]) || '发送、删除、付款和密码仍会每次询问。')
+const aloneNote = () =>
+  t(
+    !alone
+      ? '开启后，它会直接点击和输入。发送、删除、付款、密码和回车等按键仍会询问。它可能点错。'
+      : (gapNotes[gap] ?? '小条上的橙色圆点表示已开启。它可能点错。按 Esc 或说“停”会立刻停止。'),
+  )
 const local = native
   ? null
   : new Session(
@@ -197,8 +204,6 @@ function captionText() {
 
 function render(state) {
   clearTimeout(hideTimer)
-  clearInterval(countdownTimer)
-  countdownTimer = null
   phase = state.phase
   asking = !!state.ask
   askWord = state.word || ''
@@ -264,24 +269,10 @@ function render(state) {
   $('review').hidden = !review
   $('resume').hidden = phase !== 'paused'
   $('dismiss').hidden = review || ['paused', 'running', 'thinking'].includes(phase)
-  countdown = review && state.countdownMs > 0 ? state.countdownMs : 0
   if (review) {
-    const ms = countdown
-    $('allow').textContent = t(state.ask ? '允许' : steps.length ? '全部允许' : ms ? '立即执行' : '确认执行')
+    $('allow').textContent = t(state.ask ? '允许' : steps.length ? '全部允许' : '确认执行')
     $('deny').textContent = t(state.ask ? '以后再说' : '取消')
-    if (ms) {
-      const deadline = performance.now() + ms
-      const tick = () => {
-        const left = Math.max(0.1, (deadline - performance.now()) / 1000).toFixed(1)
-        $('why').textContent = en
-          ? `Runs in ${left} s. Move the pointer or press Esc to cancel.`
-          : `${left} 秒后自动执行。移动鼠标或按 Esc 取消。`
-      }
-      tick()
-      countdownTimer = setInterval(tick, 100)
-    } else {
-      $('why').textContent = t(state.review || '请检查执行目标和内容。')
-    }
+    $('why').textContent = t(state.review || '请检查执行目标和内容。')
   }
   const brief =
     !state.report?.requests.length && ['done', 'idle'].includes(phase) && (state.brief || state.text?.length < 28)
@@ -322,18 +313,27 @@ $('steps').onscroll = fadeSteps
 function approveLists(on) {
   lists = on
   localStorage.setItem('approveList', on ? 'yes' : 'no')
-  if (on) cfg.fastClicks = false
-  sendLists()
-  hub?.refresh()
+  sendSwitch('approveList', on)
 }
-function sendLists() {
-  call('approveList', lists)
-    .then((gap) => {
-      listGap = gap || ''
-      hub?.refresh()
+function workAlone(on) {
+  alone = on
+  localStorage.setItem('onlyRisky', on ? 'yes' : 'no')
+  sendSwitch('onlyRisky', on)
+}
+function sendSwitch(name, on) {
+  call(name, on)
+    .then((lacks) => {
+      if (on) gap = lacks || ''
+      showSwitches()
       if (settingsOpen) notice()
     })
     .catch(report)
+  showSwitches()
+}
+// The card and the sign on the pill.
+function showSwitches() {
+  hub?.refresh()
+  pill.sync()
 }
 
 // The switch for hands-free. It needs the voice pack, so it fetches that first.
@@ -508,15 +508,23 @@ function notice() {
   incrementalOptions(model, desktop)
   $('advancedMode').textContent = $('continuous').checked ? t('语音分步执行') : ''
   const dual = !$('brainBox').hidden && $('brain').value === 'dual'
-  $('fastClicks').disabled = dual || $('continuous').checked
-  if ($('fastClicks').disabled) $('fastClicks').checked = false
-  $('fastBox').hidden = !desktop || $('guide').checked || $('fastClicks').disabled
-  $('listBox').hidden = $('listNote').hidden = !native || !desktop || $('guide').checked
+  $('aloneBox').hidden = $('aloneNote').hidden = !native || !desktop || $('guide').checked
+  $('aloneNote').textContent = aloneNote()
+  const risky = !$('aloneBox').hidden && $('onlyRisky').checked && !(alone && gap)
+  // Without a question for most steps, there is no list to approve.
+  $('listBox').hidden = $('listNote').hidden = $('aloneBox').hidden || $('onlyRisky').checked
   $('listNote').textContent = listNote()
+  $('agentsText').textContent = t(
+    onlyRisky()
+      ? '让 Claude、Cursor、Codex、VS Code 等 AI 应用通过 FreeDive 查看屏幕并操作电脑。第一步会先问你，之后只在有风险的步骤前询问。'
+      : '让 Claude、Cursor、Codex、VS Code 等 AI 应用通过 FreeDive 查看屏幕并操作电脑。点击和输入前仍会先问你。',
+  )
   $('freeBox').hidden = $('freeNote').hidden = !native || !desktop
   const parts = []
   if (dual && !$('guide').checked) parts.push(dualDisclosure(mode !== 'valen' && caps.fastDecider))
-  if (desktop && $('continuous').checked && !$('guide').checked) parts.push(t('边说边执行，点击需确认。'))
+  if (risky) parts.push(t('它会直接点击和输入，只在有风险的步骤前询问。它可能点错。'))
+  if (desktop && $('continuous').checked && !$('guide').checked)
+    parts.push(t(risky ? '边说边执行，有风险的步骤需确认。' : '边说边执行，点击需确认。'))
   if (desktop && $('guide').checked) parts.push(t('只在屏幕上标注，不点击或输入。1 秒内双按 Esc 退出。'))
   else if (desktop)
     parts.push(
@@ -602,12 +610,6 @@ function notice() {
         ? 'Runs against your local server with no API key required.'
         : '连接本机本地模型服务，无需 API 密钥。',
     )
-  if (!$('fastBox').hidden && $('fastClicks').checked)
-    parts.push(
-      en
-        ? 'Unreviewed clicks may submit or delete data. OCR clicks still require approval.'
-        : '免确认点击可能意外提交或删除数据。按 OCR 文字点击仍需确认。',
-    )
   if (!$('ocrBox').hidden && $('localOcr').checked)
     parts.push(
       en
@@ -667,7 +669,7 @@ function showSettings(desktop = cfg.desktop) {
   $('quick').checked = cfg.quick !== false
   $('modelHelp').hidden = !native || cfg.desktop
   $('settings').scrollTop = 0
-  $('fastClicks').checked = cfg.fastClicks
+  $('onlyRisky').checked = alone
   $('approveList').checked = lists
   $('handsFree').checked = free
   $('verifyGoal').checked = cfg.verifyGoal === true
@@ -755,18 +757,18 @@ async function listen(how) {
     if (studio.active) studio.close()
     return openSpeechSetup()
   }
-  const alone = how === 'free' // It opens by itself, and the pill keeps still.
-  if (!alone) hub?.close()
+  const byItself = how === 'free' // The pill keeps still then.
+  if (!byItself) hub?.close()
   openedAt = performance.now()
   $('mic').disabled = true
   $('home').disabled = true
   spoken = ''
   // The pill has its new size before the main process takes its first picture.
-  opening = !studio.active && !alone
+  opening = !studio.active && !byItself
   pill.sync()
   try {
     const inStudio = studio.active
-    const rate = await call('mic', inStudio ? 'studio' : how === 'free' ? 'free' : true)
+    const rate = await call('mic', inStudio ? 'studio' : byItself ? 'free' : true)
     if (settingsOpen || studio.active !== inStudio) return call('mic', false)
     if (rate && (await openMic(rate, pill.level))) {
       if (settingsOpen || studio.active !== inStudio) {
@@ -962,7 +964,7 @@ const pill = createPill({
     desktop: cfg.desktop,
     phase,
     id: reviewId,
-    countdown,
+    alone: onlyRisky() && cfg.desktop && !cfg.guide,
     compact: compactVoice,
     mic: (micOn && (!always() || awake)) || opening,
     ear: micOn && always() && !awake,
@@ -988,7 +990,8 @@ if (native) {
   document.querySelector('.traffic').hidden = false
   native.listen(event)
   caps = await call('boot', en ? 'en' : 'zh')
-  sendLists()
+  sendSwitch('approveList', lists)
+  sendSwitch('onlyRisky', alone)
   if (free) call('handsFree', true).catch(report)
   navigator.mediaDevices?.addEventListener('devicechange', () => {
     if (muted !== 'error') return
@@ -1224,6 +1227,7 @@ if (native) {
       }
     },
     practice: () => field.focus({ preventScroll: true }),
+    onlyRisky,
     agents() {
       if (!settingsOpen) showSettings()
       $('modelHelp').open = false
@@ -1234,13 +1238,24 @@ if (native) {
   })
   hub = createHub({
     call,
-    state: () => ({ caps, cfg, voiceState, free, lists, listNote: listNote(), listGap: lists && listGap }),
+    state: () => ({
+      caps,
+      cfg,
+      voiceState,
+      free,
+      alone,
+      aloneNote: aloneNote(),
+      lists,
+      listNote: listNote(),
+      gap,
+    }),
     changed: () => pill.sync(),
     connected,
     install: installVoice,
     settings: () => showSettings(),
     practice: (home) => openWindow(home).catch(report),
     approveLists,
+    workAlone,
     handsFree,
   })
   $('home').onclick = async () => {
@@ -1522,6 +1537,7 @@ $('apply').onclick = async () => {
     const choice = $('mode').value
     const verifyGoal = !$('verifyGoalBox').hidden && $('verifyGoal').checked
     const continuous = !verifyGoal && canRunSteps() && $('continuous').checked
+    if (!$('aloneBox').hidden && $('onlyRisky').checked !== alone) workAlone($('onlyRisky').checked)
     if (!$('listBox').hidden && $('approveList').checked !== lists) approveLists($('approveList').checked)
     if (!$('freeBox').hidden && $('handsFree').checked !== free) handsFree($('handsFree').checked)
     await call('configure', {
@@ -1537,10 +1553,8 @@ $('apply').onclick = async () => {
       speed: $('speed').value,
       instructions: $('instructions').value,
       guide: $('guide').checked,
-      fastClicks: !$('fastBox').hidden && $('fastClicks').checked,
       continuous,
       prelocate: continuous && canPrelocate() && $('prelocate').checked,
-      ...(continuous && { countdown: false }),
       verifyGoal,
       incremental: !verifyGoal && !$('incrementalBox').hidden && $('incremental').checked,
     })
@@ -1580,13 +1594,7 @@ function changeScope() {
 }
 $('mode').onchange = changeRoute
 for (const id of ['target', 'localOcr']) $(id).onchange = changeScope
-for (const id of ['brain', 'verifyGoal', 'quick']) $(id).onchange = notice
-// One yes for a list replaces clicks without any question, and the other way round.
-for (const [id, other] of [['fastClicks', 'approveList'], ['approveList', 'fastClicks']])
-  $(id).onchange = () => {
-    if ($(id).checked) $(other).checked = false
-    notice()
-  }
+for (const id of ['brain', 'verifyGoal', 'quick', 'onlyRisky', 'approveList']) $(id).onchange = notice
 $('instructions').oninput = notice
 $('guide').onchange = () => {
   $('continuous').checked = false
@@ -1608,7 +1616,7 @@ $('guideDesktop').onclick = () => {
   $('target').value = 'desktop'
   $('mode').value = 'local'
   $('guide').checked = true
-  $('localOcr').checked = $('fastClicks').checked = false
+  $('localOcr').checked = false
   $('modelHelp').open = false
   $('advanced').open = true
   notice()

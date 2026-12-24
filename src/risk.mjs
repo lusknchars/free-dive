@@ -1,28 +1,18 @@
 // Which steps a person approves one by one, even after one yes for a whole list.
 // All of this runs on the computer, and whatever has no clear meaning asks.
-import { caution, ocrTarget, staysInWindow } from './actions.mjs'
-import { cancel, plain, warnings, words } from './risk-words.mjs'
+import { caution, ocrTarget, reasons, staysInWindow } from './actions.mjs'
+import { cancel, doubts, innocent, plain, warnings, words } from './risk-words.mjs'
 
-// What the card says about a step that needs its own yes.
-export const reasons = {
-  pay: '可能会花钱',
-  delete: '可能会删除内容',
-  send: '可能会发送内容',
-  secret: '涉及密码或验证码',
-  confirm: '这会确认某件事',
-  unknown: 'FreeDive 看不出这里是什么',
-  moved: '这个位置已经变了',
-  window: '现在是另一个窗口',
-  key: '这个按键可能会发送、删除或确认',
-  drag: '拖动可能会移动或删除内容',
-}
+export { reasons }
 
 const special = { ß: 'ss', ø: 'o', ł: 'l', đ: 'd', ð: 'd', þ: 'th', æ: 'ae', œ: 'oe', ı: 'i', ς: 'σ' }
 
-// One spelling for "Löschen", "LÖSCHEN" and "loschen". Invisible characters go.
+// One spelling for "Löschen", "LÖSCHEN" and "loschen". Invisible characters go. "PIN"
+// in capitals is a secret number, and to "pin" a tab is not.
 function clean(text) {
   return String(text)
     .normalize('NFKC')
+    .replace(/(?<!\p{L})PIN(?!\p{Script=Latin})/gu, 'pincode')
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f\u0591-\u05c7\u0640\u064b-\u065f\u0670\u093c]|\p{Cf}/gu, '')
@@ -60,6 +50,9 @@ const blur = (text) =>
 // Scripts without spaces or capitals match inside a word too.
 const close =
   /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Devanagari}\p{Script=Thai}]/u
+// These have spaces, so in a sentence the end of one word and the start of the next
+// make no third one. In a short name a reader can miss a space or see one too many.
+const parted = /[\p{scx=Hangul}\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Devanagari}]/u
 const known =
   /[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Devanagari}\p{Script=Thai}]/u
 
@@ -70,12 +63,11 @@ function matcher(lists) {
   const inside = new Set()
   for (const entry of lists.join(', ').split(',')) {
     const word = entry.trim()
-    const name = clean(word)
-    const text = spaced(name)
+    const text = spaced(clean(word))
     if (!text) continue
     if (word.startsWith('=')) only.add(text)
-    else if (close.test(text)) inside.add(text.replaceAll(' ', ''))
-    else (word.endsWith('.') ? whole : start).add(text)
+    else if (word.endsWith('.')) whole.add(text)
+    else (close.test(text) ? inside : start).add(text)
   }
   const any = (set) => [...set].join('|') || '(?!)'
   const blurred = (set) => new Set([...set].map(blur))
@@ -92,18 +84,23 @@ function matcher(lists) {
   const exact = word(start, whole)
   const similar = word(blurred(start), blurred(whole))
   // A vowel sign after the last letter makes another Thai word: "ลบ" is no "ลบั้".
-  const within = new RegExp(`(?:${any(inside)})(?![\\u0e31\\u0e34-\\u0e3a\\u0e47-\\u0e4e])`, 'u')
+  const within = new RegExp(
+    `(?:${any(inside)})(?![\\u0e31\\u0e34-\\u0e3a\\u0e47-\\u0e4e])`.replaceAll(' ', ' ?'),
+    'u',
+  )
   const names = new Set([...only, ...[...only].map((text) => text.replaceAll(' ', ''))])
   return (raw) => {
     const text = spaced(raw)
-    const joined = text.replaceAll(' ', '')
+    const parts = text.split(' ')
+    const joined = parts.join('')
+    const short = parts.length < 5
     return (
       exact.test(text) ||
       similar.test(blur(raw)) ||
-      within.test(joined) ||
+      within.test(short || !parted.test(text) ? joined : text) ||
       names.has(text) ||
       names.has(joined) ||
-      pieces.test(joined)
+      ((short || parts.every((part) => [...part].length < 3)) && pieces.test(joined))
     )
   }
 }
@@ -111,6 +108,14 @@ function matcher(lists) {
 const groups = Object.entries(words).map(([group, lists]) => [group, matcher(lists)])
 const only = (...names) => groups.filter(([group]) => names.includes(group))
 const warned = matcher(warnings)
+const doubtful = matcher(doubts)
+const chance = new RegExp(
+  innocent
+    .split(',')
+    .map((name) => spaced(clean(name)).replaceAll(' ', ' ?'))
+    .join('|'),
+  'gu',
+)
 const harmlessNames = new Set(plain.split(',').map((word) => word.trim()))
 const cancels = cancel.split(',').map((word) => spaced(clean(word)))
 const cancelled = new RegExp(`^(?:${cancels.join('|')}) `, 'u')
@@ -124,7 +129,8 @@ const mixed =
   /\p{Script=Latin}[\p{Script=Cyrillic}\p{Script=Greek}]|[\p{Script=Cyrillic}\p{Script=Greek}]\p{Script=Latin}/u
 
 function match(raw, list) {
-  const group = list.find(([, test]) => test(raw))?.[0] ?? ''
+  const text = raw.replace(chance, ' ')
+  const group = list.find(([, test]) => test(text))?.[0] ?? ''
   return group === 'account' ? 'secret' : group
 }
 
@@ -134,13 +140,18 @@ function readable(text) {
   return letters.length > 1 && letters.every((c) => known.test(c)) && !mixed.test(text)
 }
 
+// What a reader makes of an icon or an empty checkbox in front of a name: "C) Star" and
+// "£7] Show the clock". With both of its brackets, "(£7)" is a price.
+const drawn = /^(?:\(?\p{L}{1,2}|[$€£¥]\s?\d{1,2})[\])](?:\s+|$)/u
+
 // The risk in the name of a button, a menu item or a link. '' means harmless.
 export function riskOf(text) {
   const raw = clean(text)
-  if (money.test(raw)) return 'pay'
+  const bare = raw.replace(drawn, '')
+  if (money.test(bare)) return 'pay'
   if (harmlessNames.has(spaced(raw))) return ''
   const twin = latin(raw)
-  const group = match(raw, groups) || (twin && match(twin, groups))
+  const group = match(raw, groups) || (bare !== raw && match(bare, groups)) || (twin && match(twin, groups))
   if (group) return group
   if (cancelled.test(spaced(raw) + ' ') && !cancels.includes(spaced(raw))) return 'delete'
   if (program.test(raw)) return 'confirm'
@@ -174,16 +185,35 @@ const answers = new Set([
 ])
 export function riskyQuestion(texts) {
   const lines = texts.map(clean)
-  if (lines.some((line) => warned(line))) return true
+  if (lines.some((line) => warned(line) || (doubtful(line) && match(line, asking)))) return true
   if (!lines.some((line) => answers.has(spaced(line)))) return false
   return lines.some((line) => /[?？؟;]\s*$/u.test(line) && match(line, asking))
 }
 
-// A field for a password, a card or a code is on the screen. The hashes and ids of
-// developers do not count: "2fa8d84" and "a5c0d4" contain such words by chance.
+// Is there a field for a password, a card or a code? `near` are the words around the
+// place where the text goes, and `far` is the rest of the screen, for the field with
+// the cursor can be anywhere. The hashes and ids of developers never count: "2fa8d84"
+// and "a5c0d4" contain such words by chance.
 const secrets = only('secret')
 const ids = /(?:\p{L}+\d+|\d+\p{L}+){2,}[\p{L}\d]*/gu
-export const secretWords = (texts) => texts.some((text) => !!match(clean(text).replace(ids, ' '), secrets))
+const secret = (text, list = secrets) => !!match(clean(text).replace(ids, ' '), list)
+
+// Far away, a label is short, and a sentence has to say more than one word of it: "enter
+// the code", "your password". So an article about passwords does not count, and neither
+// do lines of a program and names of files.
+const phrases = words.secret.join(', ').split(',')
+const inFull = [['secret', matcher(phrases.filter((entry) => !entry.includes('=') && entry.trim().includes(' ')))]]
+const code =
+  /(?<!=)={1,3}(?!=)|[{}`]|(?<![\p{L}\p{N}_$.])[a-z_$][\w$.]*\(|[!-~];\s*$|["'][\w.-]+["']\s*:|^\s*(?:\/\/|\/\*|#|--|<!--)|<\/?[a-z]/u
+const file = /[\p{L}\p{N}_./\\-]*\.[a-z][a-z0-9]{0,4}(?![\p{L}\p{N}_])/gu
+const wide = /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{Script=Thai}]/gu
+const isLong = (text) => spaced(text).split(' ').length + (text.match(wide)?.length ?? 0) / 4 > 9
+function label(text) {
+  if (code.test(text)) return false
+  const rest = text.replace(file, ' ')
+  return secret(rest, isLong(rest) ? inFull : secrets)
+}
+export const secretWords = (near, far = []) => near.some((text) => secret(text)) || far.some(label)
 
 function cardNumber(digits) {
   if (!/^\d{13,19}$/.test(digits)) return false

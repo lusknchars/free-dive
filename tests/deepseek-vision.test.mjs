@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { planDeepSeek } from '../desktop/deepseek-vision.mjs'
 import { instructions } from '../desktop/vision.mjs'
 import { Activity } from '../src/activity.mjs'
-import { canCountdown } from '../src/session.mjs'
 import { needsReview } from '../src/actions.mjs'
+import { ownRisk } from '../src/risk.mjs'
 
 const config = {
   deepseekKey: 'vision-only',
@@ -83,12 +83,13 @@ test('fast direct actions use a compact non-thinking prompt only for a single kn
 })
 
 test('a full image fallback cannot auto-click a mistranscribed first voice target', async () => {
-  const settings = { desktop: true, incremental: true, speed: 'fast', fastClicks: true, countdown: true }
+  const settings = { desktop: true, incremental: true, speed: 'fast', onlyRisky: true }
   const request = { ...task, goal: 'Click some set', voice: true, config: settings }
   const unchecked = () => reply('{"actions":[{"name":"click","x":500,"y":440}]}')
   const [click] = await planDeepSeek(config, request, image, signal, unchecked)
   assert.equal(needsReview(click, settings), true)
-  assert.equal(canCountdown(click, settings), false)
+  // Working without asking, it asks here all the same.
+  assert.equal(ownRisk(click), click.review)
   assert.match(click.review, /核对/)
   assert.deepEqual(await planDeepSeek(config, request, image, signal, () => reply()), actions)
   for (const changes of [

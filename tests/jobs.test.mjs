@@ -13,7 +13,7 @@ function desktop({ perform = async () => {}, config = {} } = {}) {
   const session = new Session({ perform, plan: async () => [] }, (state) =>
     states.push({ phase: state.phase, agent: jobs.follow(state, session.task) }),
   )
-  session.config = { ...session.config, desktop: true, countdown: false, ...config }
+  session.config = { ...session.config, desktop: true, ...config }
   const send = (list, agent = 'Claude Code', goal = 'Test') => jobs.begin(agent, goal, () => session.submitActions(list))
   const ended = async () => {
     for (let i = 0; i < 200 && !jobs.view().outcome; i++) await new Promise((r) => setTimeout(r, 5))

@@ -61,6 +61,21 @@ test('label runs match whole words on one line, never parts of words or weak rea
   assert.deepEqual(labelRuns(tsv(row('Title', 263, 41, 90, 40, 30)), 'Title'), [])
 })
 
+test('the strip may show the dots, the icon and the lost space of a name', () => {
+  const runs = (label, ...rows) => labelRuns(tsv(...rows), label).map((o) => [o.left, o.right])
+  const save = row('Save', 100, 40, 72, 22)
+  const dots = row('As...', 182, 40, 60, 22)
+  assert.deepEqual(runs('Save As', save, dots), [[100, 242]])
+  assert.deepEqual(runs('Save', save, dots), [])
+  // The very same name counts more than one with dots.
+  const same = [row('Save', 100, 90, 72, 22, 92, 2), row('As', 182, 90, 30, 22, 92, 2)]
+  assert.deepEqual(runs('Save As', save, dots, ...same), [[100, 212]])
+  // Each look can take the same icon for another sign. The name is there once.
+  assert.deepEqual(runs('@ Forms', row('©', 100, 40, 22, 22), row('Forms', 132, 40, 90, 22)), [[132, 222]])
+  assert.deepEqual(runs('Sign up', row('Signup', 100, 40, 110, 22)), [[100, 210]])
+  assert.deepEqual(runs('…', row('»', 100, 40, 12, 22)), [])
+})
+
 test('gray conversion keeps alpha opaque and channels equal', () => {
   assert.deepEqual([...grayscale(Buffer.from([228, 132, 53, 0, 255, 255, 255, 255]))], [138, 138, 138, 255, 255, 255, 255, 255])
 })
@@ -113,6 +128,17 @@ test('a label that became a part of a longer name is not confirmed', async () =>
   // The next menu name is further away than a space, and an icon has no letters.
   assert.deepEqual(await read(row('Edit', 60, 30, 60, 22), save, row('View', 290, 30, 70, 22)), near)
   assert.deepEqual(await read(row('»', 150, 30, 10, 22), save), near)
+})
+
+test('a name in a narrow menu bar is confirmed at its place, a word of a longer name is not', () => {
+  // The menu bar of Mousepad on Ubuntu, at three times the size.
+  const bar = tsv(row('File', 33, 84, 99, 48), row('Edit', 189, 84, 117, 48), row('Sea', 360, 84, 102, 48))
+  assert.deepEqual(labelRuns(bar, 'File'), [{ left: 33, top: 84, right: 132, bottom: 132 }])
+  assert.deepEqual(labelRuns(bar, 'Edit'), [{ left: 189, top: 84, right: 306, bottom: 132 }])
+  // Typewriter fonts have wide spaces.
+  const button = tsv(row('Don’t', 300, 120, 105, 27), row('Save', 432, 120, 84, 27))
+  assert.deepEqual(labelRuns(button, 'Save'), [])
+  assert.equal(labelRuns(button, 'Don’t Save').length, 1)
 })
 
 // A screen with one name on it, and everything that was read from it.

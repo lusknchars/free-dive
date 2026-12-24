@@ -28,6 +28,9 @@ const RESTING = 40
 // and does not wait longer than this for it.
 const STILL = 80
 const PATIENCE = 600
+// A window that comes to the front this soon after a person's click or key is where that
+// person works now (ms). A program needs longer to open than a window.
+const BRINGS = 3000
 
 export class Control {
   constructor(platform, panel, callbacks, adapter, os = process.platform) {
@@ -40,6 +43,8 @@ export class Control {
     this.pressed = -Infinity // when a key went down in FreeDive's own window
     this.rest = null // where the pointer was at the last click there
     this.movedAt = -Infinity // when a person last moved the mouse
+    this.workedAt = -Infinity // when a person last clicked or typed in another app
+    this.working = null // the window that person works in, until FreeDive does something
     const open = adapter ?? { darwin: openMac, linux: openX11, win32: openWindows }[os]
     if (!open) throw Error('此系统暂不支持控制桌面')
     this.driver = open(platform, this.display)
@@ -105,6 +110,8 @@ export class Control {
     const unexpected = moved && !synthetic && !this.rest
     const down = current.buttons && !prior.buttons && !this.held
     const typing = current.typing && !inPanel
+    if ((down && !onPanel) || typing) this.workedAt = performance.now()
+    if (id && !inPanel && performance.now() - this.workedAt < BRINGS) this.working = id
     if (unexpected || (down && !onPanel) || typing) {
       this.events.user({ onPanel, changedFocus: (down && !onPanel) || typing })
     }
@@ -191,6 +198,12 @@ export class Control {
       return
     }
     if (cfg.guide) throw Error('仅标注模式不能控制鼠标和键盘')
+    // Scrolling and moving the pointer never ask, so they do not open the window that a
+    // person works in for the next click.
+    if (a.name !== 'scroll' && a.name !== 'move') {
+      this.workedAt = -Infinity
+      this.working = null
+    }
     // A key that pressed Approve comes up here first, not in the other app.
     while (performance.now() - this.pressed < 1000) await delay(10, signal)
     if (a.name === 'key' || a.name === 'type') {

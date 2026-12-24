@@ -203,7 +203,7 @@ try {
           if (op !== 'layout')
             window.calls.push(data === undefined ? { op } : typeof data === 'object' ? { op, ...data } : { op, data })
           if (op === 'openPill') window.receive('configured', { ...settings, desktop: true })
-          if (op === 'approveList') return data ? window.lacks : ''
+          if (op === 'approveList' || op === 'onlyRisky') return data ? window.lacks : ''
           if (op === 'mic') return data ? 16000 : window.receive('endMic')
           if (op === 'installVoice') return { voice: window.download }
           if (op === 'boot') return caps
@@ -273,7 +273,7 @@ try {
       { text: '按下 enter', asks: true },
       ...Array.from({ length: 5 }, (_, i) => ({ text: `点击 (${i + 1}, 1)`, asks: i > 3, x: i + 1, y: 1 })),
     ]
-    const question = { phase: 'review', text: '执行这 8 步？', review: '', countdownMs: 0 }
+    const question = { phase: 'review', text: '执行这 8 步？', review: '' }
     await emit('state', { ...question, id: 7, steps, agent: 'Claude' })
     await $('#allow:enabled').waitFor()
     assert.equal(await $('#status').innerText(), 'Claude  ·  Do these 8 steps?')
@@ -321,37 +321,41 @@ try {
     assert.equal(await drag('#steps'), 1, 'a short list has nothing to scroll, so a press moves the pill')
     await emit('state', { phase: 'idle' })
 
-    // The switch in the small card works at once.
+    // The switch is in the settings. There it only counts with Apply.
+    const saved = () => page.evaluate(() => localStorage.getItem('approveList'))
+    const apply = async (on) => {
+      await emit('hub')
+      assert.equal(await $('#hubLists').isVisible(), !on)
+      await $('#hubMore').click()
+      await $('#advanced summary').click()
+      assert.equal(await $('#approveList').isChecked(), !on)
+      assert(await $('#listNote').isVisible())
+      await calls()
+      await $('#approveList').setChecked(on)
+      assert.deepEqual(await switches(), [])
+      await $('#apply').click()
+      const applied = await calls()
+      assert.deepEqual(applied.map((o) => o.op).filter((op) => op !== 'pause'), ['approveList', 'configure'])
+      assert.equal(applied.find((o) => o.op === 'approveList').data, on)
+      assert.equal(await saved(), on ? 'yes' : 'no')
+    }
+    await apply(true)
+    // Those who use it also have it in the small card. There it works at once, both ways.
     await emit('hub')
-    assert.equal(await $('#hubList').isChecked(), false)
+    assert(await $('#hubList').isChecked())
     await calls()
+    await $('#hubList').uncheck()
+    assert.deepEqual([await switches(), await saved()], [[false], 'no'])
     await $('#hubList').check()
-    assert.deepEqual(await switches(), [true])
-    assert.equal(await page.evaluate(() => localStorage.getItem('approveList')), 'yes')
-    // The one in the settings shows the same, and only counts with Apply.
-    await $('#hubMore').click()
-    await $('#advanced summary').click()
-    assert(await $('#approveList').isChecked())
-    assert(await $('#listNote').isVisible())
-    await $('#fastClicks').check()
-    assert.equal(await $('#approveList').isChecked(), false, 'only one of the two can be on')
-    await $('#approveList').check()
-    assert.equal(await $('#fastClicks').isChecked(), false)
-    await $('#approveList').uncheck()
-    assert.deepEqual(await switches(), [])
-    await $('#apply').click()
-    const applied = await calls()
-    assert.deepEqual(applied.map((o) => o.op).filter((op) => op !== 'pause'), ['approveList', 'configure'])
-    assert.equal(applied.find((o) => o.op === 'approveList').data, false)
-    assert.equal(await page.evaluate(() => localStorage.getItem('approveList')), 'no')
+    assert.deepEqual([await switches(), await saved()], [[true], 'yes'])
     // On a computer that lacks something for it, the note says so and leads to the guide.
     const plain = 'Sending, deleting, paying and passwords still ask every time.'
     const note = $('#hubListNote')
-    await emit('hub')
     assert.equal(await note.innerText(), plain)
     assert(await $('#hubListHelp').isHidden())
+    await $('#hubClose').click()
     await page.evaluate(() => (window.lacks = 'reader'))
-    await $('#hubList').check()
+    await emit('hub')
     await $('#hubListHelp').waitFor()
     assert.match(await note.innerText(), /^This needs Tesseract, .+ FreeDive asks before each step\.$/)
     await calls()
@@ -362,8 +366,8 @@ try {
     await emit('hub')
     await $('#hubListHelp').waitFor({ state: 'hidden' })
     assert.equal(await note.innerText(), plain)
-    await $('#hubList').uncheck()
     await $('#hubClose').click()
+    await apply(false)
     // Marks alone need no yes, so there is nothing to choose.
     await emit('hub')
     await $('#hubMore').click()
@@ -373,6 +377,134 @@ try {
     assert(await $('#listNote').isHidden())
     console.log('list of steps OK')
     await page.close()
+  }
+  // Without asking, except before risky steps: off until the user turns it on, and the
+  // pill shows all the time that it is on.
+  const checkAlone = async (lang) => {
+    const en = lang === 'en'
+    const { page, view, emit, calls } = await openPill(lang, { stored: { approveList: 'yes' }, voice: true })
+    const $ = (selector) => page.locator(selector)
+    const switches = async () =>
+      (await calls()).filter((o) => ['approveList', 'onlyRisky'].includes(o.op)).map((o) => `${o.op} ${o.data}`)
+    const saved = () => page.evaluate(() => localStorage.getItem('onlyRisky'))
+    const sign = () => $('#config .alone').isVisible()
+    const shot = async (name) => {
+      if (!process.env.FREEDIVE_SCREENSHOTS) return
+      await page.waitForTimeout(name === 'off' ? 2000 : 300)
+      await page.screenshot({ path: process.env.FREEDIVE_SCREENSHOTS + '/alone-' + name + '-' + lang + '.png' })
+    }
+    const before = await calls()
+    const first = (op) => before.findIndex((o) => o.op === op)
+    assert.deepEqual(before[first('onlyRisky')], { op: 'onlyRisky', data: false })
+    assert(first('onlyRisky') < first('openPill'), 'the pill has to start with the right setting')
+    assert.equal(await sign(), false)
+
+    // The switch in the small card works at once, and takes the place of the one for lists.
+    const note = $('#hubAloneNote')
+    const off = await (async () => {
+      await emit('hub')
+      return note.innerText()
+    })()
+    assert.match(off, en ? /^It then clicks and types by itself\. Sending, .+ still ask\./ : /仍会询问/)
+    assert.equal(await $('#hubAlone').isChecked(), false)
+    assert(await $('#hubLists').isVisible())
+    await shot('off')
+    await calls()
+    await $('#hubAlone').check()
+    assert.deepEqual([await switches(), await saved()], [['onlyRisky true'], 'yes'])
+    assert.match(await note.innerText(), en ? /^The orange dot on the pill means this is on\./ : /橙色圆点/)
+    assert(await $('#hubLists').isHidden())
+    assert(await $('#hubAloneHelp').isHidden())
+    assert.match(await $('#hubAppsRule').innerText(), en ? /asks before its first step, then only before risky ones/ : /第一步会先问你/)
+    await shot('on')
+    await $('#hubClose').click()
+
+    // The sign is there at rest, while it is open, while it works and while it asks.
+    await view('rest')
+    assert(await sign())
+    assert.match(await $('#config').getAttribute('title'), en ? /Ask only before risky steps$/ : /只在有风险的步骤前询问$/)
+    await shot('rest')
+    await emit('pill', { hover: true })
+    await view('bar')
+    assert(await sign())
+    await shot('bar')
+    await emit('pill', { hover: false })
+    for (const state of [
+      { phase: 'running', text: '点击 “Next”', kind: 'click', agent: 'Claude' },
+      { phase: 'review', id: 5, text: '点击 “Send”', review: '可能会发送内容', agent: 'Claude' },
+      { phase: 'paused', text: '已由你接管' },
+      { phase: 'done', text: '已完成' },
+    ]) {
+      await emit('state', state)
+      await page.waitForTimeout(350)
+      assert(await sign(), `the sign is missing: ${state.phase}`)
+      await shot(state.phase)
+    }
+    await emit('state', { phase: 'idle' })
+
+    // The settings show the same. A change there counts with Apply.
+    await emit('hub')
+    await $('#hubMore').click()
+    await $('#advanced summary').click()
+    assert(await $('#onlyRisky').isChecked())
+    assert(await $('#listBox').isHidden())
+    const disclosure = en ? 'It clicks and types without asking, except before risky steps.' : '它会直接点击和输入，只在有风险的步骤前询问。'
+    const words = () => $('#settings').innerText()
+    assert((await words()).includes(disclosure))
+    await $('#aloneBox').scrollIntoViewIfNeeded()
+    await shot('settings')
+    await calls()
+    await $('#onlyRisky').uncheck()
+    assert(await $('#listBox').isVisible())
+    assert(!(await words()).includes(disclosure))
+    assert.deepEqual([await switches(), await saved()], [[], 'yes'])
+    await $('#apply').click()
+    const applied = await calls()
+    assert.deepEqual(applied.map((o) => o.op).filter((op) => op !== 'pause'), ['onlyRisky', 'configure'])
+    assert.equal(applied.find((o) => o.op === 'onlyRisky').data, false)
+    assert(!('onlyRisky' in applied.find((o) => o.op === 'configure')), 'only the switch itself may turn it on')
+    assert.equal(await saved(), 'no')
+    assert.equal(await sign(), false)
+
+    // Where the screen cannot be checked, every step asks. The card says so, and no sign shows.
+    await page.evaluate(() => (window.lacks = 'reader'))
+    await emit('hub')
+    await $('#hubAlone').check()
+    await $('#hubAloneHelp').waitFor()
+    assert.match(await note.innerText(), en ? /^This needs Tesseract, .+ FreeDive asks before each step\.$/ : /Tesseract/)
+    assert.match(await $('#hubAppsRule').innerText(), en ? /It asks you first\.$/ : /操作前会先问你。$/)
+    await shot('gap')
+    await calls()
+    await $('#hubAloneHelp').click()
+    assert.deepEqual(await calls(), [{ op: 'openHelp', data: en ? 'lists' : 'listsZh' }])
+    await $('#hubClose').click()
+    assert.equal(await sign(), false)
+    // What was missing is there by now, so it looks again when the card opens.
+    await page.evaluate(() => (window.lacks = ''))
+    await emit('hub')
+    await $('#hubAloneHelp').waitFor({ state: 'hidden' })
+    assert(await sign())
+    // As a guide it only marks, and nothing asks.
+    await $('#hubMore').click()
+    await $('#advanced summary').click()
+    await $('#guide').check()
+    assert(await $('#aloneBox').isHidden())
+    assert(await $('#aloneNote').isHidden())
+    await page.keyboard.press('Escape')
+    // Off works at once.
+    await emit('hub')
+    await calls()
+    await $('#hubAlone').uncheck()
+    assert.deepEqual([await switches(), await saved(), await sign()], [['onlyRisky false'], 'no', false])
+    assert.equal(await note.innerText(), off)
+    await page.close()
+
+    // The next start remembers it.
+    const next = await openPill(lang, { stored: { onlyRisky: 'yes' } })
+    assert.deepEqual((await next.calls()).filter((o) => o.op === 'onlyRisky'), [{ op: 'onlyRisky', data: true }])
+    assert(await next.page.locator('#config .alone').isVisible())
+    if (en) console.log('without asking OK')
+    await next.page.close()
   }
   // Hands-free: the microphone opens by itself, and only the user keeps it closed.
   const checkHandsFree = async (lang) => {
@@ -409,7 +541,7 @@ try {
     assert.deepEqual(await calls(), [{ op: 'wake' }])
 
     // A question says how to answer it, in one line that is there in full.
-    const question = { phase: 'review', review: '可能会发送内容', countdownMs: 0 }
+    const question = { phase: 'review', review: '可能会发送内容' }
     const say = async (text) => {
       await $('#say').getByText(text, { exact: true }).waitFor()
       const fits = await $('#say').evaluate((el) => {
@@ -534,6 +666,8 @@ try {
     checkReason,
     checkClicks,
     checkList,
+    () => checkAlone('en'),
+    () => checkAlone('zh'),
     () => checkHandsFree('en'),
     () => checkHandsFree('zh'),
     checkFreeSwitch,

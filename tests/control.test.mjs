@@ -227,6 +227,55 @@ test('Control tells the driver what a person does in the window of FreeDive', (t
   assert.equal(own, personal.length)
 })
 
+test('Control knows the window that a person has gone to, until FreeDive clicks or types', async (t) => {
+  const pass = clock(t)
+  const { state, control } = harness(t)
+  const see = (front, change) => {
+    state.sample = { ...state.sample, ...change }
+    state.foreground = front
+    control.observe()
+    return control.working
+  }
+  const run = async (a) => {
+    const step = control.perform(a, { guide: false, speed: 'fast' }, new AbortController().signal)
+    await pass(200)
+    await step
+    return control.working
+  }
+  // This one has come up by itself.
+  assert.equal(see(11), null)
+  // These come up after a click, also a moment later, or after a key.
+  assert.equal(see(11, { buttons: 1 }), 11)
+  assert.equal(see(12, { buttons: 0 }), 12)
+  await pass(2900)
+  assert.equal(see(13), 13)
+  await pass(200)
+  assert.equal(see(14), 13)
+  assert.equal(see(14, { typing: true }), 14)
+  // A click on the pill is an answer and no work in another window.
+  see(14, { typing: false })
+  await pass(3000)
+  assert.equal(see(15, { x: 450, y: 50, buttons: 1 }), 14)
+  see(15, { x: 200, y: 200, buttons: 0 })
+  // Nor is the pill a window to work in.
+  see(14, { typing: true })
+  state.panelFocused = true
+  assert.equal(see(77, { typing: false }), 14)
+  Object.assign(state, { panelFocused: false, foreground: 14 })
+
+  // Scrolling and moving never ask, so they must not hide where the person is.
+  assert.equal(await run({ name: 'scroll', dy: 100 }), 14)
+  assert.equal(await run({ name: 'move', x: 300, y: 300 }), 14)
+  for (const step of [{ name: 'click', x: 300, y: 300 }, { name: 'key', key: 'tab' }, { name: 'type', text: 'Ann' }]) {
+    see(14, { typing: true })
+    see(14, { typing: false })
+    assert.equal(control.working, 14)
+    assert.equal(await run(step), null)
+    // Nor does a window that opens after that step count as the person's.
+    assert.equal(see(16), null)
+  }
+})
+
 test('A hand that rests on the mouse after a click on Approve does not take over', (t) => {
   const { state, control } = harness(t)
   const move = (x, y) => {

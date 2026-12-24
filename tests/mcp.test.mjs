@@ -338,9 +338,11 @@ test('Loopback bridge enforces Bearer auth and routes annotate/act/submit/stop t
       perform: async (a) => performed.push(a),
       plan: async () => [],
     },
-    () => {},
+    (state) => {
+      if (state.phase === 'review') session.review(state.id, true)
+    },
   )
-  session.config = { ...session.config, desktop: true, fastClicks: true }
+  session.config = { ...session.config, desktop: true }
 
   assert.throws(() =>
     session.submitActions([
@@ -363,7 +365,7 @@ test('Loopback bridge enforces Bearer auth and routes annotate/act/submit/stop t
     },
     () => {},
   )
-  slowSession.config = { ...slowSession.config, desktop: true, fastClicks: true }
+  slowSession.config = { ...slowSession.config, desktop: true }
   const run = slowSession.submitActions([
     { name: 'move', x: 100, y: 100 },
     { name: 'click', x: 100, y: 100 },

@@ -104,7 +104,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   await emit('voiceToggle')
   assert(
     await page.evaluate(() =>
-      window.calls.every((op) => ['boot', 'approveList', 'anchors', 'installVoice'].includes(op)),
+      window.calls.every((op) => ['boot', 'approveList', 'onlyRisky', 'anchors', 'installVoice'].includes(op)),
     ),
   )
   await $('launchStart').click()
@@ -113,9 +113,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert.equal(await $('launchKey').inputValue(), '')
   assert(!(await page.evaluate(() => JSON.stringify(localStorage).includes('dummy-local-fixture'))))
   const applied = await page.evaluate(() => window.applied)
-  assert(
-    applied.incremental && applied.desktop && applied.continuous && !applied.fastClicks && !applied.countdown,
-  )
+  assert(applied.incremental && applied.desktop && applied.continuous)
   assert.equal(applied.prelocate, false)
   assert.equal(applied.brain, 'dual')
   assert.equal(applied.modelSlot, 'deepseek')
@@ -186,7 +184,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   const continuousNote = await $('continuousNote').innerText()
   assert.match(
     continuousNote,
-    lang === 'en' ? /Desktop clicks still need your approval/ : /桌面点击仍需你确认/,
+    lang === 'en' ? /Risky steps on the desktop always ask you first/ : /桌面上有风险的步骤总会先问你/,
   )
   assert.match(continuousNote, lang === 'en' ? /not undone automatically/ : /不会自动撤销/)
   assert.match(continuousNote, /then/)
@@ -386,7 +384,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert.match(prelocateNote, lang === 'en' ? /microphone sends one screenshot/ : /打开麦克风.*一张截图/)
   assert.match(
     prelocateNote,
-    lang === 'en' ? /same model.*charges.*30 seconds.*approval/ : /同一模型.*费用.*30 秒.*确认/,
+    lang === 'en' ? /same model.*charges.*30 seconds.*never clicks/ : /同一模型.*费用.*30 秒.*不会点击/,
   )
   assert.equal(await $('prelocate').isChecked(), false)
   await $('prelocate').check()
@@ -414,13 +412,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert.equal(await $('prelocate').isChecked(), false)
   await $('mode').selectOption('deepseek')
   await $('continuous').uncheck()
-  await $('brain').selectOption('dual')
-  assert(await $('fastClicks').isHidden())
-  await $('brain').selectOption('single')
-  await $('fastClicks').check()
   await $('continuous').check()
-  assert(await $('fastClicks').isHidden())
-  assert.equal(await $('fastClicks').isChecked(), false)
   await $('prelocate').check()
   await $('continuous').uncheck()
   assert(await $('prelocate').isHidden())
@@ -431,8 +423,6 @@ export async function checkIncrementalUI(browser, origin, lang) {
   const consent = await page.evaluate(() => window.applied)
   assert(consent.continuous && consent.incremental && consent.desktop)
   assert(consent.prelocate && !consent.localOcr)
-  assert.equal(consent.fastClicks, false)
-  assert.equal(consent.countdown, false)
   assert.equal(consent.modelSlot, 'deepseek')
   assert.equal(consent.speed, 'fast')
   await $('prompt').focus()

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readBoxes, mergeBoxes, resolveLabel } from '../desktop/ocr.mjs'
+import { readBoxes, matchingLabels, mergeBoxes, resolveLabel } from '../desktop/ocr.mjs'
 import { screenRows, resolveTextActions, textPlan } from '../desktop/text-model.mjs'
 import { caution } from '../src/actions.mjs'
 
@@ -9,6 +9,71 @@ const sample =
 test('OCR groups adjacent words and scales to the model viewport', () => {
   assert.deepEqual(readBoxes(sample), [{ text: 'Save note', x: 259, y: 658, width: 99, height: 23 }])
   assert.throws(() => readBoxes(''))
+})
+
+// Tesseract's words of one line, on a screen of 1280 × 800 pixels.
+const oneLine = (...words) =>
+  ['1\t1\t0\t0\t0\t0\t0\t0\t1280\t800\t-1\t', ...words.map(([text, ...place]) => `5\t1\t1\t1\t1\t1\t${place.join('\t')}\t96\t${text}`)].join('\n')
+const found = (label, boxes) => matchingLabels(label, boxes).map(({ text, x, y }) => [text, x, y])
+test('the names in a menu bar are found, however close together they stand', () => {
+  // The menu bar of Mousepad on Ubuntu, as it was read there.
+  const boxes = readBoxes(
+    oneLine(['File', 11, 28, 33, 16], ['Edit', 63, 28, 39, 16], ['Search', 120, 9, 69, 35], ['View', 208, 10, 49, 34],
+      ['Document', 276, 29, 109, 15], ['Help', 403, 28, 45, 20]),
+  )
+  assert.deepEqual(boxes.map((b) => b.text), ['File Edit Search View Document Help'])
+  assert.deepEqual(found('file', boxes), [['File', 21, 45]])
+  assert.deepEqual(found('Search', boxes), [['Search', 121, 33]])
+  assert.deepEqual(found('Document', boxes), [['Document', 258, 46]])
+  assert.deepEqual(resolveLabel({ label: 'Edit', gesture: 'click' }, boxes).x, 64)
+  // The whole line is still one label, and a whole label comes before a part of one.
+  assert.equal(found('File Edit Search View Document Help', boxes).length, 1)
+  assert.deepEqual(found('File', [...boxes, { text: 'File', x: 700, y: 500, width: 30, height: 20 }]), [['File', 700, 500]])
+  assert.throws(() => resolveLabel({ label: 'Close', gesture: 'click' }, boxes))
+})
+test('a name is found with every kind of apostrophe', () => {
+  for (const there of ['Don’t save', "Don't save", 'Don‘t save', 'Don`t save', 'Don´t save'])
+    for (const said of ["don't save", 'Don’t Save'])
+      assert.equal(matchingLabels(said, [{ text: there, x: 1, y: 1, width: 9, height: 9 }]).length, 1, there)
+  assert.equal(matchingLabels('dont save', [{ text: 'Don’t save', x: 1, y: 1, width: 9, height: 9 }]).length, 0)
+})
+test('a name is found without the dots, the icon and the space that nobody says', () => {
+  const at = (text, i) => ({ text, x: 100 * i + 50, y: 500, width: 50, height: 20 })
+  const hits = (said, ...there) => matchingLabels(said, there.map(at)).map((b) => b.text)
+  assert.deepEqual(hits('save as', 'Save', 'Save As...', 'Save all'), ['Save As...'])
+  assert.deepEqual(hits('Save as…', 'Save As'), ['Save As'])
+  assert.deepEqual(hits('your name', 'Your name:'), ['Your name:'])
+  assert.deepEqual(hits('sign up', 'Signup', 'Sign in'), ['Signup'])
+  assert.deepEqual(hits('forms', '@ Forms', 'Formats'), ['@ Forms'])
+  // The very same name comes first, and two that differ only in this are two.
+  assert.deepEqual(hits('save as', 'Save As...', 'Save as'), ['Save as'])
+  assert.deepEqual(hits('open', 'Open…', '> Open'), ['Open…', '> Open'])
+  assert.throws(() => resolveLabel({ label: 'open', gesture: 'click' }, ['Open…', '> Open'].map(at)))
+  // A sign is only itself, and one more word is another name.
+  assert.deepEqual(hits('+', '-', '+', '»'), ['+'])
+  assert.deepEqual(hits('…', '>', '»', ''), [])
+  assert.deepEqual(hits('save', 'Save as', 'Save 2', 'Saved', 'Don’t save'), [])
+})
+test('a large screen full of small text keeps its last names', () => {
+  const line = (i) => `5\t1\t${i}\t1\t1\t1\t100\t${i * 4}\t40\t3\t96\tName${i}`
+  const rows = Array.from({ length: 300 }, (_, i) => line(i + 1))
+  const boxes = readBoxes(['1\t1\t0\t0\t0\t0\t0\t0\t1920\t1300\t-1\t', ...rows].join('\n'))
+  assert.equal(boxes.length, 300)
+  assert.equal(matchingLabels('Name300', mergeBoxes(boxes, [])).length, 1)
+})
+test('a word of a longer name is never taken for a name', () => {
+  const never = (name, ...words) => {
+    const boxes = readBoxes(oneLine(...words))
+    assert.deepEqual(boxes.map((b) => b.text), [words.map((o) => o[0]).join(' ')])
+    assert.deepEqual(found(name, boxes), [], words.map((o) => o[0]).join(' '))
+  }
+  // A usual font, one with room between its letters, and two typewriter fonts.
+  never('Save', ['Don’t', 100, 40, 38, 12], ['Save', 143, 40, 34, 12])
+  never('Save', ['Don’t', 100, 40, 48, 12], ['Save', 157, 40, 41, 12])
+  never('Save', ['Don’t', 100, 40, 35, 9], ['Save', 144, 40, 28, 9])
+  never('of', ['one', 5, 66, 36, 11], ['loaf', 58, 61, 48, 16], ['of', 122, 61, 23, 16], ['bread', 162, 61, 61, 16])
+  // Without a high letter there is no telling.
+  never('no', ['no', 100, 40, 18, 9], ['moon', 136, 40, 50, 9])
 })
 test('resolved references stay bound to the observed controls', () => {
   const targets = { t0: readBoxes(sample)[0] }

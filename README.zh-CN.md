@@ -18,7 +18,7 @@
   <br><sub>真实的小条，背景为纯色。其中的指令是为展示每一步而编的示例。</sub>
 </p>
 
-> **下一个版本，代码已就绪：完全免手操作。** 说“FreeDive，向下滚动”，它就会去做。同意、拒绝和停止也都用说的，打开一个开关后，什么都不用碰。[使用方法](docs/getting-started.zh-CN.md#hands-free)
+> **下一个版本，代码已就绪：完全免手操作。** 说“FreeDive，向下滚动”，它就会去做。同意、拒绝和停止也都用说的，打开一个开关后，什么都不用碰。[使用方法](docs/getting-started.zh-CN.md#hands-free) 再打开另一个开关，FreeDive 会自己点击和输入，[只在有风险的步骤前询问](docs/getting-started.zh-CN.md#alone)。
 >
 > **0.7.0 新功能：** 一次同意即可执行[整个步骤列表](docs/getting-started.zh-CN.md#lists)，需要你自己打开。发送、删除、付款和密码仍会每次询问。0.6.1 让按名称点击最快提速到两倍，0.6.0 带来了悬浮小条、[一行命令接入任意 AI 智能体](#agents)和深色界面。[更新内容](CHANGELOG.md) · [升级方法](docs/packaging.md#update)
 >

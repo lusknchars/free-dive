@@ -13,7 +13,8 @@ FreeDive opens as a small pill at the bottom of your screen. The first time, thi
 | Type a request | Press **Control+Space**, type, press Enter. Pointing at the pill opens it too. |
 | Talk | Click the pill and speak. This needs the free [speech pack](#speech), once. |
 | Touch nothing at all | Turn on [hands-free](#hands-free) and just say its name. |
-| Say yes or no | FreeDive shows each step first. Click **Approve** or **Cancel**. One yes can also cover [a whole list](#lists). |
+| Say yes or no | FreeDive shows each step first. Click **Approve** or **Cancel**. |
+| Get fewer questions | Let it ask [only before risky steps](#alone), or say one yes for [a whole list](#lists). |
 | Pause | Move the mouse. **Resume** goes on. |
 | Stop | Press **Esc**. Press it twice within one second to put the pill away. |
 | Bring the pill back | Press **Control+Space**, or click the FreeDive icon in the menu bar (Mac) or next to the clock (Windows and Linux). |
@@ -42,8 +43,8 @@ Your voice starts a command, answers the questions of FreeDive and stops it. Tur
 
 <img src="media/free-en.png" width="448" alt="The pill asks: Claude, Click “Send”. This can send something. Say “yes maple” or “no”. The buttons are Cancel and Approve.">
 
-- **What you say is your yes.** Your own command runs without a second question. FreeDive still asks before it clicks a button that sends, deletes, buys or confirms something, before passwords and dangerous lines in a terminal, and when it cannot tell what a button does. It also asks about every step that an AI app or an AI model suggests.
-- **Some answers need a word that only you can see.** For risky steps, and for everything from an AI app, the pill shows a word. Say both, for example “yes maple”. A video, a phone call or somebody in the next room does not know that word. “No” and “stop” always work alone.
+- **What you say is your yes.** Your own command runs without a second question. FreeDive still asks before it clicks a button that sends, deletes, buys or confirms something, before passwords and dangerous lines in a terminal, and when it cannot tell what a button does. It also asks about every step that an AI app or an AI model suggests, unless you turn on [Ask only before risky steps](#alone).
+- **Some answers need a word that only you can see.** For risky steps, and for every question about an AI app, the pill shows a word. Say both, for example “yes maple”. A video, a phone call or somebody in the next room does not know that word. “No” and “stop” always work alone.
 - **It listens only for its name.** The microphone stays open while the pill is on the screen. Your computer does the listening, without the internet. Whatever is not meant for FreeDive is dropped at once: it is not shown, saved or sent. On a Mac, the orange dot at the top of the screen shows that the microphone is open.
 - **You can close its ears.** Click the microphone button in the pill, or put the pill away. On a locked screen it does not listen either.
 
@@ -57,11 +58,40 @@ Your voice starts a command, answers the questions of FreeDive and stops it. Tur
 - To click a button by its name, FreeDive has to read the screen. On Windows, Linux and Macs with an Intel chip this needs [Tesseract](packaging.md#tesseract), as it does without hands-free.
 - On a Mac with Apple silicon it acts about half a second after your last word, and it uses about 5 % of one processor core while it waits. We measured this with computer voices, not with people yet.
 
+<a id="alone"></a>
+
+### Ask only before risky steps
+
+*This comes with the version after 0.7.0. If you want it now, [run FreeDive from source](../README.md#build).*
+
+FreeDive asks before every click and before it types. With this switch, it does the usual steps by itself and asks only before the risky ones. That holds for your own commands, for your [AI model](#model) and for [AI apps](mcp.md). It is off until you turn it on: click the parachute, then switch on **Ask only before risky steps**. An orange dot on the pill shows that it is on.
+
+| FreeDive does this by itself | It still asks before this |
+| --- | --- |
+| Clicking on menus, tabs, fields and buttons such as “Settings” or “Save” | Clicking on something that sends, shares, deletes, buys or confirms |
+| Typing into a field | Typing passwords and codes, and typing over a whole text |
+| Keys such as Tab, the arrows, Ctrl+C and Ctrl+S | Enter, Space, Delete and other keys that can send or delete something |
+| Scrolling and moving the pointer | Dragging |
+| | Anything it does not recognize, such as a button with only a picture |
+
+- **An AI app asks once before its first step.** After your yes, it goes on by itself. It asks again when you have gone to another window, and after you say no, stop it, take over with the mouse or give FreeDive a command of your own.
+- **FreeDive looks before it clicks or types.** It reads the words at that place, on your computer, and decides by them.
+- **You stay in charge.** “Stop” or **Esc** ends it at once. Moving the mouse pauses it.
+- **With [hands-free](#hands-free), nothing is left to touch.** Your voice starts the work, and it answers the few questions that are left.
+
+**What to know before you turn it on**
+
+- **It can click the wrong thing.** An AI can misread a picture, and nobody looks at the usual steps before they happen. Use it for work that you can undo.
+- FreeDive goes by the words on the screen. It knows the risky ones in 36 languages, but a button with a misleading name can still fool it.
+- On a page with a password field, it asks before it types into the other fields, too. It cannot tell for sure where the cursor is.
+- It has to read the screen, just as [one yes for a whole list](#lists) does. If Tesseract or your language is missing, FreeDive asks before each step as usual, and the switch says so.
+- Only you can turn it on, with a click in FreeDive. No AI app and no voice can.
+
 <a id="lists"></a>
 
 ### One yes for a whole list of steps
 
-FreeDive asks before every click and before it types. For longer jobs, one yes can cover a whole list. This is off until you turn it on: click the parachute, then switch on **Approve a whole list at once**.
+FreeDive asks before every click and before it types. For longer jobs, one yes can cover a whole list. This is off until you turn it on: click the parachute, then **All settings → Speech and action options**, switch on **Approve a whole list at once** and click **Apply**.
 
 <img src="media/list-en.png" width="448" alt="The pill shows five numbered steps from Claude Code and asks: Do these 5 steps? The last one, Click Send, is marked: asks again. The buttons are Cancel and Approve all.">
 
@@ -76,7 +106,7 @@ Read the list, then click **Approve all** or **Cancel**. Such a list comes from 
 - FreeDive goes by the words on the screen. It knows the risky ones in 36 languages, but a button with a misleading name can still fool it. Use this for work that you can undo.
 - It has to read the screen. A Mac with Apple silicon does that by itself. Other computers need [Tesseract](packaging.md#tesseract), a free program. On Debian and Ubuntu it normally comes with FreeDive, on Windows and Macs with an Intel chip you install it once. Without it, FreeDive asks before each step as usual, and the switch says so.
 - If your computer is set to a language with letters of its own, such as Chinese, Russian or Arabic, name that language in the [settings file](packaging.md#settings-file) with `FREEDIVE_OCR_LANG`, for example `FREEDIVE_OCR_LANG=eng+rus`. Until then, FreeDive asks before each step.
-- Your own AI model looks at the screen again after a step or two, so it still asks more often.
+- Your own AI model looks at the screen again after a step or two, so it still asks more often. For that, there is [Ask only before risky steps](#alone). While that one is on, this option is hidden, because it is not needed.
 
 ## 2. Edit a poster offline
 
@@ -127,7 +157,7 @@ When goal checks are enabled, the app can verify favorite, unfavorite and reset 
 
 ## 5. Use it from an AI app
 
-Claude Code, Cursor, ChatGPT & Codex and other AI apps can use FreeDive as their eyes and hands. Click the parachute and choose your app, or give it [one line](mcp.md#one-line). It asks before it looks at your screen, and you approve every click. [MCP guide](mcp.md)
+Claude Code, Cursor, ChatGPT & Codex and other AI apps can use FreeDive as their eyes and hands. Click the parachute and choose your app, or give it [one line](mcp.md#one-line). It asks before it looks at your screen, and you approve every click, unless you turn on [one yes for a whole list](#lists) or [Ask only before risky steps](#alone). [MCP guide](mcp.md)
 
 <a id="speech"></a>
 

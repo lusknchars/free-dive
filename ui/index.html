@@ -222,17 +222,18 @@
           <p id="incrementalNote"></p>
           <div id="continuousBox" hidden>
             <label class="setting" for="continuous">逐句执行<input type="checkbox" id="continuous" autocomplete="off" aria-describedby="continuousNote"></label>
-            <p id="continuousNote">用“然后”“接着”或“then”分隔步骤。你还在说时，应用可以先执行明确的画布操作、屏幕标注和滚动指令。桌面点击仍需你确认。已执行的操作不会自动撤销。</p>
+            <p id="continuousNote">用“然后”“接着”或“then”分隔步骤。你还在说时，应用可以先执行明确的画布操作、屏幕标注和滚动指令。桌面上有风险的步骤总会先问你。已执行的操作不会自动撤销。</p>
             <div id="prelocateBox" hidden>
               <label class="setting" for="prelocate">提前定位屏幕控件<input type="checkbox" id="prelocate" autocomplete="off" aria-describedby="prelocateNote"></label>
-              <p id="prelocateNote">打开麦克风时，即使还没说话，也会将所选范围的一张截图发给同一模型，可能产生 API 费用。控件位置在本机缓存约 30 秒。实际点击仍需你确认。</p>
+              <p id="prelocateNote">打开麦克风时，即使还没说话，也会将所选范围的一张截图发给同一模型，可能产生 API 费用。控件位置在本机缓存约 30 秒。这本身不会点击。</p>
             </div>
           </div>
         </div>
         <label class="setting" id="quickBox" for="quick" hidden>本地快捷指令<input type="checkbox" id="quick" checked></label>
         <label class="setting" id="ocrBox" for="localOcr" hidden>本地文字定位<input type="checkbox" id="localOcr"></label>
         <label class="setting" for="guide">只标注，不操作<input type="checkbox" id="guide"></label>
-        <label class="setting" id="fastBox" hidden for="fastClicks">允许普通单击免确认<input type="checkbox" id="fastClicks"></label>
+        <label class="setting" id="aloneBox" hidden for="onlyRisky">只在有风险的步骤前询问<input type="checkbox" id="onlyRisky" autocomplete="off" aria-describedby="aloneNote"></label>
+        <p id="aloneNote" hidden></p>
         <label class="setting" id="listBox" hidden for="approveList">一次批准整个步骤列表<input type="checkbox" id="approveList" aria-describedby="listNote"></label>
         <p id="listNote" hidden>发送、删除、付款和密码仍会每次询问。</p>
         <label class="setting" id="verifyGoalBox" hidden for="verifyGoal">用决策模型核对任务结果<input type="checkbox" id="verifyGoal"></label>
@@ -241,7 +242,7 @@
       </details>
       <details id="agentsBox" hidden>
         <summary>AI 应用与智能体 (MCP)<span id="agentsState"></span></summary>
-        <p class="agentsText">让 Claude、Cursor、Codex、VS Code 等 AI 应用通过 FreeDive 查看屏幕并操作电脑。点击和输入前仍会先问你。</p>
+        <p class="agentsText" id="agentsText">让 Claude、Cursor、Codex、VS Code 等 AI 应用通过 FreeDive 查看屏幕并操作电脑。点击和输入前仍会先问你。</p>
         <label class="setting" for="agentsOn">允许 AI 应用使用 FreeDive<input type="checkbox" id="agentsOn"></label>
         <p id="agentsStatus" role="status"></p>
         <p class="agentsHead" id="agentsHead">一键添加</p>
@@ -281,13 +282,18 @@
         <div class="hubRow"><h3><label for="hubFree">完全免手操作</label></h3><input type="checkbox" id="hubFree" autocomplete="off" aria-describedby="hubFreeNote"></div>
         <p id="hubFreeNote" role="status">麦克风保持打开，只等你说“FreeDive”。声音不会离开这台电脑。</p>
       </section>
+      <section>
+        <div class="hubRow"><h3><label for="hubAlone">只在有风险的步骤前询问</label></h3><input type="checkbox" id="hubAlone" autocomplete="off" aria-describedby="hubAloneNote"></div>
+        <p id="hubAloneNote" role="status"></p>
+        <button id="hubAloneHelp" class="hubLink" hidden>怎么设置</button>
+      </section>
       <section id="hubVoice" hidden>
         <div class="hubRow"><h3>语音输入</h3><button id="hubVoiceGet" class="hubGo"></button></div>
         <p id="hubVoiceNote" role="status"></p>
       </section>
       <section>
         <h3>接入你的 AI 应用</h3>
-        <p>它可以使用这台电脑。点击和输入前会先问你。</p>
+        <p id="hubAppsRule">它可以使用这台电脑，操作前会先问你。</p>
         <div class="hubChips"><span id="hubApps"></span><button id="hubCopy"><i data-icon="plug"></i>其他应用</button></div>
         <p id="hubAppNote" role="status" hidden></p>
       </section>
@@ -310,7 +316,7 @@
         <p id="hubConsent"></p>
         <button id="hubOther" class="hubLink">Ollama、LM Studio 或其他服务</button>
       </section>
-      <section>
+      <section id="hubLists" hidden>
         <div class="hubRow"><h3><label for="hubList">一次批准整个步骤列表</label></h3><input type="checkbox" id="hubList" aria-describedby="hubListNote"></div>
         <p id="hubListNote" role="status">发送、删除、付款和密码仍会每次询问。</p>
         <button id="hubListHelp" class="hubLink" hidden>怎么设置</button>
@@ -366,6 +372,7 @@
                 <path class="tick" d="m12 20.6 5.6 5.6L28.4 14.6" pathLength="100"/>
               </svg>
               <i data-icon="tune"></i>
+              <span class="alone"></span>
             </button>
             <span id="wave" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></span>
             <span id="caption" aria-hidden="true"><span></span></span>

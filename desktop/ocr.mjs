@@ -42,6 +42,34 @@ export function tesseractEnv(env = process.env) {
 
 let tesseract
 
+// How wide a gap must be to stand between two names, and not between two words of one
+// name: wider than a capital letter is high, and than one and a half letters. Without a
+// high letter there is no telling. Where all letters are about equally wide, it may be a
+// typewriter font with its wide spaces, so the gap must be two letters wide.
+function nameGap(words) {
+  const letters = (o) => [...o.text].length
+  const all = (count) => words.reduce((sum, o) => sum + count(o), 0)
+  const letter = all((o) => o.w) / all(letters)
+  const wide = words.filter((o) => letters(o) > 1).map((o) => o.w / letters(o))
+  if (Math.max(...wide) < Math.min(...wide) * 1.3) return letter * 2
+  const high = words.filter((o) => /[\p{Lu}\p{N}bdfhklt]/u.test(o.text)).map((o) => o.h)
+  return Math.max(Math.min(...high) * 1.1, letter * 1.5)
+}
+
+// Parts the words of a line wherever the gap is wide.
+function parts(words, wide) {
+  const runs = []
+  for (const word of words) {
+    const prev = runs.at(-1)?.at(-1)
+    if (prev && word.x - prev.x - prev.w <= wide(prev)) runs.at(-1).push(word)
+    else runs.push([word])
+  }
+  return runs
+}
+
+// Enough for a large screen full of small text.
+const mostLabels = 400
+
 // Local OCR reduces a frame to labeled boxes. Nothing from the child process
 // is persisted, and the model cannot supply a command or a file path.
 export function readBoxes(tsv) {
@@ -89,20 +117,17 @@ export function readBoxes(tsv) {
       height: Math.round(((bottom - top) * 1000) / height),
     }
   }
-  const boxes = []
-  for (const words of groups.values()) {
-    let run = []
-    for (const word of words) {
-      const prev = run.at(-1)
-      if (prev && word.x - prev.x - prev.w > Math.max(18, prev.h * 1.8)) {
-        boxes.push(box(run))
-        run = []
-      }
-      run.push(word)
-    }
-    if (run.length) boxes.push(box(run))
+  // The names in a menu bar can stand so close together that they look like one label.
+  function label(words) {
+    const gap = nameGap(words)
+    const names = parts(words, () => gap)
+    const whole = box(words)
+    if (names.length > 1) whole.names = names.map(box)
+    return whole
   }
-  return boxes.slice(0, 160)
+  return [...groups.values()]
+    .flatMap((words) => parts(words, (prev) => Math.max(18, prev.h * 1.8)).map(label))
+    .slice(0, mostLabels)
 }
 
 // Sparse text finds table cells and placeholders. Automatic page layout
@@ -111,11 +136,15 @@ export function readBoxes(tsv) {
 export function mergeBoxes(sparse, page) {
   const overlaps = (a, b) =>
     Math.abs(a.x - b.x) * 2 < a.width + b.width && Math.abs(a.y - b.y) * 2 < a.height + b.height
-  return [...sparse, ...page.filter((b) => !sparse.some((a) => overlaps(a, b)))].slice(0, 160)
+  return [...sparse, ...page.filter((b) => !sparse.some((a) => overlaps(a, b)))].slice(0, mostLabels)
 }
 
-export async function recognize(image, signal, language = 'eng') {
-  const [sparse, page] = await Promise.all(['11', '3'].map((mode) => scan(image, signal, language, mode)))
+// `clear` is a better picture of the same screen, just for reading (sharp.mjs).
+export async function recognize(image, signal, language = 'eng', clear = null) {
+  const bytes = clear ?? Buffer.from(image.slice(image.indexOf(',') + 1), 'base64')
+  const [sparse, page] = await Promise.all(
+    ['11', '3'].map(async (mode) => readBoxes(await readTsv(bytes, signal, language, mode))),
+  )
   return mergeBoxes(sparse, page)
 }
 
@@ -153,10 +182,6 @@ export function createOcrReader(read = recognize, ttl = 3500) {
   return { scan, recall, clear }
 }
 
-async function scan(image, signal, language, mode) {
-  return readBoxes(await readTsv(Buffer.from(image.slice(image.indexOf(',') + 1), 'base64'), signal, language, mode))
-}
-
 export function readTsv(bytes, signal, language, mode) {
   signal.throwIfAborted()
   if (!/^[a-zA-Z0-9_+]{2,60}$/.test(language)) throw Error('Invalid OCR language')
@@ -184,11 +209,27 @@ export function readTsv(bytes, signal, language, mode) {
   })
 }
 
-const cleanText = (text) => text.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
+// “Don’t save” is written with several signs that look the same.
+const cleanText = (text) => text.replace(/[’‘ʼ`´]/g, "'").normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
 
+// Nobody says the dots of "Save As…", or the icon in front of a name that was read as a
+// sign: "@ Home". And readers lose a space now and then.
+const spoken = (text) =>
+  cleanText(text)
+    .replace(/^(?:[^\p{L}\p{N}\s]{1,3} )+|(?: ?[.:]+| [^\p{L}\p{N}\s]{1,3})+$/gu, '')
+    .replaceAll(' ', '')
+
+// The very same name counts most, and then a whole label more than a part of one.
 export function matchingLabels(label, labels) {
-  const name = cleanText(label)
-  return labels.filter((b) => cleanText(b.text) === name)
+  const parts = labels.flatMap((b) => b.names ?? [])
+  for (const plain of [cleanText, spoken]) {
+    const name = plain(label)
+    for (const group of [labels, parts]) {
+      const found = name ? group.filter((b) => plain(b.text) === name) : []
+      if (found.length) return found
+    }
+  }
+  return []
 }
 
 // Hovering a menu item or button often paints it as light text on a strong
@@ -208,9 +249,8 @@ export function nearRect({ x, y }, label, width, height) {
 // with another word right beside it is a part of a longer name: the “Save” in
 // “Don’t Save” does not count. Signs beside it are only icons.
 export function labelRuns(tsv, label) {
-  const name = cleanText(label)
-  const joined = (a, b, space) =>
-    a && b && [a, b].every((o) => /[\p{L}\p{N}]/u.test(o.text)) && b.x - a.x - a.w < space
+  const said = (o) => /[\p{L}\p{N}]/u.test(o.text)
+  const joined = (a, b, space) => a && b && said(a) && said(b) && b.x - a.x - a.w < space
   const lines = new Map()
   for (const row of tsv.split('\n')) {
     const fields = row.split('\t')
@@ -221,26 +261,34 @@ export function labelRuns(tsv, label) {
     const id = [block, para, line].join('/')
     lines.set(id, [...(lines.get(id) ?? []), { text, x, y, w, h }])
   }
-  const runs = []
-  for (const words of lines.values()) {
-    for (let start = 0; start < words.length; start++) {
-      for (let end = start + 1; end <= words.length; end++) {
-        const run = words.slice(start, end)
-        if (cleanText(run.map((o) => o.text).join(' ')) !== name) continue
-        const space = Math.max(...run.map((o) => o.h)) * 1.5
-        if (joined(words[start - 1], run[0], space) || joined(run.at(-1), words[end], space)) continue
-        const left = Math.min(...run.map((o) => o.x)),
-          top = Math.min(...run.map((o) => o.y))
-        runs.push({
-          left,
-          top,
-          right: Math.max(...run.map((o) => o.x + o.w)),
-          bottom: Math.max(...run.map((o) => o.y + o.h)),
-        })
+  function runs(plain) {
+    const name = plain(label)
+    const found = []
+    for (const words of name ? lines.values() : []) {
+      const gap = nameGap(words)
+      for (let start = 0; start < words.length; start++) {
+        for (let end = start + 1; end <= words.length; end++) {
+          const run = words.slice(start, end)
+          if (plain(run.map((o) => o.text).join(' ')) !== name) continue
+          // With and without the icon it is the same name, and not found twice.
+          if (plain === spoken && !(said(run[0]) && said(run.at(-1)))) continue
+          const space = Math.min(Math.max(...run.map((o) => o.h)) * 1.5, gap)
+          if (joined(words[start - 1], run[0], space) || joined(run.at(-1), words[end], space)) continue
+          const left = Math.min(...run.map((o) => o.x)),
+            top = Math.min(...run.map((o) => o.y))
+          found.push({
+            left,
+            top,
+            right: Math.max(...run.map((o) => o.x + o.w)),
+            bottom: Math.max(...run.map((o) => o.y + o.h)),
+          })
+        }
       }
     }
+    return found
   }
-  return runs
+  const same = runs(cleanText)
+  return same.length ? same : runs(spoken)
 }
 
 // Gray, by plain channel average. Tesseract thresholds colour per channel,

@@ -5,6 +5,7 @@ import {
   gesture,
   needsReview,
   ocrTarget,
+  reasons,
   settleFocus,
   stepText,
   staysInWindow,
@@ -15,20 +16,6 @@ import { Activity } from './activity.mjs'
 import { quickPlan, spokenPlan } from './fast.mjs'
 import { planLocal, withdrawn } from './local.mjs'
 
-export const COUNTDOWN_MS = 2500
-
-export function canCountdown(a, config) {
-  return (
-    config.desktop === true &&
-    config.countdown !== false &&
-    !config.continuous &&
-    config.brain !== 'dual' &&
-    a.name === 'click' &&
-    !a[ocrTarget] &&
-    !a.review
-  )
-}
-
 export const defaults = Object.freeze({
   desktop: false,
   mode: 'local',
@@ -38,10 +25,9 @@ export const defaults = Object.freeze({
   speed: 'normal',
   instructions: '',
   guide: false,
-  fastClicks: false,
   approveList: false,
+  onlyRisky: false,
   handsFree: false,
-  countdown: true,
   verifyGoal: false,
   reviseGoal: false,
   fastDecision: false,
@@ -54,8 +40,14 @@ export const defaults = Object.freeze({
 const clicks = new Set(['click', 'doubleClick', 'rightClick'])
 const isInput = (a) => !visibleOnly.has(a.name) && a.name !== 'move'
 const isTyped = (a) => a.name === 'key' || a.name === 'type'
+// Only these steps may bring up another window.
+const mayOpen = (a) => clicks.has(a.name) || (a.name === 'key' && !staysInWindow.has(a.key))
 // What a step of an approved list has changed gets this long to appear (ms).
 const APPEARS = 300
+// After "select all" these leave everything selected, so the next text still replaces it.
+const keepsSelection = new Set(
+  'a c b i u s z shift+z'.split(' ').map((key) => 'primary+' + key).concat('escape'),
+)
 
 function goalCorrection(text) {
   const marked =
@@ -283,16 +275,18 @@ async function modelPlan(host, task, config, memory, signal, inputHeld) {
 // One owner of the actuator at a time. Every await that can outlive its request
 // is followed by an abort check, even for providers that ignore cancellation.
 export class Session {
-  constructor(host, publish, { countdownMs = COUNTDOWN_MS } = {}) {
+  constructor(host, publish) {
     this.host = host
     this.publish = publish
-    this.countdownMs = countdownMs
     this.config = { ...defaults }
     this.state = { phase: 'idle', text: '', step: 0 }
     this.memory = []
     this.seq = 0
     this.escAt = -Infinity
     this.typed = '' // What stands in the line that Enter would send.
+    this.selected = false // Everything is selected, and new text would replace it.
+    this.known = null // What an AI app may go on with, from one of its tasks to the next.
+    this.trusted = new Set() // AI apps that may go on without a question.
   }
 
   update(phase, text, extra = {}) {
@@ -309,14 +303,15 @@ export class Session {
       this.task.reviewer = null
       this.task.approved = null
     }
-    this.approval?.clear?.()
     this.approval = null
     this.controller?.abort()
     this.controller = null
     this.host.cancel?.()
   }
 
-  stop(message = '已停止') {
+  // Whoever stops FreeDive stops the AI apps too. The next step of each one asks again.
+  stop(message = '已停止', byUser = true) {
+    if (byUser) this.trusted.clear()
     this.scroll = null
     this.interrupt()
     this.update('idle', message)
@@ -327,15 +322,42 @@ export class Session {
     this.stop('已重置记忆')
     this.memory.length = 0
     this.typed = ''
+    this.known = null
     this.host.forget?.()
   }
 
   // The switch for one yes to a whole list. Off works at once, also in a running task.
-  // On, it replaces the switch that lets every click pass.
   setApproveList(on) {
     this.config.approveList = on
-    if (on) this.config.fastClicks = false
-    else if (this.task?.approved && !this.task.approved.spoken) this.task.approved = null
+    if (!on && this.task?.approved?.list) this.task.approved = null
+  }
+
+  // The switch for working without asking: only a risky step asks, or one in another
+  // window. On counts from the next task, off works at once, also in a running one.
+  setOnlyRisky(on) {
+    this.config.onlyRisky = on
+    if (on) return
+    this.known = null
+    this.trusted.clear()
+    if (this.task?.approved?.alone) this.task.approved = null
+  }
+
+  // An AI app has looked at the screen, so it may go on in the window in front. But where the
+  // user has gone in the meantime, its next step asks. `focus` is the window in its picture.
+  looked(focus = this.host.focusToken?.()) {
+    if (!this.config.onlyRisky) return
+    if (this.known && this.#isUsers(focus)) this.known.opens = false
+    else this.known = { alone: true, seen: new Map(), focus, opens: false, at: -Infinity }
+  }
+
+  // The user has just allowed this AI app, on a card that says how it works.
+  trust(agent) {
+    if (this.config.onlyRisky) this.trusted.add(agent)
+  }
+
+  // Has the user gone to this window since the last step?
+  #isUsers(focus) {
+    return focus != null && focus === this.host.usersWindow?.()
   }
 
   // Hands-free, a built-in command that the user has spoken is its own yes, unless a step
@@ -358,6 +380,7 @@ export class Session {
 
   takeOver(reason = '已由你接管') {
     if (!this.controller || !this.task) return
+    this.trusted.clear()
     this.interrupt()
     this.update('paused', reason)
   }
@@ -422,61 +445,62 @@ export class Session {
       // Hands-free, a "yes" in the room is not enough for a risky step, nor for what an AI
       // app wants. The pill then asks for a word too.
       const risky = this.config.handsFree && !!(why || this.task.external || this.host.risky?.(a))
-      const plain = !why && !steps && !risky && !this.task.approved
-      const countdownMs = plain && canCountdown(a, this.config) ? this.countdownMs : 0
-      let timer = null
-      const clear = () => {
-        if (timer) {
-          clearTimeout(timer)
-          timer = null
-        }
-      }
       const cancel = () => {
-        clear()
         if (this.approval?.id === id) this.approval = null
         reject(signal.reason)
       }
       signal.addEventListener('abort', cancel, { once: true })
       this.approval = {
         id,
-        clear,
         resolve() {
-          clear()
           signal.removeEventListener('abort', cancel)
           resolve()
         },
-      }
-      if (countdownMs > 0) {
-        timer = setTimeout(() => this.review(id, true), countdownMs)
       }
       const text = steps ? '执行这 ' + steps.length + ' 步？' : stepText(a)
       this.update('review', text, {
         id,
         review: why || a.review || '',
-        countdownMs,
         ...(steps && { steps }),
         ...(risky && { risky }),
       })
     })
   }
 
-  // With "approve a whole list at once", this decides what to ask before a step:
-  // nothing (null) if that yes has covered it, else the step alone or the list that
-  // starts with it. A risky step is never covered, whatever the user has approved.
+  // What to ask before a step: nothing (null) if a yes for the whole list or one of the
+  // user's switches has covered it, else the step alone or the list that starts with it.
+  // A risky step is never covered, whatever the user has approved.
   async #question(a, task, focus, signal) {
     const { approved } = task
     const step = task.pending[0]
     if (approved) {
-      const why =
-        (await (approved.spoken
-          ? this.host.spokenRisk(a, step, this.typed, signal)
-          : this.host.stepRisk(a, step, approved.seen, signal))) ||
-        (isTyped(a) && focusChanged(this.host, approved.focus) ? '现在是另一个窗口' : '')
-      return !why && approved.steps.has(step) ? null : { why }
+      const { alone, spoken } = approved
+      // The places that an AI app knows are those of the window that it has looked at.
+      const guessed = task.external && clicks.has(a.name) && !a[ocrTarget]
+      if (alone && approved.opens && !guessed) this.#opened(approved, focus)
+      if (alone && !['thinking', 'running'].includes(this.state.phase))
+        this.update('thinking', '正在核对目标…', { checkingTarget: true })
+      let why = await (spoken
+        ? this.host.spokenRisk(a, step, this.typed, signal)
+        : this.host.stepRisk(a, step, approved.seen, signal))
+      signal.throwIfAborted()
+      // The switch is off by now, so this step asks like any other.
+      if (task.approved !== approved) return { why }
+      const elsewhere = focusChanged(this.host, approved.focus)
+      if (alone) {
+        // The check has looked at a window that is no longer in front.
+        if (!task.external && focusChanged(this.host, focus)) throw new StalePlan('focus')
+        if (task.external && elsewhere && !this.#isUsers(this.host.focusToken()))
+          throw Error('窗口已经变了，请重新查看屏幕')
+        if (task.external && !this.trusted.has(task.agent)) why ||= reasons.start
+      }
+      if (elsewhere && (alone || isTyped(a))) why ||= reasons.window
+      if (alone && this.selected && (a.name === 'type' || a.key === 'tab' || a.key === 'shift+tab'))
+        why ||= reasons.replace
+      return !why && (alone || approved.steps.has(step)) ? null : { why }
     }
     const asks = task.pending.filter((o) => needsReview({ name: gesture(o), review: o.review }, this.config))
-    // Only a click that would run by itself is looked at when it is alone.
-    if (asks.length < 2 && !canCountdown(a, this.config)) return {}
+    if (asks.length < 2) return {}
     this.update('thinking', '正在核对目标…', { checkingTarget: true })
     const { risks, names, seen } = await this.host.survey(a, task.pending, signal)
     if (risks[0]) return { why: risks[0] }
@@ -487,16 +511,30 @@ export class Session {
       const { x, y } = i ? o : a
       return { text: stepText(i ? o : a, names[i]), asks: asks.includes(o) && !covered.has(o), x, y }
     })
-    return { steps, approved: { steps: covered, seen, focus, opens: false, at: -Infinity } }
+    return { steps, approved: { list: true, steps: covered, seen, focus, opens: false, at: -Infinity } }
   }
 
-  // The next step of an approved list acts on what it finds. A window, a menu or a
+  // What the last step has opened is no other window, unless the user has gone there.
+  #opened(approved, focus) {
+    if (!this.#isUsers(focus)) approved.focus = focus
+  }
+
+  // Only risky steps ask. An AI app sends its steps in many small tasks, so what is known
+  // about its window stays for the next one.
+  #alone(task) {
+    const fresh = { alone: true, seen: new Map(), focus: this.host.focusToken?.(), opens: false, at: -Infinity }
+    return task.external ? (this.known ??= fresh) : fresh
+  }
+
+  // The next step acts on what it finds, and nobody looks before it. A window, a menu or a
   // page that the last step opens has to be there first, as after a person's answer.
   async #settled(task, signal) {
     const { approved } = task
     const next = task.pending[0]
+    // A model has just looked at what is there.
+    if (approved.alone && !task.local && task.inputAt == null) return
     if (isTyped(next) && approved.opens) {
-      approved.focus = await settleFocus(() => this.host.focusToken?.(), signal)
+      this.#opened(approved, await settleFocus(() => this.host.focusToken?.(), signal))
       approved.opens = false
     } else if (clicks.has(next.name)) {
       await delay(Math.max(0, approved.at + APPEARS - performance.now()), signal)
@@ -527,6 +565,7 @@ export class Session {
     if (prev && !revisions) this.remember(prev, '已被新指令打断')
     const previous = this.scroll
     this.scroll = null
+    this.trusted.clear()
     this.task = {
       activity: (voice && !revisions && voiceActivity) || new Activity(),
       goal,
@@ -546,17 +585,17 @@ export class Session {
 
   // Only our local parser can create deferred OCR steps. Never send an external
   // command to the desktop's selected cloud planner or resume it after takeover.
-  submitLocalCommand(text) {
+  submitLocalCommand(text, agent) {
     if (typeof text !== 'string' || !text.trim() || text.length > 2500) {
       throw Error('请输入 1 到 2500 个字符')
     }
     const plan = planLocal(text.trim())
     // The last step is the local parser's completion marker.
     if (plan.length - 1 > 8) throw Error('每次必须提供 1 到 8 个动作')
-    return this.#startExternal(plan, text)
+    return this.#startExternal(plan, text, agent)
   }
 
-  submitActions(list, goal = 'MCP action') {
+  submitActions(list, goal = 'MCP action', agent) {
     if (!Array.isArray(list) || !list.length || list.length > 8) {
       throw Error('每次必须提供 1 到 8 个动作')
     }
@@ -565,10 +604,10 @@ export class Session {
       throw Error('结束动作必须排在最后')
     }
     if (validated.at(-1).name !== 'done') validated.push({ name: 'done', text: '已完成' })
-    return this.#startExternal(validated, goal)
+    return this.#startExternal(validated, goal, agent)
   }
 
-  #startExternal(pending, goal) {
+  #startExternal(pending, goal, agent) {
     if (
       this.config.guide &&
       pending.some((a) => !visibleOnly.has(a.name === 'locate' ? a.gesture : a.name))
@@ -591,6 +630,7 @@ export class Session {
       rounds: 1,
       local: true,
       external: true,
+      agent,
     }
     return this.advance()
   }
@@ -624,9 +664,15 @@ export class Session {
           task.turn?.abort(error)
           task.turn = null
           task.reviewer = null
-          task.pending = []
-          this.host.discardPlan?.(task)
-          if (error.reason === 'focus') return this.takeOver('目标窗口已切换，请确认后继续')
+          // The steps of a built-in command stay. Their places are looked up again.
+          if (!task.local) {
+            task.pending = []
+            this.host.discardPlan?.(task)
+          }
+          // Working without asking, it looks at the new window and asks there, unless its own
+          // click has opened it.
+          if (error.reason === 'focus' && !task.approved?.alone)
+            return this.takeOver('目标窗口已切换，请确认后继续')
           if (progress !== task.history.length) {
             stale = 0
             progress = task.history.length
@@ -645,6 +691,8 @@ export class Session {
   async runTask(task, cfg, previous, parent) {
     while (true) {
       parent.throwIfAborted()
+      if (cfg.onlyRisky && this.config.onlyRisky && cfg.desktop && !cfg.guide && this.host.stepRisk)
+        task.approved ??= this.#alone(task)
       let signature
       if (!task.pending.length && task.turn) {
         const candidate = await task.turn.next()
@@ -681,7 +729,9 @@ export class Session {
         task.approved =
           spoken && this.host.spokenRisk
             ? { spoken, steps: new Set(next), seen: new Map(), focus: this.host.focusToken?.(), opens: false, at: -Infinity }
-            : null
+            : task.approved?.alone
+              ? task.approved
+              : null
         if (!task.pending.length) throw Error('没有可执行的动作')
         if (!task.local) signature = batchSignature(task)
         if (
@@ -696,7 +746,9 @@ export class Session {
       if (task.approved) {
         await this.#settled(task, signal)
         // A model looks at a new window before it does anything there.
-        if (!task.local && isTyped(task.pending[0]) && focusChanged(this.host, task.focus)) {
+        const elsewhere = !task.local && focusChanged(this.host, task.focus)
+        if (elsewhere && task.approved?.alone) throw new StalePlan('focus')
+        if (elsewhere && isTyped(task.pending[0])) {
           task.pending = []
           continue
         }
@@ -774,9 +826,12 @@ export class Session {
       const review = needsReview(a, cfg) || (crossCheck && cfg.desktop)
       let question = review ? {} : null
       const lists = cfg.approveList && this.config.approveList && this.host.survey
-      if (review && !task.flow && (lists || task.approved?.spoken)) {
+      const { alone, spoken } = task.approved ?? {}
+      if (review && (alone || (!task.flow && (lists || spoken)))) {
+        // Nothing runs before the whole sentence has been said.
+        if (alone) await task.flow?.whole(signal)
         // One question can only cover what is known, so the plan comes first.
-        if (task.turn?.streaming) await completePlan()
+        else if (task.turn?.streaming) await completePlan()
         question = await this.#question(a, task, focus, signal)
         signal.throwIfAborted()
       }
@@ -801,6 +856,11 @@ export class Session {
         if (crossCheck) await untilAbort(Promise.all([approval, verifyTarget()]), signal)
         else await approval
         if (question.approved) task.approved = question.approved
+        else if (task.approved?.alone) {
+          // The user has seen the window in front and said yes.
+          task.approved.focus = focus
+          if (question.why === reasons.start) this.trusted.add(task.agent)
+        }
       } else if (crossCheck) await untilAbort(verifyTarget(), signal)
       signal.throwIfAborted()
       if (review || crossCheck) task.reviewer = null
@@ -907,11 +967,14 @@ export class Session {
       task.history.push(a)
       if (a.name === 'type') this.typed = (this.typed + a.text).slice(-500)
       else if (clicks.has(a.name) || a.key === 'enter' || a.key === 'escape') this.typed = ''
+      if (a.key === 'primary+a') this.selected = true
+      else if (isInput(a) && !keepsSelection.has(a.key) && a.name !== 'scroll' && a.name !== 'rightClick')
+        this.selected = false
       const { approved } = task
       if (approved && isInput(a)) {
         approved.at = performance.now()
-        // Only a click or a shortcut of the list itself may bring up another window.
-        if (clicks.has(a.name) || (a.name === 'key' && !staysInWindow.has(a.key))) approved.opens = true
+        // Without a list, only the last step can have opened what is there now.
+        approved.opens = mayOpen(a) || (approved.opens && !approved.alone)
       }
       // A spoken "press control S, then type …" names the dialog the key opens.
       // Let focus settle first, so the next step is proposed for that window.
@@ -925,7 +988,10 @@ export class Session {
         this.host.focusToken
       ) {
         const front = await settleFocus(() => this.host.focusToken(), signal)
-        if (approved) Object.assign(approved, { focus: front, opens: false })
+        if (approved) {
+          this.#opened(approved, front)
+          approved.opens = false
+        }
       }
       // An explicit wait already settled the screen for the next observation.
       if (

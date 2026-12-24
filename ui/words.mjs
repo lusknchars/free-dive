@@ -41,7 +41,9 @@ const translations = {
   语音输入: 'Voice',
   '直接说，不用打字。语音只在本机识别。': 'Just talk. Your voice stays on this computer.',
   '接入你的 AI 应用': 'Plug into your AI app',
-  '它可以使用这台电脑。点击和输入前会先问你。': 'It can use this computer. It asks you before it clicks or types.',
+  '它可以使用这台电脑，操作前会先问你。': 'It can use this computer. It asks you first.',
+  '它可以使用这台电脑。第一步会先问你，之后只在有风险的步骤前询问。':
+    'It can use this computer. It asks before its first step, then only before risky ones.',
   其他应用: 'Other app',
   '已复制。粘贴到任何 AI 应用的 MCP 设置中。': 'Copied. Paste it into the MCP settings of any AI app.',
   '无法复制，请在全部设置中手动复制。': 'Could not copy. Open All settings and copy it by hand.',
@@ -80,6 +82,7 @@ const translations = {
   语音与操作选项: 'Speech and action options',
   语音分步执行: 'Act as you speak',
   '边说边执行，点击需确认。': 'Steps can run as you speak. Clicks need approval.',
+  '边说边执行，有风险的步骤需确认。': 'Steps can run as you speak. Risky ones need approval.',
   返回首页: 'Home',
   更多设置: 'Settings',
   '边说边操作，随时接管桌面。': 'Control your desktop as you speak. Take over anytime.',
@@ -114,10 +117,10 @@ const translations = {
   所选模型不支持原生视觉: 'The selected model does not support images.',
   逐句执行: 'Run each step as you speak',
   提前定位屏幕控件: 'Locate screen controls in advance',
-  '打开麦克风时，即使还没说话，也会将所选范围的一张截图发给同一模型，可能产生 API 费用。控件位置在本机缓存约 30 秒。实际点击仍需你确认。':
-    'Turning on the microphone sends one screenshot of the selected area to the same model, even before you speak. API charges may apply. Control positions are cached locally for about 30 seconds. Clicks still need your approval.',
-  '用“然后”“接着”或“then”分隔步骤。你还在说时，应用可以先执行明确的画布操作、屏幕标注和滚动指令。桌面点击仍需你确认。已执行的操作不会自动撤销。':
-    'Separate steps with “then”, “然后” or “接着”. While you speak, the app can carry out clear requests to edit the canvas, mark the screen or scroll. Desktop clicks still need your approval. Completed steps are not undone automatically.',
+  '打开麦克风时，即使还没说话，也会将所选范围的一张截图发给同一模型，可能产生 API 费用。控件位置在本机缓存约 30 秒。这本身不会点击。':
+    'Turning on the microphone sends one screenshot of the selected area to the same model, even before you speak. API charges may apply. Control positions are cached locally for about 30 seconds. This alone never clicks.',
+  '用“然后”“接着”或“then”分隔步骤。你还在说时，应用可以先执行明确的画布操作、屏幕标注和滚动指令。桌面上有风险的步骤总会先问你。已执行的操作不会自动撤销。':
+    'Separate steps with “then”, “然后” or “接着”. While you speak, the app can carry out clear requests to edit the canvas, mark the screen or scroll. Risky steps on the desktop always ask you first. Completed steps are not undone automatically.',
   '试说“点击日落，然后点击收藏”。说后半句时，第一步就可以执行。':
     'Try “Click Sunset, then click Favorite.” The first step can run while you finish speaking.',
   '启用快速 + 边说边规划': 'Enable Fast + planning',
@@ -182,7 +185,6 @@ const translations = {
   未配置兼容视觉模型地址: 'Configure a compatible vision model endpoint in Settings.',
   '远程视觉模型需要 API 密钥': 'A remote vision model requires an API key.',
   视觉模型截图无效: 'Invalid screenshot for vision model.',
-  '语音控制仍在测试中，桌面单击需要确认。': 'Voice control is experimental. Desktop clicks require approval.',
   '可能产生 API 费用。连接失败时不会切换到其他服务。':
     'API charges may apply. A failed connection never switches to another provider.',
   兼容服务: 'Compatible service',
@@ -271,7 +273,13 @@ const translations = {
   适中: 'Normal',
   快速: 'Fast',
   '只标注，不操作': 'Guide only',
-  允许普通单击免确认: 'Click without asking me (risky)',
+  只在有风险的步骤前询问: 'Ask only before risky steps',
+  '开启后，它会直接点击和输入。发送、删除、付款、密码和回车等按键仍会询问。它可能点错。':
+    'It then clicks and types by itself. Sending, deleting, paying, passwords and keys such as Enter still ask. It can click the wrong thing.',
+  '小条上的橙色圆点表示已开启。它可能点错。按 Esc 或说“停”会立刻停止。':
+    'The orange dot on the pill means this is on. It can click the wrong thing. Esc or “stop” ends it at once.',
+  '它会直接点击和输入，只在有风险的步骤前询问。它可能点错。':
+    'It clicks and types without asking, except before risky steps. It can click the wrong thing.',
   一次批准整个步骤列表: 'Approve a whole list at once',
   '发送、删除、付款和密码仍会每次询问。': 'Sending, deleting, paying and passwords still ask every time.',
   完全免手操作: 'Hands-free',
@@ -301,7 +309,6 @@ const translations = {
   确认执行: 'Approve',
   全部允许: 'Approve all',
   会再问你: 'asks again',
-  立即执行: 'Run now',
   继续执行: 'Resume',
   发送指令: 'Enter a command',
   '说出或输入你想做的事…': 'Talk or type a request…',
@@ -349,6 +356,9 @@ const translations = {
   'FreeDive 看不出这里是什么': 'FreeDive cannot tell what this is.',
   这个位置已经变了: 'This place has changed.',
   现在是另一个窗口: 'Another window is in front now.',
+  '窗口已经变了，请重新查看屏幕': 'The window has changed. Look at the screen again.',
+  这会替换全部文字: 'This replaces all the text.',
+  '同意后，只有有风险的步骤才会再问': 'After your yes, only risky steps ask again.',
   '这个按键可能会发送、删除或确认': 'This key can send, delete or confirm.',
   拖动可能会移动或删除内容: 'Dragging can move or delete something.',
   '出现了密码框，已停止输入': 'A password field has appeared. Typing has stopped.',
@@ -442,6 +452,8 @@ const translations = {
   'AI 应用与智能体 (MCP)': 'AI apps & agents (MCP)',
   '让 Claude、Cursor、Codex、VS Code 等 AI 应用通过 FreeDive 查看屏幕并操作电脑。点击和输入前仍会先问你。':
     'Let AI apps such as Claude, Cursor, Codex and VS Code see your screen and use your computer through FreeDive. It still asks you before it clicks or types.',
+  '让 Claude、Cursor、Codex、VS Code 等 AI 应用通过 FreeDive 查看屏幕并操作电脑。第一步会先问你，之后只在有风险的步骤前询问。':
+    'Let AI apps such as Claude, Cursor, Codex and VS Code see your screen and use your computer through FreeDive. It asks before the first step of each app, then only before risky ones.',
   '允许 AI 应用使用 FreeDive': 'Let AI apps use FreeDive',
   一键添加: 'Add in one click',
   或复制设置: 'Or copy the setup',

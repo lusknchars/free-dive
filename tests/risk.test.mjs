@@ -68,9 +68,41 @@ test('the words are known in many languages', () => {
   each('Passwort|Mot de passe|Contraseña|Senha|Hasło|Пароль|パスワード|密码|비밀번호', 'secret')
 })
 
+// All languages share one list, so the word of one can be a harmless word of another:
+// "clave" is a key in Spanish and "ja" is yes in German.
+test('a harmless name does not ask because of a word from another language', () => {
+  each(
+    'Palabras clave|E-posta|Posta in arrivo|Está bien|Terima kasih|Adicionar um cartão|Bloque de texto|' +
+      'Mentés mint|Tom rad|Använd filter|Käytä muotoilua|Použít filtr|Stil değiştir|Go to File|12k tokens|' +
+      '내보내기|실행 취소|선택 해제|다음 페이지|選択解除|加入日历|מצא|تسجيل الصوت|रद्द करें',
+    '',
+  )
+})
+
+test('the same words still ask where they mean a risky step', () => {
+  each('Replace All|Alle ersetzen|Tout remplacer|Tümünü değiştir|全部替换|すべて置換|החלפת הכול', 'delete')
+  each('Estä lähettäjä|Flytt til Uønsket|İstenmeyen’e Taşı|Arkiver e-mail|जंक में डालें', 'delete')
+  each('Apply|Anwenden|Appliquer|Aplicar|Použít|Zastosuj|Käytä|Använd|应用|適用|החלה', 'confirm')
+  each('Accept|Aceptar|Terima|Hyväksy|Tacka ja|Registra|Start igen|بدء التسجيل|जबरन बंद करें', 'confirm')
+  each('Teilen|Compartilhar|Condividi|Deli|Paylaş|تحويل الرسالة|शेयर करें', 'send')
+  each('Clave|Fixați parola|Parola kullan|Tarjetas de crédito', 'secret')
+})
+
+test('“PIN” in capitals is a number, and to pin a tab is not', () => {
+  each('PIN|Enter PIN|PIN2|PIN码|PIN-Code|Pin code|Change pin', 'secret')
+  each('Pin tab|Pin to top|Pinned|Shopping|Pinboard', '')
+})
+
 test('a name that says nothing, or that only looks like a word, asks', () => {
   each('x|×|+|7|1234|…|გაგზავნა', 'unknown')
   each('', 'unknown')
+})
+
+test('what a reader makes of a box or an icon in front of a name changes nothing', () => {
+  each('£7] Show the clock|$ 1) Notes|C) Dark mode|[] Large', '')
+  each('£7] Pay now|£7] Tip £5|£7|(£7)|[£7]|$120] Show the clock', 'pay')
+  each('C) STAR|(C) STAR|W] Send', 'send')
+  each('£7]', 'unknown')
 })
 
 test('letters of another alphabet that look the same change nothing', () => {
@@ -100,6 +132,11 @@ test('a risky question on the screen makes even “Cancel” and “Keep” ask'
   assert.equal(riskyQuestion(['Page setup', 'Margins', 'Cancel']), false)
   assert.equal(riskyQuestion(['How do I delete a page?', 'Search the help']), false)
   assert.equal(riskyQuestion([]), false)
+  // "Really" and "permanently" warn only together with what would happen.
+  assert.equal(riskyQuestion(['Delete it permanently', 'Keep']), true)
+  assert.equal(riskyQuestion(['Wirklich löschen', 'Behalten']), true)
+  for (const text of ['I really like it', 'Das gefällt mir wirklich', '정말 재미있어요', 'A permanent home'])
+    assert.equal(riskyQuestion([text]), false, text)
 })
 
 test('a field for a password, a card or a code is found by the words next to it', () => {
@@ -118,6 +155,46 @@ test('a field for a password, a card or a code is found by the words next to it'
     assert.equal(secretWords([text]), false, text)
   for (const text of ['Turn on 2FA', 'Passw0rd', 'PIN2', 'Passwort 1a2b3c'])
     assert.equal(secretWords([text]), true, text)
+})
+
+test('far from the pointer only the label of such a field counts', () => {
+  const far = (text) => secretWords([], [text])
+  for (const text of [
+    'Password',
+    '* Password',
+    'Password:',
+    'Password (optional)',
+    'Password for github.com',
+    '[sudo] password for ann:',
+    "Enter passphrase for key '/home/ann/.ssh/id_ed25519':",
+    'Enter the 6-digit code we sent to +48 123 456 789',
+    'We have sent a mail to you, so please enter the code from your app or phone',
+    'DB_PASSWORD',
+    'Card number',
+    'API key',
+    'Security key',
+    'Contraseña',
+    'パスワードを忘れた場合',
+  ])
+    assert.equal(far(text), true, text)
+  for (const text of [
+    // An article and a list of bugs
+    'Passwords have been used since ancient times and sentries would challenge those who wished to enter',
+    'bug: a rejected new password on the reset form is silently ignored by the server',
+    // Lines of a program and names of files
+    'const password = await ask()',
+    'if (user.password) {',
+    '"password": "x",',
+    '// the password goes here',
+    'setPassword(value)',
+    'src/password.mjs',
+    'tests/spoken-password.test.mjs',
+  ])
+    assert.equal(far(text), false, text)
+  // Next to the pointer, all of them count.
+  for (const text of ['if (user.password) {', 'src/password.mjs']) assert.equal(secretWords([text]), true, text)
+  assert.equal(secretWords(['Name'], ['Company', 'Your password']), true)
+  assert.equal(secretWords(['Name'], ['Company', 'Notes']), false)
 })
 
 test('text that looks like a password, a key or a card number asks', () => {

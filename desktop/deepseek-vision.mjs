@@ -151,7 +151,7 @@ async function requestImage(config, task, image, signal, send, indexing) {
   if (indexing) return JSON.parse(text)?.controls
   const actions = parseResult(text, task.controls)
   // The normal path also handles unrecognized ASR and discarded drafts.
-  // It must never give a less certain click a countdown or a review bypass.
+  // It must never give a less certain click a review bypass.
   for (const candidate of actions) voiceReview(task, candidate)
   return verifying ? enforceVerification(actions) : actions
 }
