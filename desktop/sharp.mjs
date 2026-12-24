@@ -126,13 +126,13 @@ export async function grayPng({ gray, width, height }) {
 // the pointer. Such a frame is much wider than high, so a sign like 国 stays whole. All of its
 // ink is near its own edge, also with round ends, and there is other ink inside. The end of
 // the strip can cut it off. Of a frame that is higher than the strip, only its sides are left.
-const least = { width: 24, height: 16 }
+const lowest = 16
 const side = 12
 const dark = 200
 
 export function withoutFrames({ gray, width, height }) {
   const out = gray.slice()
-  const owner = new Int32Array(gray.length) // The number of the shape that has this pixel, from 1 on.
+  const seen = new Uint8Array(gray.length)
   const shapes = []
   const place = (i) => [i % width, Math.floor(i / width)]
   const around = (i) => {
@@ -143,10 +143,10 @@ export function withoutFrames({ gray, width, height }) {
     return found
   }
   for (let start = 0; start < gray.length; start++) {
-    if (owner[start] || gray[start] >= dark) continue
+    if (seen[start] || gray[start] >= dark) continue
     const shape = { ink: [start], left: width, right: 0, top: height, bottom: 0 }
-    const id = shapes.push(shape)
-    owner[start] = id
+    shapes.push(shape)
+    seen[start] = 1
     for (const i of shape.ink) {
       const [x, y] = place(i)
       shape.left = Math.min(shape.left, x)
@@ -154,24 +154,24 @@ export function withoutFrames({ gray, width, height }) {
       shape.top = Math.min(shape.top, y)
       shape.bottom = Math.max(shape.bottom, y)
       for (const next of around(i)) {
-        if (owner[next] || gray[next] >= dark) continue
-        owner[next] = id
+        if (seen[next] || gray[next] >= dark) continue
+        seen[next] = 1
         shape.ink.push(next)
       }
     }
   }
-  for (const [n, { ink, left, right, top, bottom }] of shapes.entries()) {
+  for (const { ink, left, right, top, bottom } of shapes) {
     const wide = right - left + 1
     const high = bottom - top + 1
     const rim = 3 + high * 0.15
     const inner = ([x, y]) => x > left + rim && x < right - rim && y > top + rim && y < bottom - rim
     const framed = () =>
-      wide >= Math.max(least.width, high * 1.5) &&
-      high >= least.height &&
+      high >= lowest &&
+      wide >= high * 1.5 &&
       !ink.some((i) => inner(place(i))) &&
       shapes.some((o) => o.left > left && o.right < right && o.top > top && o.bottom < bottom)
     if (!(high > height * 0.8 && wide <= side) && !framed()) continue
-    for (const i of ink) for (const near of around(i)) if (!owner[near] || owner[near] === n + 1) out[near] = 255
+    for (const i of ink) for (const near of around(i)) out[near] = 255 // With its soft edge.
   }
   return { gray: out, width, height }
 }
