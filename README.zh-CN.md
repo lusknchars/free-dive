@@ -101,6 +101,51 @@ FreeDive 能操作普通桌面软件，不需要专门的画布或插件。视�
 
 **真实的部分**：本地语音模型听每句话，本地指令解析器拆出步骤，macOS 辅助功能树（应用提供给读屏软件的控件列表）找到 **Android Compact**、**Vertical**、**Font style**、**Bold** 和 **Font size**，再用真实的 macOS 按键、点击和粘贴完成操作。录完后脚本逐个选中图层，从 Figma 本身读出画框是 412 × 917 且带自动布局，两段文字都在画框里，字重和字号都对。**安排好的部分**：同样的合成语音直接送进 FreeDive 的麦克风输入，句中停顿被缩短；由脚本点 **确认执行**，并在开始前摆好 Figma 窗口、清空画布。视频里账号头像做了模糊处理，Figma 周围的桌面用纯色背景遮住。全程没有用 API 密钥。[自己录一遍](tools/demo/README.md#figma)
 
+<a id="openai-skydive"></a>
+
+## FreeDive 与 OpenAI Skydive 对比
+
+Skydive 是 OpenAI 推出的工具，在 ChatGPT 应用里用语音操作电脑。它自带 AI，能完成较长的任务，中途很少询问。FreeDive 免费，还能在 Linux 和较旧的 Mac 上运行，每次点击前都会先问你。（下一张表里的 Open Skydive 是另一个项目。）
+
+| | OpenAI Skydive | FreeDive 0.7.0 |
+| --- | --- | --- |
+| 说话或打字，就能操作你常用的软件 | ✓ | ✓ |
+| 在屏幕上指出该点哪里 ¹ | ✓ | ✓ |
+| 你还没说完，就开始执行第一步 ¹ | ✓ | ✓ |
+| 移动鼠标即可接管，按 Esc 停止 | ✓ | ✓ |
+| 自带 AI，能处理较长的请求 | ✓ | — |
+| 点击和输入不用先问，只在有风险的步骤前询问 | ✓ | — |
+| 以实时视频查看你的屏幕 | ✓ | — |
+| 完整支持 Mac 和 Windows | ✓ | — |
+| 免费，无需订阅，也无需账号 | — | ✓ |
+| 没有每周用量限制 | — | ✓ |
+| 可在 Linux 上运行 | — | ✓ |
+| 可在 macOS 15 上运行，不限于 macOS 26 | — | ✓ |
+| 欧盟、英国和瑞士的个人用户可以使用 | — | ✓ |
+| 在你自己的电脑上把语音转成文字 | — | ✓ |
+| 简短指令不联网也能用 | — | ✓ |
+| 每次点击和输入都由你确认 | — | ✓ |
+| AI 模型由你选，也可以不用 | — | ✓ |
+| 其他 AI 应用也能使用它，例如 Claude 和 Cursor | — | ✓ |
+| 开源 | — | ✓ |
+
+¹ 在 FreeDive 中，这需要你自己添加一个 AI 模型，而且点击前仍会等你同意。
+
+- **选 Skydive：** 如果你已经订阅了 ChatGPT Pro，希望它少问几次就完成较长的任务。
+- **选 FreeDive：** 如果你想免费使用，用的是 Linux 或较旧的 Mac，住在欧盟、英国或瑞士，或者希望每次点击都由自己决定。
+
+**价格。** Skydive 包含在 [ChatGPT Pro](https://help.openai.com/en/articles/9793128-about-chatgpt-pro-tiers)（每月 100 美元起）和 ChatGPT Business 的 Premium 席位里。OpenAI 表示，最便宜的 Pro 套餐如果全部用在 Skydive 上，[每周大约能用 5 小时](https://openai.com/index/meet-skydive/)。在 2027 年 1 月 2 日之前，ChatGPT Plus 和 Business Standard 用户[每周最多可以试用一小时](https://help.openai.com/en/articles/20001753-skydive-holiday-promo)。
+
+**欧洲。** 在欧盟、英国和瑞士，[只有 ChatGPT Business 提供 Skydive](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows)，Plus 和 Pro 都不提供。
+
+**你的屏幕和语音。** Skydive 会把屏幕的实时视频和你的语音发送给 OpenAI。OpenAI 表示[两者都不保存](https://openai.com/index/meet-skydive/)，也[不会用来训练模型](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows)。如果安全检查发现问题，它可能会保留一份文字记录。FreeDive 在你自己的电脑上识别语音。如果你连接了在线 AI 模型或 AI 应用，主屏截图和你说的话会发给该服务，对方可能会收费。
+
+**使用 FreeDive 前请了解。** 较长的请求需要[你自己添加的 AI 模型](docs/getting-started.zh-CN.md#model)，可以是在线服务，也可以在你自己的电脑上运行。语音功能需要下载一次，大小为 134 MB，支持英语和普通话。在 Mac 和 Windows 上控制桌面仍属实验功能，请核对每一步。Linux 需要 X11。
+
+**尚未验证。** 我们没有把两者放在一起实测，所以这里不说哪个更快、哪个出错更少。OpenAI 的页面没有说明 Skydive 能听懂哪些语言。在 macOS 15 上，我们试过安装和启动 FreeDive，但没有试过在其他应用里点击。
+
+以上内容于 2026 年 12 月 23 日根据 OpenAI 的公开页面核对。横线表示没有，或页面上没有说明。FreeDive 与 OpenAI 无隶属关系。
+
 <a id="whats-different"></a>
 
 ## 与 Open Skydive 的区别

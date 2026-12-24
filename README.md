@@ -101,6 +101,51 @@ FreeDive works in ordinary desktop apps. It does not need a special canvas or pl
 
 **What is real:** the offline speech model hears each sentence, the local command parser plans the steps, the macOS accessibility tree (the list of controls an app shares with screen readers) finds **Android Compact**, **Vertical**, **Font style**, **Bold** and **Font size**, and real macOS keys, clicks and pastes do the work. After the recording, the recorder selected each layer and read from Figma itself that the frame is 412 × 917 with auto layout and that both texts sit inside it with the right style and size. **What is staged:** the same synthetic voice plays straight into FreeDive's microphone input with its pauses shortened, a script clicks **Approve**, and it places the Figma window and clears the canvas before it starts. In the video the account picture is blurred and a plain backdrop hides the desktop around Figma. No API key was used. [Record it yourself](tools/demo/README.md#figma)
 
+<a id="openai-skydive"></a>
+
+## FreeDive vs OpenAI Skydive
+
+Skydive is OpenAI's tool for using a computer by voice, inside the ChatGPT app. It comes with its own AI and works through long tasks with few questions. FreeDive is free, also runs on Linux and older Macs, and asks before each click. (Open Skydive, in the next table, is a different project.)
+
+| | OpenAI Skydive | FreeDive 0.7.0 |
+| --- | --- | --- |
+| Uses the apps you already have when you speak or type | ✓ | ✓ |
+| Shows you on the screen where to click ¹ | ✓ | ✓ |
+| Starts on the first step while you are still talking ¹ | ✓ | ✓ |
+| Move the mouse to take over, press Esc to stop | ✓ | ✓ |
+| Comes with its own AI for long requests | ✓ | — |
+| Clicks and types without asking first, except before risky steps | ✓ | — |
+| Sees your screen as live video | ✓ | — |
+| Full support on Mac and Windows | ✓ | — |
+| Free, with no subscription and no account | — | ✓ |
+| No weekly limit | — | ✓ |
+| Runs on Linux | — | ✓ |
+| Runs on macOS 15, not only on macOS 26 | — | ✓ |
+| Personal use in the EU, the UK and Switzerland | — | ✓ |
+| Turns your voice into words on your own computer | — | ✓ |
+| Short commands work without internet | — | ✓ |
+| You approve every click and everything it types | — | ✓ |
+| You pick the AI model, or use none | — | ✓ |
+| Other AI apps can use it too, such as Claude and Cursor | — | ✓ |
+| Open source | — | ✓ |
+
+¹ In FreeDive this needs an AI model that you add, and a click still waits for your yes.
+
+- **Pick Skydive if** you already pay for ChatGPT Pro and want long tasks done with few questions.
+- **Pick FreeDive if** you want it free, use Linux or an older Mac, live in the EU, the UK or Switzerland, or want a say in every click.
+
+**Price.** Skydive comes with [ChatGPT Pro](https://help.openai.com/en/articles/9793128-about-chatgpt-pro-tiers), from $100 a month, and with ChatGPT Business Premium seats. OpenAI says the smallest Pro plan covers about [5 hours of Skydive a week](https://openai.com/index/meet-skydive/) if you use it for nothing else. Until January 2, 2027, ChatGPT Plus and Business Standard can [try it for up to an hour a week](https://help.openai.com/en/articles/20001753-skydive-holiday-promo).
+
+**Europe.** In the EU, the UK and Switzerland, Skydive comes [only with ChatGPT Business](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows), not with Plus or Pro.
+
+**Your screen and voice.** Skydive sends live video of your screen and your voice to OpenAI. OpenAI says it [stores neither](https://openai.com/index/meet-skydive/) and [does not train on them](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows). It may keep a text record if its safety checks raise a concern. FreeDive understands your voice on your own computer. If you connect an online AI model or an AI app, pictures of your main screen and your words go to that service, which may charge you.
+
+**What to know about FreeDive.** Long requests need [an AI model that you add](docs/getting-started.md#model), online or on your own computer. Speech needs one download of 134 MB and works in English and Mandarin. Control on Mac and Windows is still experimental, so check each step. Linux needs X11.
+
+**Not checked.** We did not try the two side by side, so this page does not say which one is faster or makes fewer mistakes. OpenAI's pages do not say which languages Skydive understands. On macOS 15, we tried installing and starting FreeDive, but not clicking in other apps.
+
+Checked on December 23, 2026, on OpenAI's public pages. A dash means no, or not described there. FreeDive is not affiliated with OpenAI.
+
 <a id="whats-different"></a>
 
 ## What's different from Open Skydive
