@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { crc32, inflateSync } from 'node:zlib'
-import { clearImages, darkOnWhite, grayPng, sharpReader, twice } from '../desktop/sharp.mjs'
+import { clearImages, darkOnWhite, grayPng, sharpReader, twice, withoutFrames } from '../desktop/sharp.mjs'
 
 const signal = new AbortController().signal
 const white = [255, 255, 255]
@@ -130,18 +130,68 @@ test('the packed picture holds every pixel', async () => {
     assert.deepEqual([...lines.subarray(y * 8, y * 8 + 8)], [0, ...gray.subarray(y * 7, y * 7 + 7)])
 })
 
+// A strip of 162 x 40 pixels. `ink` says where something is drawn.
+function drawn(...ink) {
+  const gray = Uint8Array.from({ length: 162 * 40 }, (_, i) =>
+    ink.some((has) => has(i % 162, Math.floor(i / 162))) ? 0 : 255,
+  )
+  return { gray, width: 162, height: 40 }
+}
+// The line around a box, with round corners of this radius.
+const box =
+  (left, top, wide, high, radius = 0) =>
+  (x, y) => {
+    const [a, b] = [x - left - (wide - 1) / 2, y - top - (high - 1) / 2].map(Math.abs)
+    const [across, down] = [a - (wide - 1) / 2 + radius, b - (high - 1) / 2 + radius]
+    const out = Math.hypot(Math.max(across, 0), Math.max(down, 0)) + Math.min(Math.max(across, down), 0) - radius
+    return out <= 0.5 && out > -0.8
+  }
+const letters = (from, to) => (x, y) => x >= from && x < to && x % 4 === 0 && y >= 15 && y < 25
+
+test('the frame around a name goes, and every letter stays', () => {
+  const cases = {
+    'two buttons, one of them cut off': [box(40, 9, 80, 22, 4), box(126, 9, 80, 22, 4)],
+    'round ends': [box(40, 5, 80, 30, 14.5)],
+    'a line of two pixels': [box(40, 6, 80, 28, 6), box(41, 7, 78, 26, 5)],
+    'higher than the strip': [box(40, -4, 80, 48, 6)],
+    'round ends, higher than the strip': [box(40, -4, 80, 48, 23.5)],
+    'cut off at the bottom': [box(40, 6, 80, 44, 6)],
+  }
+  const names = [letters(62, 98), letters(140, 162)]
+  for (const [what, frames] of Object.entries(cases))
+    assert.deepEqual(withoutFrames(drawn(...names, ...frames)), drawn(...names), what)
+})
+
+test('what is no frame around a name stays as it is', () => {
+  const row = (at, from, to) => (x, y) => y === at && x >= from && x < to
+  const column = (at, from, to) => (x, y) => x === at && y >= from && y < to
+  const cases = {
+    'a sign like 国': [box(60, 8, 24, 24), row(20, 66, 78)],
+    'a box with nothing in it': [box(40, 9, 80, 22, 4)],
+    'letters that touch their frame': [box(40, 9, 80, 22), column(60, 9, 22), column(70, 9, 22)],
+    'two cells of a table': [box(40, 9, 80, 22), column(80, 9, 31), letters(50, 70), letters(90, 110)],
+    'a tall letter': [column(70, 5, 33), letters(80, 100)],
+    'a low box': [box(40, 14, 80, 12), row(20, 60, 100)],
+  }
+  for (const [what, ink] of Object.entries(cases)) assert.deepEqual(withoutFrames(drawn(...ink)), drawn(...ink), what)
+})
+
 test('the strip right before a click is taken from the clear picture', () => {
   const made = []
   const nativeImage = { createFromBitmap: (pixels, size) => made.push({ pixels, ...size }) }
   const shown = () => picture(96, 40, (x, y) => (strokes(x, y) ? white : blue))
   const images = clearImages(nativeImage, shown)
-  images.createFromDataURL('frame')
+  const image = images.createFromDataURL('frame')
+  assert.deepEqual(image.getSize(), { width: 96, height: 40 })
+  image.crop({ x: 4, y: 10, width: 60, height: 20 })
   const { pixels, width, height } = made[0]
-  assert.deepEqual([width, height, pixels.length], [96, 40, 96 * 40 * 4])
-  const at = (x, y) => [...pixels.subarray((y * 96 + x) * 4, (y * 96 + x) * 4 + 4)]
-  assert.deepEqual(at(2, 2), [255, 255, 255, 255])
-  const [b, g, r, a] = at(10, 20)
-  assert.ok(b === g && g === r && r < 40 && a === 255)
+  assert.deepEqual([width, height, pixels.length], [60, 20, 60 * 20 * 4])
+  const at = (x, y) => [...pixels.subarray(((y - 10) * 60 + x - 4) * 4, ((y - 10) * 60 + x - 4) * 4 + 4)]
+  for (let y = 10; y < 30; y++)
+    for (let x = 4; x < 64; x++) {
+      const [b, g, r, a] = at(x, y)
+      assert.ok(b === g && g === r && a === 255 && (strokes(x, y) ? r < 40 : r === 255), `${x},${y} is ${r}`)
+    }
   images.createFromBitmap('strip', { width: 1, height: 1 })
   assert.deepEqual(made[1], { pixels: 'strip', width: 1, height: 1 })
 })

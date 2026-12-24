@@ -122,14 +122,79 @@ export async function grayPng({ gray, width, height }) {
   ])
 }
 
+// Tesseract can lose a name that stands in a drawn frame, as on a button that lights up under
+// the pointer. Such a frame is much wider than high, so a sign like 国 stays whole. All of its
+// ink is near its own edge, also with round ends, and there is other ink inside. The end of
+// the strip can cut it off. Of a frame that is higher than the strip, only its sides are left.
+const least = { width: 24, height: 16 }
+const side = 12
+const dark = 200
+
+export function withoutFrames({ gray, width, height }) {
+  const out = gray.slice()
+  const owner = new Int32Array(gray.length) // The number of the shape that has this pixel, from 1 on.
+  const shapes = []
+  const place = (i) => [i % width, Math.floor(i / width)]
+  const around = (i) => {
+    const [x, y] = place(i)
+    const found = []
+    for (let row = Math.max(0, y - 1); row <= Math.min(height - 1, y + 1); row++)
+      for (let c = Math.max(0, x - 1); c <= Math.min(width - 1, x + 1); c++) found.push(row * width + c)
+    return found
+  }
+  for (let start = 0; start < gray.length; start++) {
+    if (owner[start] || gray[start] >= dark) continue
+    const shape = { ink: [start], left: width, right: 0, top: height, bottom: 0 }
+    const id = shapes.push(shape)
+    owner[start] = id
+    for (const i of shape.ink) {
+      const [x, y] = place(i)
+      shape.left = Math.min(shape.left, x)
+      shape.right = Math.max(shape.right, x)
+      shape.top = Math.min(shape.top, y)
+      shape.bottom = Math.max(shape.bottom, y)
+      for (const next of around(i)) {
+        if (owner[next] || gray[next] >= dark) continue
+        owner[next] = id
+        shape.ink.push(next)
+      }
+    }
+  }
+  for (const [n, { ink, left, right, top, bottom }] of shapes.entries()) {
+    const wide = right - left + 1
+    const high = bottom - top + 1
+    const rim = 3 + high * 0.15
+    const inner = ([x, y]) => x > left + rim && x < right - rim && y > top + rim && y < bottom - rim
+    const framed = () =>
+      wide >= Math.max(least.width, high * 1.5) &&
+      high >= least.height &&
+      !ink.some((i) => inner(place(i))) &&
+      shapes.some((o) => o.left > left && o.right < right && o.top > top && o.bottom < bottom)
+    if (!(high > height * 0.8 && wide <= side) && !framed()) continue
+    for (const i of ink) for (const near of around(i)) if (!owner[near] || owner[near] === n + 1) out[near] = 255
+  }
+  return { gray: out, width, height }
+}
+
 // Stands in for Electron's `nativeImage` where the strip under the pointer is read, right
 // before a click. So a name on a highlighted button is found again in its place.
 export const clearImages = (nativeImage, shown) => ({
   createFromDataURL(frame) {
     const { gray, width, height } = darkOnWhite(shown(frame))
-    const pixels = Buffer.alloc(gray.length * 4, 255)
-    for (let i = 0, p = 0; i < gray.length; i++, p += 4) pixels[p] = pixels[p + 1] = pixels[p + 2] = gray[i]
-    return nativeImage.createFromBitmap(pixels, { width, height })
+    return {
+      getSize: () => ({ width, height }),
+      crop(part) {
+        const strip = new Uint8Array(part.width * part.height)
+        for (let y = 0; y < part.height; y++) {
+          const from = (part.y + y) * width + part.x
+          strip.set(gray.subarray(from, from + part.width), y * part.width)
+        }
+        const clear = withoutFrames({ ...part, gray: strip }).gray
+        const pixels = Buffer.alloc(clear.length * 4, 255)
+        for (let i = 0, p = 0; i < clear.length; i++, p += 4) pixels[p] = pixels[p + 1] = pixels[p + 2] = clear[i]
+        return nativeImage.createFromBitmap(pixels, { width: part.width, height: part.height })
+      },
+    }
   },
   createFromBitmap: (pixels, size) => nativeImage.createFromBitmap(pixels, size),
 })
