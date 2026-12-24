@@ -54,7 +54,7 @@ Install the new version over the old one. Your model connection, settings file, 
 | Portable Linux | Quit FreeDive and extract the new archive into a new folder. |
 
 - **FreeDive now starts as the pill.** The big window is one click away: click the parachute, then **Practice canvas**. To open it at every start, add `FREEDIVE_START=window` to your [settings file](#settings-file).
-- **You still approve every click** and everything FreeDive types, until you turn on [one yes for a whole list](getting-started.md#lists) or [hands-free](getting-started.md#hands-free). **Control+Space** now puts the cursor into the pill, and **Esc** twice puts the pill away.
+- **You still approve every click** and everything FreeDive types, until you turn on [one yes for a whole list](getting-started.md#lists), [Ask only before risky steps](getting-started.md#alone) or [hands-free](getting-started.md#hands-free). **Control+Space** now puts the cursor into the pill, and **Esc** twice puts the pill away.
 - **On a Mac, permissions may need a new switch.** They belong to one exact copy of the app. If FreeDive asks for Accessibility or Screen Recording although it is already on, turn it off and on again in **System Settings → Privacy & Security**. If that does not help, remove FreeDive from that list with the minus button and let it ask again. macOS may also ask for your login password once, so that the new version can read your saved model key.
 - **AI apps need a restart** to get the new tools. A setup with `FREEDIVE_MCP_PORT` and `FREEDIVE_MCP_TOKEN` keeps working, and the names of the old tools are the same. New setups need only [one line](mcp.md#one-line).
 
@@ -125,7 +125,7 @@ sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox
 
 ### Install Tesseract
 
-Tesseract is a free program that reads text on the screen, on your computer. With it, “click Save” finds the button by its name on Windows and Linux, and [one yes can cover a whole list](getting-started.md#lists) there and on Intel Macs. You install it once. Macs with Apple silicon do not need it.
+Tesseract is a free program that reads text on the screen, on your computer. With it, “click Save” finds the button by its name on Windows and Linux, and you can get [fewer questions](mcp.md#fewer-questions) there and on Intel Macs. You install it once. Macs with Apple silicon do not need it.
 
 - **Windows:** open [Tesseract's releases](https://github.com/tesseract-ocr/tesseract/releases) and get the newest file that starts with `tesseract-ocr-w64-setup`, under **Assets**. Keep the folder that the installer suggests.
 - **Debian and Ubuntu:** it normally comes with the FreeDive package. If it is missing, run `sudo apt install tesseract-ocr` in a terminal.

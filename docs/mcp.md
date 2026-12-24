@@ -1,6 +1,6 @@
 # Plug FreeDive into AI agents (MCP)
 
-FreeDive is also an MCP server. MCP ([Model Context Protocol](https://modelcontextprotocol.io/)) is the common way to give an AI app new tools. With FreeDive plugged in, your agent can see your main screen, click, type, scroll and draw on it. You approve every click in the pill.
+FreeDive is also an MCP server. MCP ([Model Context Protocol](https://modelcontextprotocol.io/)) is the common way to give an AI app new tools. With FreeDive plugged in, your agent can see your main screen, click, type, scroll and draw on it. You approve every click in the pill, until you [ask for fewer questions](#fewer-questions).
 
 There are three ways. All of them give the same tools.
 
@@ -78,7 +78,7 @@ These settings start FreeDive's own program, so they need neither Node.js nor in
 
 1. **FreeDive opens and asks once.** Nothing is shared before you click **Allow**. After **Not now** the app stays out until it starts again, or until you ask it to use FreeDive after all.
 2. **The pill shows who is looking.** When the agent takes a picture of your main screen, its name appears in the pill. The picture goes to that app and its AI service, so close private windows first.
-3. **You approve each step.** Clicks, keys, typing and dragging wait for **Approve**. Scrolling, moving the pointer and drawing do not. If the agent sends several steps together, [one yes can cover them](getting-started.md#lists), but only if you turn that on.
+3. **You approve each step.** Clicks, keys, typing and dragging wait for **Approve**. Scrolling, moving the pointer and drawing do not. If you want [fewer questions](#fewer-questions), there are two switches, both off at first.
 4. **You can take over.** Move the mouse to pause, press **Esc** to stop, or press it twice to put FreeDive away. The next time an agent needs FreeDive, it asks you again.
 
 If FreeDive is not on the computer yet, the agent offers to install it, about 150 MB, and waits for your yes.
@@ -102,9 +102,18 @@ Positions run from 0 to 1000 across the picture: `x` from left to right, `y` fro
 
 `freedive_act` answers when the step has ended, or after 45 seconds, and says how it went in `outcome`: `done`, `refused`, `stopped`, `taken_over`, `failed` or `replaced`. `waiting` and `running` mean it goes on, so ask `freedive_status` with `wait: true`.
 
-**One yes for a whole list.** The user can turn on [Approve a whole list at once](getting-started.md#lists) in the pill. `freedive_status` and `freedive_observe` then tell the agent to send steps that belong together in one call. No agent can turn this on, and without it nothing changes.
+<a id="fewer-questions"></a>
 
-**Hands-free.** If the user has turned on [Hands-free](getting-started.md#hands-free), which comes with the version after 0.7.0, they can answer by voice. A step from an AI app then needs “yes” and a word that only the pill shows. The pictures that FreeDive gives to an agent never contain this word, and no agent can turn hands-free on.
+### Fewer questions
+
+The user can turn on one of two switches in the pill. No agent can do that. While one of them is on, `freedive_status` and `freedive_observe` tell the agent how to work with it.
+
+- **[Ask only before risky steps](getting-started.md#alone)** comes with the version after 0.7.0. The first step of an AI app waits for a yes. After that, it clicks and types by itself, and only risky steps ask: sending, deleting, paying, confirming, passwords, dragging, keys such as Enter, and a window that the user has gone to. Nobody looks at the other steps before they happen, so FreeDive asks the agent to send one small step at a time and to look at the screen after each.
+- **[Approve a whole list at once](getting-started.md#lists)** lets one yes cover several steps. FreeDive then asks the agent to send steps that belong together in one call.
+
+### Hands-free
+
+If the user has turned on [Hands-free](getting-started.md#hands-free), which comes with the version after 0.7.0, they can answer by voice. A question about an AI app then needs “yes” and a word that only the pill shows. The pictures that FreeDive gives to an agent never contain this word, and no agent can turn hands-free on.
 
 ## How it works
 
