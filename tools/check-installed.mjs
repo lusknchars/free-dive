@@ -407,6 +407,14 @@ async function letIn(program, folder) {
 
 // Larger letters are for Tesseract: it misses words in the small ones that editors start with.
 async function edit(file, larger = 1) {
+  if (mac) {
+    const sizes = { WidthInChars: 100, HeightInChars: 28, NSFixedPitchFontSize: Math.round(14 * larger) }
+    for (const [key, value] of Object.entries(sizes))
+      await exec('defaults', ['write', 'com.apple.TextEdit', key, '-int', String(value)])
+    await exec('open', ['-a', 'TextEdit', file])
+    await pause(8000)
+    return { kill: () => exec('pkill', ['-x', 'TextEdit']).catch(() => {}) }
+  }
   if (windows) {
     const size = ['/v', 'iPointSize', '/t', 'REG_DWORD', '/d', String(Math.round(110 * larger)), '/f']
     await exec('reg', ['add', 'HKCU\\Software\\Microsoft\\Notepad', ...size])
@@ -426,6 +434,7 @@ async function write(program) {
   const note = join(work, 'note.txt')
   const text = 'Written by an AI app through FreeDive: 3 cafés (100 %) ✓'
   const copied = 'Copied by a person before that: 2 cafés ✓'
+  const linux = !mac && !windows
   writeFileSync(note, '')
   const { page, press, call, leave, ringed, above, close } = await letIn(program, join(work, 'write'))
   const editor = await edit(note)
@@ -445,9 +454,9 @@ async function write(program) {
   }
   try {
     // On Linux, FreeDive types through the clipboard. What was copied has to be there afterwards.
-    if (!windows) spawn('xclip', ['-selection', 'clipboard'], { stdio: ['pipe', 'ignore', 'ignore'] }).stdin.end(copied)
+    if (linux) spawn('xclip', ['-selection', 'clipboard'], { stdio: ['pipe', 'ignore', 'ignore'] }).stdin.end(copied)
     await step('Write a note', { name: 'type', text })
-    if (!windows) assert.equal((await exec('xclip', ['-o', '-selection', 'clipboard'])).stdout, copied)
+    if (linux) assert.equal((await exec('xclip', ['-o', '-selection', 'clipboard'])).stdout, copied)
     await step('Save the note', { name: 'key', key: 'primary+s' })
     await until('the saved note', () => readFileSync(note, 'utf8').trim())
     assert.equal(readFileSync(note, 'utf8').trim(), text)
@@ -457,7 +466,7 @@ async function write(program) {
     say('a click of FreeDive has reached its place')
     assert.equal(await leave(), 0)
   } finally {
-    editor.kill()
+    await editor.kill()
   }
   await close()
 }
@@ -507,8 +516,6 @@ async function list(program) {
   assert.match(hint, reads ? /^Sending, deleting, paying and passwords still ask/ : /^This needs Tesseract/)
   await first.close()
   say(`the switch says: ${hint}`)
-  // Only a person can turn on Accessibility on a Mac.
-  if (mac) return
 
   // It stays on after a restart.
   const { page, press, call, leave, ringed, above, close } = await letIn(program, folder)
@@ -577,7 +584,7 @@ async function list(program) {
     }
     assert.equal(await leave(), 0)
   } finally {
-    editor.kill()
+    await editor.kill()
   }
   await close()
 }
@@ -635,9 +642,10 @@ try {
   await firstStart(program)
   await allow(await refuse(program))
   await quit()
-  // Only a person can turn on Accessibility on a Mac.
   if (mac) await readText(program)
-  else await write(program)
+  // On GitHub's Macs, an app that this script starts may click and see the screen, as the
+  // machine's own agent may. One that the system opens, as before, has no permission.
+  await write(program)
   await list(program)
   if (windows) await update(program)
   if (!mac && !windows) await wayland(program)

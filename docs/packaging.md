@@ -67,7 +67,9 @@ The same builds and the same tries on five fresh machines as [for 0.6.1](#what-w
 - Each ring has to be where its click goes, also on a Windows screen with a taskbar.
 - On Windows 11 on Arm, without Tesseract, the switch says what is missing, and FreeDive still asks before each step.
 
-**Not checked in the finished app:** a whole list on a Mac. GitHub's Macs give no app the permission to click, so the try there ends at the switch and its hint.
+**Added on December 24, 2026:** the same with the installed 0.7.0 on two of GitHub's Macs, macOS 15 with an Intel chip and macOS 26 with an Apple chip. An AI app wrote a note in TextEdit and saved it, with a real click on **Approve** for each step, and every letter was right. Then one yes covered a list of four steps, and FreeDive asked again before “Send”. From now on this is a part of the tries for each release.
+
+On these Macs the script that starts FreeDive has the permissions to click and to see the screen. **Not checked there:** a person who turns them on in System Settings.
 
 ### What we checked for 0.6.1
 
@@ -91,7 +93,7 @@ Then it [installs five of them](../tools/check-installed.mjs) on fresh machines 
 
 **Known limit:** on a Windows touch screen, use a mouse or a touchpad for **Approve**. FreeDive sometimes takes a tap there for typing, and then stops the step.
 
-**Not checked:** a microphone on Windows. Only a person can turn on the permissions of a Mac, so clicking and typing there was last checked with 0.5.0, in the Figma demo. Treat Mac and Windows control as experimental.
+**Not checked:** a microphone on Windows. On a Mac, clicking and typing was checked with 0.5.0, in the Figma demo, and then again [for 0.7.0](#what-we-checked-for-070). Treat Mac and Windows control as experimental.
 
 ## Portable Linux
 
