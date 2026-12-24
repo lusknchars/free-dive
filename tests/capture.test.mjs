@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { closeUps, snapshot } from '../desktop/capture.mjs'
+import { asShown, closeUps, snapshot } from '../desktop/capture.mjs'
 import { textPlan } from '../desktop/text-model.mjs'
 
 test('only the chosen display and crop reach the encoder, with both panel positions masked', async () => {
@@ -255,6 +255,52 @@ test('scaled screens give the real pixels as far as the finished picture has roo
     assert.deepEqual(Object.values(seen.result), result, label)
     if (region) assert.equal(seen.resize, undefined, label)
   }
+})
+
+test('the text reader gets the last pictures as they are on the screen, and only for a moment', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const size = { width: 1920, height: 1080 }
+  const display = { id: 1, scaleFactor: 1, bounds: { x: 0, y: 0, ...size }, size }
+  let shots = 0
+  const picture = (width, height) => ({
+    isEmpty: () => false,
+    getSize: () => ({ width, height }),
+    crop: (r) => picture(r.width, r.height),
+    resize: (r) => picture(r.width, r.height),
+    toBitmap: () => Buffer.alloc(width * height * 4, 66),
+  })
+  const sent = []
+  const platform = {
+    screen: { getAllDisplays: () => [display] },
+    desktopCapturer: { getSources: async () => [{ display_id: '1', thumbnail: picture(1920, 1080) }] },
+    nativeImage: {
+      createFromBitmap: (_, { width, height }) => {
+        sent.push([width, height])
+        return { toJPEG: () => Buffer.from('picture ' + ++shots) }
+      },
+    },
+  }
+  // The pill moves while the picture is taken, so both of its places are covered.
+  const take = () => {
+    const places = [{ x: 0, y: 0, width: 100, height: 40 }, { x: 1800, y: 1000, width: 100, height: 40 }]
+    return snapshot(platform, { display, assertDisplay() {} }, { getBounds: () => places.shift() }, null, new AbortController().signal)
+  }
+  const frame = await take()
+  assert.deepEqual(sent, [[1440, 810]])
+  const whole = asShown(frame)
+  assert.deepEqual([whole.width, whole.height, whole.pixels.length], [1920, 1080, 1920 * 1080 * 4])
+  const at = (x, y) => whole.pixels[(y * 1920 + x) * 4]
+  assert.deepEqual([at(50, 20), at(1850, 1020), at(900, 500)], [239, 239, 66])
+  assert.equal(asShown('data:image/jpeg;base64,'), null)
+  // Two newer ones do not push it out, a third one does.
+  await take()
+  await take()
+  assert.ok(asShown(frame))
+  const last = await take()
+  assert.equal(asShown(frame), null)
+  assert.ok(asShown(last))
+  t.mock.timers.tick(3500)
+  assert.equal(asShown(last), null)
 })
 
 test('close-ups show the real pixels around each point, and say what the pill covers', async () => {

@@ -313,14 +313,31 @@ async function whileResting(panel, signal, take) {
   }
 }
 
+// The pictures for the models are made smaller, and small letters blur in them. So the
+// text reader can have the last few as they are on the screen, with the same places
+// covered. They are never sent or stored, and forgotten after a few seconds.
+let latest = []
+let forgetting
+function keep(frame, whole) {
+  latest = [{ frame, whole }, ...latest].slice(0, 3)
+  clearTimeout(forgetting)
+  forgetting = setTimeout(() => (latest = []), 3500)
+  forgetting.unref()
+}
+
+// The pixels behind this very picture, or null when it is gone.
+export const asShown = (frame) => latest.find((o) => o.frame === frame)?.whole() ?? null
+
 // One-shot capture keeps the pointer out of the OCR input on X11. Only the
 // primary display can be selected, even if an OS changes the source order.
 export async function snapshot(platform, control, panel, region, signal, compact = false) {
-  const [{ pixels, width, height }] = await whileResting(panel, signal, () =>
+  const [{ pixels, width, height, whole }] = await whileResting(panel, signal, () =>
     cutOut(platform, control, panel, [region], signal),
   )
   const scoped = platform.nativeImage.createFromBitmap(pixels, { width, height })
-  return 'data:image/jpeg;base64,' + scoped.toJPEG(compact ? 78 : 90).toString('base64')
+  const frame = 'data:image/jpeg;base64,' + scoped.toJPEG(compact ? 78 : 90).toString('base64')
+  keep(frame, whole)
+  return frame
 }
 
 // What is around each of these points of the screen, in its real pixels and
@@ -381,12 +398,17 @@ async function cutOut(platform, control, panel, regions, signal) {
   }
   if (!frame || frame.isEmpty()) throw Error(noPicture)
   const endBounds = panel.getBounds()
-  return regions.map((region) => cut(frame, display.bounds, region, [startBounds, endBounds]))
+  return regions.map((region) => {
+    const part = (most) => cut(frame, display.bounds, region, [startBounds, endBounds], most)
+    return { ...part(), whole: () => part(unlimited) }
+  })
 }
 
-function cut(frame, display, region, panels) {
+const unlimited = { width: Infinity, height: Infinity }
+
+function cut(frame, display, region, panels, most) {
   const size = frame.getSize()
-  const layout = (panel) => frameLayout({ display, region, panel }, size.width, size.height)
+  const layout = (panel) => frameLayout({ display, region, panel }, size.width, size.height, most)
   const {
     source: [x, y, w, h],
     width,
