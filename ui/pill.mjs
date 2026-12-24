@@ -311,8 +311,10 @@ export function createPill({ call, state, talk, t }) {
   pill.addEventListener('pointermove', (e) => tide.touch(e.clientX))
   pill.addEventListener('pointerleave', () => tide.touch(null))
 
-  // The logo swells a little with the voice, so the button is alive as well.
+  // The logo swells a little with the voice, so the button is alive as well. While FreeDive
+  // only waits for its name, the sound changes nothing: that can go on for the whole day.
   function hear(level) {
+    if (tide.mode !== 'listen') return
     tide.hear(level)
     if (!still.matches) $('config').style.setProperty('--level', level.toFixed(2))
   }

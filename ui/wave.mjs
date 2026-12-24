@@ -163,7 +163,7 @@ export function createWave(holder, { width = 420, depth = 112, still = { matches
     const first = floor(from / CELL)
     const wide = max(1, to / CELL - first)
     // Colours drift once around in ten seconds. They go on where the last mode stopped.
-    const drift = still.matches || !SPEED[mode] ? 0.9 : (since + age) * 0.8
+    const drift = still.matches || !SPEED[mode] ? 0.9 : ((since + age) * 0.8) % 8
     for (let c = 0; c < cols; c++) {
       const x = (c + 0.5 - first) / wide
       const free = caps ? caps[c] : deep
@@ -186,7 +186,7 @@ export function createWave(holder, { width = 420, depth = 112, still = { matches
         if (lit[i] < 0.03) lit[i] = 0
         if (!on) continue
         const light = exp(-(((k - 0.62) / 0.18) ** 2)) + (k > 0.6 ? 0.42 : 0) > dither(c + 1, r + 2)
-        const place = floor(x * 6.5 - drift + r * 0.22 + dither(c + 2, r + 1) - 0.5 + 8000) % 8
+        const place = floor(x * 6.5 - drift + r * 0.22 + dither(c + 2, r + 1) - 0.5 + 16) % 8
         tint[i] = place + (light ? 8 : 0)
       }
       // Very faint single dots around the wave.

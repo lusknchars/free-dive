@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { LIGHT, VIVID, height } from '../ui/wave.mjs'
+import { LIGHT, VIVID, createWave, height } from '../ui/wave.mjs'
 
 const root = join(import.meta.dirname, '..')
 const read = (path) => readFileSync(join(root, path), 'utf8')
@@ -50,6 +50,59 @@ test('the wave of the voice follows how loud it is', () => {
   const top = (level) => Math.max(...Array.from({ length: 100 }, (_, i) => height('listen', i / 100, 1, { level })))
   assert.ok(top(0.02) < top(0.06))
   assert.ok(top(0.06) < top(0.2))
+})
+
+// A page without a screen: it keeps which colours the squares of one picture have.
+function paper(t, now) {
+  const seen = []
+  const frames = []
+  const canvas = () => {
+    const pen = { clearRect() {}, fillRect: () => pen.sharp && seen.push(pen.fillStyle) }
+    return { style: {}, pen, getContext: () => pen, getBoundingClientRect: () => ({ x: 0, y: 0 }) }
+  }
+  const made = []
+  const fakes = {
+    document: { createElement: () => made[made.push(canvas()) - 1] },
+    window: { devicePixelRatio: 1 },
+    performance: { now: () => now },
+    requestAnimationFrame: (next) => frames.push(next),
+    cancelAnimationFrame() {},
+    setTimeout: (next) => frames.push(next),
+    clearTimeout() {},
+  }
+  const kept = Object.keys(fakes).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)])
+  for (const [name, value] of Object.entries(fakes))
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
+  t.after(() => {
+    for (const [name, was] of kept) was ? Object.defineProperty(globalThis, name, was) : delete globalThis[name]
+  })
+  const wave = createWave({ replaceChildren: () => (made[1].pen.sharp = true) })
+  return {
+    wave,
+    // Runs the wave for a while and returns the colours of its last picture.
+    run(seconds) {
+      for (const end = now + seconds * 1000; now < end; now += 33) {
+        seen.length = 0
+        for (const next of frames.splice(0)) next(now)
+        for (const next of frames.splice(0)) next(now)
+      }
+      return seen.filter((colour) => colour !== '#fff')
+    },
+  }
+}
+
+test('the wave has the same colours in the first minute and after a whole day', (t) => {
+  const vivid = (hours) => {
+    const page = paper(t, hours * 3600_000)
+    page.wave.set({ mode: 'act' })
+    const colours = page.run(3)
+    assert.ok(colours.length > 50, String(colours.length))
+    for (const colour of colours) assert.ok([...VIVID, ...LIGHT].includes(colour), String(colour))
+    return colours.filter((colour) => VIVID.includes(colour)).length / colours.length
+  }
+  const first = vivid(0.01)
+  assert.ok(first > 0.5, 'Most squares have a strong colour: ' + first)
+  for (const hours of [2, 3, 9, 24]) assert.ok(Math.abs(vivid(hours) - first) < 0.1, hours + ' hours')
 })
 
 test('the project page has the same wave and letters as the app', () => {
