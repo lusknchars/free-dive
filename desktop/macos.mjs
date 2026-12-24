@@ -69,6 +69,7 @@ function macApi({ systemPreferences }) {
   const boolMsg = objc.func('objc_msgSend', 'bool', ['void *', 'void *'])
   const lookup = objc.func('objc_msgSend', 'void *', ['void *', 'void *', 'int'])
   const activate = objc.func('objc_msgSend', 'bool', ['void *', 'void *', 'unsigned long'])
+  const windowAt = objc.func('objc_msgSend', 'long', ['void *', 'void *', point, 'long'])
   const workspace = object(cls('NSWorkspace'), sel('sharedWorkspace'))
   const runningApp = cls('NSRunningApplication')
   const frontSel = sel('frontmostApplication')
@@ -76,6 +77,8 @@ function macApi({ systemPreferences }) {
   const terminatedSel = sel('isTerminated')
   const lookupSel = sel('runningApplicationWithProcessIdentifier:')
   const activateSel = sel('activateWithOptions:')
+  const windows = cls('NSWindow')
+  const windowAtSel = sel('windowNumberAtPoint:belowWindowWithWindowNumber:')
   const keyFor = layoutLookup(koffi, cf, release)
   let secure
   try {
@@ -111,6 +114,7 @@ function macApi({ systemPreferences }) {
       const target = runningApp && lookup(runningApp, lookupSel, id)
       return Boolean(target && !boolMsg(target, terminatedSel) && activate(target, activateSel, 2))
     },
+    windowAt: (pos) => windowAt(windows, windowAtSel, pos, 0),
     // Read physical key downs from HID, independently of the private event source above.
     counter: () => counter(1, 10),
     pressed: (code) => pressed(1, code),
@@ -234,6 +238,11 @@ export function openMac(platform, _display, api = macApi(platform)) {
   return {
     ready: permit,
     foreground,
+    /** The number of the window that gets a click at this place. Cocoa counts from the bottom. */
+    windowAt(pos) {
+      const { height } = screen.getPrimaryDisplay().bounds
+      return closed ? 0 : api.windowAt({ x: pos.x + 0.5, y: height - pos.y - 0.5 })
+    },
     // An app has asked macOS to protect what is typed, as every password field does.
     secure: () => !closed && api.secure?.() === true,
     activate(id) {

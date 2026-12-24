@@ -27,7 +27,10 @@ FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive)
 
 ### Fixes
 
-- **On a Mac, a click right after your yes now also works on red buttons and in texts.** A click on the pill gives it the keyboard. macOS then used the next click on a red button such as “Replace”, or into a text, only to bring that app to the front. FreeDive said that the step was done, but nothing had happened. Now FreeDive brings the app to the front first.
+- **On a Mac, a click right after your yes now also works on red buttons and in texts.** A click on the pill gives it the keyboard. macOS then used the next click on a red button such as “Replace”, or into a text, only to bring that app to the front. FreeDive said that the step was done, but nothing had happened. Now FreeDive brings the app to the front first, and it clicks only when macOS says that the pill is out of the way.
+- **Menus that are still opening.** For “click File then click Save As”, FreeDive looks for “Save As” while the menu is still moving. The name was then no longer where FreeDive had found it, and the whole task ended with “Target moved”. Now FreeDive looks for it again, up to two more times. If you had said yes to the first place, it asks again.
+- **Hands-free loses no sound.** After 30 seconds of listening, a part of the sound could get lost, most of all on a busy computer. FreeDive then missed words or heard them wrong.
+- **A slow computer is no hand on the mouse.** When a computer was busy, FreeDive could take its own mouse move for yours and pause the task.
 - **Clearer questions.** For a click by name, the pill now names the button it wants to click. Before, it showed only the position.
 - **No question left behind.** When an AI app took a step back at once, the pill could still show its question. Now it goes away.
 - **Menu names on Windows, Linux and Intel Macs.** In many menu bars the names stand close together, and FreeDive took them for one long name. Now “click File” finds its menu. Where large letters stand very close together, it can still miss.

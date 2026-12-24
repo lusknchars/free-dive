@@ -141,6 +141,11 @@ export class Pill {
     return this.win.getNativeWindowHandle().readUInt32LE(0)
   }
 
+  /** Whether a click that goes to this window, by its number on a Mac, goes to the pill. */
+  takes(window) {
+    return !!window && this.win.getMediaSourceId().split(':')[1] === String(window)
+  }
+
   open() {
     if (this.active) return this.#announce()
     let saved = null

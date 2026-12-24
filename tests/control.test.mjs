@@ -276,6 +276,29 @@ test('Control knows the window that a person has gone to, until FreeDive clicks 
   }
 })
 
+test('A busy computer that shows a move of FreeDive late makes nobody take over', async (t) => {
+  const { state, control } = harness(t, {
+    driver: {
+      move(pos) {
+        state.sample = { ...state.sample, ...pos }
+        later += 600 // Nothing looks at the pointer meanwhile.
+      },
+    },
+  })
+  const now = performance.now.bind(performance)
+  let later = 0
+  t.mock.method(performance, 'now', () => now() + later)
+  await control.perform({ name: 'move', x: 300, y: 300 }, { guide: false, speed: 'fast' }, new AbortController().signal)
+  assert.deepEqual(state.takes, [])
+  // Away from there it is a person, and also at that same place when FreeDive has long been there.
+  for (const [x, takes] of [[330, 1], [299, 2]]) {
+    later += 600
+    state.sample = { ...state.sample, x }
+    control.observe()
+    assert.equal(state.takes.length, takes)
+  }
+})
+
 test('A hand that rests on the mouse after a click on Approve does not take over', (t) => {
   const { state, control } = harness(t)
   const move = (x, y) => {
@@ -472,6 +495,57 @@ test('On a Mac, the app before is in front again before it gets a click', async 
   for (const os of ['win32', 'linux']) assert.equal((await first(os, { name: 'click', ...place }))[0], 'move', os)
 })
 
+// The pill's window is much larger than the pill, and lets clicks through once it is told to. On a
+// Mac that takes a moment, and right after the window has given the keyboard back even longer.
+test('On a Mac, no click goes to the window of the pill', async (t) => {
+  const pass = clock(t)
+  const [PILL, OTHER] = [26, 40]
+  let until = 0
+  const looks = []
+  const { state, control } = harness(t, {
+    os: 'darwin',
+    driver: {
+      windowAt(pos) {
+        looks.push([pos.x, pos.y])
+        return performance.now() < until ? PILL : OTHER
+      },
+    },
+    panel: { takes: (window) => window === PILL },
+  })
+  const presses = () => state.events.filter((e) => e[0] === 'button' && e[2]).length
+  // Lets a step run to its end: how often it has pressed, and after how long.
+  const run = async (a, late) => {
+    looks.length = state.events.length = 0
+    const from = performance.now()
+    until = from + late
+    const step = control.perform(a, { guide: false, speed: 'fast' }, new AbortController().signal)
+    let end
+    step.then(...Array(2).fill(() => (end = performance.now())))
+    while (!end) await pass(1)
+    await step
+    return [presses(), end - from]
+  }
+  const click = { name: 'click', x: 300, y: 300 }
+  const [, usual] = await run(click, 0)
+  assert.deepEqual(looks, [[300, 300]])
+  const [times, slow] = await run(click, 100)
+  assert.equal(times, 1)
+  assert.ok(slow >= usual + 80 && slow <= usual + 100, `${slow} ms`)
+  assert.equal((await run({ name: 'rightClick', x: 300, y: 300 }, 50))[0], 1)
+  assert.equal((await run({ name: 'drag', x: 300, y: 300, x2: 340, y2: 300 }, 50))[0], 1)
+
+  // It must not press at all while that window stays in the way.
+  await assert.rejects(run(click, 5000), /控制条遮挡/)
+  assert.equal(presses(), 0)
+  await assert.rejects(run({ ...click, name: 'doubleClick' }, 5000), /控制条遮挡/)
+  assert.equal(presses(), 0)
+
+  // Scrolling and moving press nothing.
+  await run({ name: 'scroll', dy: 100 }, 5000)
+  await run({ name: 'move', x: 310, y: 300 }, 5000)
+  assert.deepEqual(looks, [])
+})
+
 test('A click on a Mac works without an app to go back to, and ends with a stop', async (t) => {
   const cfg = { guide: false, speed: 'fast' }
   const presses = (state) => state.events.filter((e) => e[0] === 'button' && e[2]).length
@@ -572,7 +646,7 @@ test('Control.restore waits until the text field has the keyboard on Windows', a
   await assert.rejects(restless.control.restore(new AbortController().signal), /无法确认目标窗口/)
 })
 
-test('Control.restore preserves blur-before-activate order on non-win32 platforms', async (t) => {
+test('Control.restore lets clicks through before it blurs and activates on non-win32 platforms', async (t) => {
   for (const os of ['darwin', 'linux']) {
     const calls = []
     const { state, control } = harness(t, {
@@ -585,6 +659,7 @@ test('Control.restore preserves blur-before-activate order on non-win32 platform
         },
       },
       panel: {
+        pass: () => calls.push(['pass']),
         blur() {
           calls.push(['blur'])
           state.panelFocused = false
@@ -594,7 +669,7 @@ test('Control.restore preserves blur-before-activate order on non-win32 platform
     state.panelFocused = true
     state.foreground = null
     await control.restore(new AbortController().signal)
-    assert.deepEqual(calls, [['blur'], ['activate', 10]])
+    assert.deepEqual(calls, [['pass'], ['blur'], ['activate', 10]])
   }
 })
 
