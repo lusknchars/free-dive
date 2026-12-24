@@ -37,6 +37,23 @@ test('a name is found with every kind of apostrophe', () => {
       assert.equal(matchingLabels(said, [{ text: there, x: 1, y: 1, width: 9, height: 9 }]).length, 1, there)
   assert.equal(matchingLabels('dont save', [{ text: 'Don’t save', x: 1, y: 1, width: 9, height: 9 }]).length, 0)
 })
+test('a name is found without the dots, the icon and the space that nobody says', () => {
+  const at = (text, i) => ({ text, x: 100 * i + 50, y: 500, width: 50, height: 20 })
+  const hits = (said, ...there) => matchingLabels(said, there.map(at)).map((b) => b.text)
+  assert.deepEqual(hits('save as', 'Save', 'Save As...', 'Save all'), ['Save As...'])
+  assert.deepEqual(hits('Save as…', 'Save As'), ['Save As'])
+  assert.deepEqual(hits('your name', 'Your name:'), ['Your name:'])
+  assert.deepEqual(hits('sign up', 'Signup', 'Sign in'), ['Signup'])
+  assert.deepEqual(hits('forms', '@ Forms', 'Formats'), ['@ Forms'])
+  // The very same name comes first, and two that differ only in this are two.
+  assert.deepEqual(hits('save as', 'Save As...', 'Save as'), ['Save as'])
+  assert.deepEqual(hits('open', 'Open…', '> Open'), ['Open…', '> Open'])
+  assert.throws(() => resolveLabel({ label: 'open', gesture: 'click' }, ['Open…', '> Open'].map(at)))
+  // A sign is only itself, and one more word is another name.
+  assert.deepEqual(hits('+', '-', '+', '»'), ['+'])
+  assert.deepEqual(hits('…', '>', '»', ''), [])
+  assert.deepEqual(hits('save', 'Save as', 'Save 2', 'Saved', 'Don’t save'), [])
+})
 test('a large screen full of small text keeps its last names', () => {
   const line = (i) => `5\t1\t${i}\t1\t1\t1\t100\t${i * 4}\t40\t3\t96\tName${i}`
   const rows = Array.from({ length: 300 }, (_, i) => line(i + 1))

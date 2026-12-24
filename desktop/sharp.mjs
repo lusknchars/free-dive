@@ -6,53 +6,80 @@ import { crc32, deflate } from 'node:zlib'
 import { recognize } from './ocr.mjs'
 
 const pack = promisify(deflate)
-const tile = 16
-const kinds = 32
+// All in points of the screen. A flat square of this size is no part of a letter, and
+// neither is a flat line of this length: the edge above the words in a low bar, or a rule
+// across the page. A letter is not farther from its paper than the third one.
+const square = 10
+const line = 60
+const reach = 64
 
-// The most common gray in and around each small tile is its paper. Whatever is different
-// from it gets dark, no matter in which direction.
-export function darkOnWhite({ pixels, width, height }) {
+// Whatever is flat and has room for one of them is paper: a page, a button, a dark
+// window. Soft steps from one pixel to the next do not end it.
+function paperIn(gray, width, scale) {
+  const near = (i, j) => Math.abs(gray[i] - gray[j]) <= 2
+  const size = gray.length
+  const side = Math.round(square * scale)
+  const squares = new Uint8Array(size) // The largest one that ends at this pixel.
+  const paper = new Uint8Array(size)
+  const queue = new Int32Array(size)
+  let end = 0
+  const add = (i) => {
+    paper[i] = 1
+    queue[end++] = i
+  }
+  let run = 0
+  for (let i = width; i < size; i++) {
+    run = i % width && near(i, i - 1) ? run + 1 : 0
+    if (run && near(i, i - width))
+      squares[i] = Math.min(squares[i - 1], squares[i - width], squares[i - width - 1], side) + 1
+    if (paper[i] || (squares[i] < side && run < line * scale)) continue
+    add(i)
+    while (end) {
+      const at = queue[--end]
+      const col = at % width
+      if (col && !paper[at - 1] && near(at, at - 1)) add(at - 1)
+      if (col < width - 1 && !paper[at + 1] && near(at, at + 1)) add(at + 1)
+      if (at >= width && !paper[at - width] && near(at, at - width)) add(at - width)
+      if (at + width < size && !paper[at + width] && near(at, at + width)) add(at + width)
+    }
+  }
+  return paper
+}
+
+// Paper gets white. Whatever differs from the paper on its left and on its right gets dark,
+// no matter in which direction. The middle of a photo has only the paper above it. `scale`
+// is how many pixels a point of the screen has.
+export function darkOnWhite({ pixels, width, height, scale = 1 }) {
   const gray = new Uint8Array(width * height)
   for (let i = 0, p = 0; i < gray.length; i++, p += 4) gray[i] = (pixels[p] + pixels[p + 1] + pixels[p + 2] + 1) / 3
-  const columns = Math.ceil(width / tile)
-  const rows = Math.ceil(height / tile)
-  const counts = new Uint16Array(columns * rows * kinds)
-  for (let y = 0, i = 0; y < height; y++) {
-    const row = Math.floor(y / tile) * columns
-    for (let x = 0; x < width; x++, i++) counts[(row + Math.floor(x / tile)) * kinds + (gray[i] >> 3)]++
+  const paper = paperIn(gray, width, scale)
+  const far = reach * scale
+  const ink = (v, on) => {
+    const contrast = Math.max(0, Math.abs(v - on) - 6)
+    return 255 - Math.min(255, Math.round((contrast * 255) / Math.max(on, 255 - on)))
   }
-  const papers = new Uint8Array(columns * rows)
-  const sums = new Uint32Array(kinds)
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < columns; c++) {
-      sums.fill(0)
-      for (let a = Math.max(0, r - 1); a <= Math.min(rows - 1, r + 1); a++) {
-        for (let b = Math.max(0, c - 1); b <= Math.min(columns - 1, c + 1); b++) {
-          const weight = a === r && b === c ? 4 : 1
-          for (let k = 0, at = (a * columns + b) * kinds; k < kinds; k++) sums[k] += weight * counts[at + k]
-        }
+  const out = new Uint8Array(gray.length).fill(255)
+  const above = new Int16Array(width).fill(-1)
+  for (let start = 0; start < gray.length; start += width) {
+    for (let x = 0; x < width; x++) {
+      if (paper[start + x]) {
+        above[x] = gray[start + x]
+        continue
       }
-      papers[r * columns + c] = sums.indexOf(Math.max(...sums))
+      const from = x
+      while (x + 1 < width && !paper[start + x + 1]) x++
+      const left = from ? gray[start + from - 1] : -1
+      const right = x + 1 < width ? gray[start + x + 1] : -1
+      for (let c = from; c <= x; c++) {
+        const v = gray[start + c]
+        const a = left >= 0 && c - from < far ? ink(v, left) : -1
+        const b = right >= 0 && x - c < far ? ink(v, right) : -1
+        if (a >= 0 || b >= 0) above[c] = a > b ? left : right
+        out[start + c] = above[c] < 0 ? v : ink(v, above[c])
+      }
     }
   }
-  // What each gray becomes on each paper.
-  const inks = Array.from({ length: kinds }, (_, k) => {
-    const paper = k * 8 + 4
-    const most = Math.max(paper, 255 - paper)
-    return Uint8Array.from({ length: 256 }, (_, v) => {
-      const contrast = Math.max(0, Math.abs(v - paper) - 6)
-      return 255 - Math.min(255, Math.round((contrast * 255) / most))
-    })
-  })
-  for (let y = 0; y < height; y++) {
-    const row = Math.floor(y / tile) * columns
-    for (let c = 0; c < columns; c++) {
-      const ink = inks[papers[row + c]]
-      const end = Math.min((c + 1) * tile, width) + y * width
-      for (let i = y * width + c * tile; i < end; i++) gray[i] = ink[gray[i]]
-    }
-  }
-  return { gray, width, height }
+  return { gray: out, width, height }
 }
 
 // Twice as large, with soft steps between the pixels.
@@ -113,9 +140,9 @@ const roomToDouble = 2560 * 1600
 // Reads a whole screen. `shown` gives the pixels of a picture, as sharp as they are there.
 // With `larger`, small letters are read that the first look has missed, in about twice the time.
 export function sharpReader(shown, { larger = false, read = recognize } = {}) {
-  return async (frame, signal, language) => {
+  return async (frame, signal, language, scale) => {
     signal.throwIfAborted()
-    const picture = shown(frame)
+    const picture = { ...shown(frame), ...(scale && { scale }) }
     if (larger && picture.width * picture.height > roomToDouble) throw Error('This screen is too large to look closer')
     const clear = darkOnWhite(picture)
     return read(frame, signal, language, await grayPng(larger ? twice(clear) : clear))

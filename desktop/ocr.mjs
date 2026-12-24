@@ -212,12 +212,24 @@ export function readTsv(bytes, signal, language, mode) {
 // “Don’t save” is written with several signs that look the same.
 const cleanText = (text) => text.replace(/[’‘ʼ`´]/g, "'").normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
 
-// A part of a label only counts when no whole label has this name.
+// Nobody says the dots of "Save As…", or the icon in front of a name that was read as a
+// sign: "@ Home". And readers lose a space now and then.
+const spoken = (text) =>
+  cleanText(text)
+    .replace(/^(?:[^\p{L}\p{N}\s]{1,3} )+|(?: ?[.:]+| [^\p{L}\p{N}\s]{1,3})+$/gu, '')
+    .replaceAll(' ', '')
+
+// The very same name counts most, and then a whole label more than a part of one.
 export function matchingLabels(label, labels) {
-  const name = cleanText(label)
-  const same = (b) => cleanText(b.text) === name
-  const whole = labels.filter(same)
-  return whole.length ? whole : labels.flatMap((b) => b.names ?? []).filter(same)
+  const parts = labels.flatMap((b) => b.names ?? [])
+  for (const plain of [cleanText, spoken]) {
+    const name = plain(label)
+    for (const group of [labels, parts]) {
+      const found = name ? group.filter((b) => plain(b.text) === name) : []
+      if (found.length) return found
+    }
+  }
+  return []
 }
 
 // Hovering a menu item or button often paints it as light text on a strong
@@ -237,9 +249,8 @@ export function nearRect({ x, y }, label, width, height) {
 // with another word right beside it is a part of a longer name: the “Save” in
 // “Don’t Save” does not count. Signs beside it are only icons.
 export function labelRuns(tsv, label) {
-  const name = cleanText(label)
-  const joined = (a, b, space) =>
-    a && b && [a, b].every((o) => /[\p{L}\p{N}]/u.test(o.text)) && b.x - a.x - a.w < space
+  const said = (o) => /[\p{L}\p{N}]/u.test(o.text)
+  const joined = (a, b, space) => a && b && said(a) && said(b) && b.x - a.x - a.w < space
   const lines = new Map()
   for (const row of tsv.split('\n')) {
     const fields = row.split('\t')
@@ -250,27 +261,34 @@ export function labelRuns(tsv, label) {
     const id = [block, para, line].join('/')
     lines.set(id, [...(lines.get(id) ?? []), { text, x, y, w, h }])
   }
-  const runs = []
-  for (const words of lines.values()) {
-    const gap = nameGap(words)
-    for (let start = 0; start < words.length; start++) {
-      for (let end = start + 1; end <= words.length; end++) {
-        const run = words.slice(start, end)
-        if (cleanText(run.map((o) => o.text).join(' ')) !== name) continue
-        const space = Math.min(Math.max(...run.map((o) => o.h)) * 1.5, gap)
-        if (joined(words[start - 1], run[0], space) || joined(run.at(-1), words[end], space)) continue
-        const left = Math.min(...run.map((o) => o.x)),
-          top = Math.min(...run.map((o) => o.y))
-        runs.push({
-          left,
-          top,
-          right: Math.max(...run.map((o) => o.x + o.w)),
-          bottom: Math.max(...run.map((o) => o.y + o.h)),
-        })
+  function runs(plain) {
+    const name = plain(label)
+    const found = []
+    for (const words of name ? lines.values() : []) {
+      const gap = nameGap(words)
+      for (let start = 0; start < words.length; start++) {
+        for (let end = start + 1; end <= words.length; end++) {
+          const run = words.slice(start, end)
+          if (plain(run.map((o) => o.text).join(' ')) !== name) continue
+          // With and without the icon it is the same name, and not found twice.
+          if (plain === spoken && !(said(run[0]) && said(run.at(-1)))) continue
+          const space = Math.min(Math.max(...run.map((o) => o.h)) * 1.5, gap)
+          if (joined(words[start - 1], run[0], space) || joined(run.at(-1), words[end], space)) continue
+          const left = Math.min(...run.map((o) => o.x)),
+            top = Math.min(...run.map((o) => o.y))
+          found.push({
+            left,
+            top,
+            right: Math.max(...run.map((o) => o.x + o.w)),
+            bottom: Math.max(...run.map((o) => o.y + o.h)),
+          })
+        }
       }
     }
+    return found
   }
-  return runs
+  const same = runs(cleanText)
+  return same.length ? same : runs(spoken)
 }
 
 // Gray, by plain channel average. Tesseract thresholds colour per channel,

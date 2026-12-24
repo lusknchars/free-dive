@@ -288,7 +288,7 @@ test('the text reader gets the last pictures as they are on the screen, and only
   const frame = await take()
   assert.deepEqual(sent, [[1440, 810]])
   const whole = asShown(frame)
-  assert.deepEqual([whole.width, whole.height, whole.pixels.length], [1920, 1080, 1920 * 1080 * 4])
+  assert.deepEqual([whole.width, whole.height, whole.pixels.length, whole.scale], [1920, 1080, 1920 * 1080 * 4, 1])
   const at = (x, y) => whole.pixels[(y * 1920 + x) * 4]
   assert.deepEqual([at(50, 20), at(1850, 1020), at(900, 500)], [239, 239, 66])
   assert.equal(asShown('data:image/jpeg;base64,'), null)

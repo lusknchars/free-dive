@@ -207,7 +207,7 @@ test('the screen and the strip are read by the system, and by Tesseract when it 
   let answer = table
   const system = { read: async (bytes, _signal, language) => (asked.push([String(bytes), language]), answer) }
   const others = {
-    full: async (...a) => [{ text: 'by Tesseract', a: a.length }],
+    full: async (_image, _signal, language, scale) => [{ text: 'by Tesseract', language, scale }],
     narrow: async () => ['line', 'block'],
   }
   const readers = textReaders(system, others)
@@ -220,14 +220,16 @@ test('the screen and the strip are read by the system, and by Tesseract when it 
     ['strip', 'eng'],
   ])
   answer = null
-  assert.deepEqual(await readers.screen(image, signal, 'hin'), [{ text: 'by Tesseract', a: 3 }])
+  assert.deepEqual(await readers.screen(image, signal, 'hin', 1.5), [
+    { text: 'by Tesseract', language: 'hin', scale: 1.5 },
+  ])
   assert.deepEqual(await readers.strip(Buffer.from('strip'), signal, 'hin'), ['line', 'block'])
   assert.equal(readers.zoom, nearZoom)
   assert.equal(readers.own, false)
 
   const alone = textReaders(null, others)
   assert.equal(alone.zoom, nearZoom)
-  assert.deepEqual(await alone.screen(image, signal, 'eng'), [{ text: 'by Tesseract', a: 3 }])
+  assert.deepEqual(await alone.screen(image, signal, 'eng', 3), [{ text: 'by Tesseract', language: 'eng', scale: 3 }])
   assert.deepEqual(await alone.strip(Buffer.from('strip'), signal, 'eng'), ['line', 'block'])
 
   const stop = new AbortController()

@@ -290,9 +290,9 @@ export function textReaders(system, { full = recognize, narrow = readStrip, last
     get slow() {
       return own && last
     },
-    screen: (image, signal, language) =>
+    screen: (image, signal, language, scale) =>
       read(Buffer.from(image.slice(image.indexOf(',') + 1), 'base64'), signal, language, readBoxes, () =>
-        full(image, signal, language),
+        full(image, signal, language, scale),
       ),
     strip: (png, signal, language) =>
       read(png, signal, language, (table) => [table], () => narrow(png, signal, language)),

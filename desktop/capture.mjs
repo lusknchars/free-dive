@@ -324,9 +324,8 @@ export async function closeUps(platform, control, panel, points, signal) {
     height: 160,
   }))
   const parts = await whileResting(panel, signal, () => cutOut(platform, control, panel, regions, signal))
-  return parts.map(({ pixels, width, height, masks }, i) => {
+  return parts.map(({ pixels, width, height, masks, scale }, i) => {
     const region = regions[i]
-    const scale = width / region.width
     const place = (at, start, all) => Math.max(0, Math.min(all - 1, Math.round((at - start) * scale)))
     return {
       bytes: pixels,
@@ -404,5 +403,5 @@ function cut(frame, display, region, panels, most) {
       pixels.fill(fill, (row * width + start) * 4, (row * width + end) * 4)
     }
   }
-  return { pixels, width, height, masks }
+  return { pixels, width, height, masks, scale: width / (region ?? display).width }
 }
