@@ -216,6 +216,12 @@ export class Control {
       else await this.driver.type(a.text, signal, assertFocus)
       return
     }
+    // On a Mac, red buttons such as Replace, and texts, take no click while another window has the
+    // keyboard. After a click on Approve the pill has it, so the app before comes to the front first.
+    const presses = a.name !== 'scroll' && a.name !== 'move'
+    if (this.os === 'darwin' && presses && this.panelFocused()) {
+      await this.restore(signal).catch(() => {}) // Most clicks work without it. A stop ends it below.
+    }
     // The card with the question can still be over that place while it closes.
     while (a.x != null && this.panel.closes?.(reach(a, this.area))) await delay(16, signal)
     // While FreeDive moves the pointer, the last bit of movement after a click on

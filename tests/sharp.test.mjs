@@ -156,10 +156,28 @@ test('the frame around a name goes, and every letter stays', () => {
     'higher than the strip': [box(40, -4, 80, 48, 6)],
     'round ends, higher than the strip': [box(40, -4, 80, 48, 23.5)],
     'cut off at the bottom': [box(40, 6, 80, 44, 6)],
+    'low, with round ends and a line of two pixels': [box(40, 10, 80, 20, 9.5), box(41, 11, 78, 18, 8.5)],
   }
   const names = [letters(62, 98), letters(140, 162)]
-  for (const [what, frames] of Object.entries(cases))
-    assert.deepEqual(withoutFrames(drawn(...names, ...frames)), drawn(...names), what)
+  for (const [what, frames] of Object.entries(cases)) {
+    const strip = drawn(...names, ...frames)
+    assert.deepEqual(withoutFrames(strip), drawn(...names), what)
+    assert.deepEqual(strip, drawn(...names, ...frames), 'the strip itself does not change')
+  }
+})
+
+test('the soft edge of a frame goes with it, and the one of a letter stays', () => {
+  const next = (has) => (x, y) => [-1, 0, 1].some((down) => [-1, 0, 1].some((across) => has(x + across, y + down)))
+  const soft = (strip, ...edges) => {
+    strip.gray.forEach((v, i) => {
+      if (v && edges.some((has) => next(has)(i % 162, Math.floor(i / 162)))) strip.gray[i] = 230
+    })
+    return strip
+  }
+  const name = letters(62, 98)
+  // The second one is so narrow that the two soft edges touch.
+  for (const frame of [box(40, 9, 80, 22, 4), box(61, 9, 40, 22)])
+    assert.deepEqual(withoutFrames(soft(drawn(name, frame), name, frame)), soft(drawn(name), name))
 })
 
 test('what is no frame around a name stays as it is', () => {
@@ -171,6 +189,7 @@ test('what is no frame around a name stays as it is', () => {
     'letters that touch their frame': [box(40, 9, 80, 22), column(60, 9, 22), column(70, 9, 22)],
     'two cells of a table': [box(40, 9, 80, 22), column(80, 9, 31), letters(50, 70), letters(90, 110)],
     'a tall letter': [column(70, 5, 33), letters(80, 100)],
+    'a large sign': [column(60, 2, 38), row(37, 60, 100)],
     'a low box': [box(40, 14, 80, 12), row(20, 60, 100)],
   }
   for (const [what, ink] of Object.entries(cases)) assert.deepEqual(withoutFrames(drawn(...ink)), drawn(...ink), what)
@@ -194,6 +213,17 @@ test('the strip right before a click is taken from the clear picture', () => {
     }
   images.createFromBitmap('strip', { width: 1, height: 1 })
   assert.deepEqual(made[1], { pixels: 'strip', width: 1, height: 1 })
+})
+
+test('the strip right before a click comes without the frame of its button', () => {
+  let strip
+  const nativeImage = { createFromBitmap: (pixels) => (strip = pixels.filter((_, i) => i % 4 === 0)) }
+  const name = letters(52, 78)
+  const frame = box(40, 9, 50, 22, 4)
+  const button = (x, y) => name(x - 20, y - 30) || frame(x - 20, y - 30)
+  const image = clearImages(nativeImage, () => picture(220, 100, (x, y) => (button(x, y) ? black : white)))
+  image.createFromDataURL('frame').crop({ x: 20, y: 30, width: 162, height: 40 })
+  assert.deepEqual([...strip].map((v) => (v < 40 ? 0 : v)), [...drawn(name).gray])
 })
 
 test('the reader gets the screen as it is, and twice as large for the second look', async () => {

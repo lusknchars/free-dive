@@ -27,6 +27,7 @@ FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive)
 
 ### Fixes
 
+- **On a Mac, a click right after your yes now also works on red buttons and in texts.** A click on the pill gives it the keyboard. macOS then used the next click on a red button such as “Replace”, or into a text, only to bring that app to the front. FreeDive said that the step was done, but nothing had happened. Now FreeDive brings the app to the front first.
 - **Clearer questions.** For a click by name, the pill now names the button it wants to click. Before, it showed only the position.
 - **No question left behind.** When an AI app took a step back at once, the pill could still show its question. Now it goes away.
 - **Menu names on Windows, Linux and Intel Macs.** In many menu bars the names stand close together, and FreeDive took them for one long name. Now “click File” finds its menu. Where large letters stand very close together, it can still miss.
