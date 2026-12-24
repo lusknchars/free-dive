@@ -60,9 +60,13 @@ test('what the step itself says needs no look: a found name, a review, a risky k
   for (const [step, reason] of list) assert.equal(await check.stepRisk(step, step, new Map(), signal), reason)
   assert.equal(state.looks, 0)
   // An app can give any name to a control. What is written there counts as well.
-  const { check: other } = screen({ 1: 'Delete' })
+  const { check: other } = screen({ 1: 'Delete', 2: 'setup.py' })
   const step = { ...named('Open'), [treeTarget]: true }
   assert.equal(await other.stepRisk(step, step, new Map(), signal), reasons.delete)
+  // One click marks a file, two clicks can start it.
+  const twice = { ...click(2), name: 'doubleClick' }
+  assert.equal(await other.stepRisk(click(2), click(2), new Map(), signal), '')
+  assert.equal(await other.stepRisk(twice, twice, new Map(), signal), reasons.confirm)
 })
 
 test('a spoken command asks only for what sends, deletes, confirms or holds a password', async () => {
@@ -83,7 +87,7 @@ test('a spoken command asks only for what sends, deletes, confirms or holds a pa
   assert.equal(await ask(key('enter'), 'git push'), reasons.send)
   assert.equal(state.looks, looks, 'a key has no place to look at')
   state.words = ['Delete 3 files?', 'Cancel']
-  assert.equal(await ask(key('enter')), reasons.confirm)
+  for (const name of ['enter', 'space']) assert.equal(await ask(key(name)), reasons.confirm, name)
   assert.equal(await ask(key('tab')), '')
   state.secure = true
   for (const step of [type('hello'), key('enter')]) assert.equal(await ask(step), reasons.secret)
@@ -94,9 +98,10 @@ test('a spoken command asks only for what sends, deletes, confirms or holds a pa
 
 test('right before a click, its place has to be the one the user has seen', async () => {
   const { check, state } = screen({ 1: 'Save draft', 2: 'Pages' })
-  const steps = [click(1), click(2)]
-  const { seen } = await check.survey(steps[0], steps, signal)
-  const again = () => check.stepRisk({ ...steps[1] }, steps[1], seen, signal)
+  const steps = [click(1), click(2), click(3)]
+  const { risks, seen } = await check.survey(steps[0], steps, signal)
+  const again = (i = 1) => check.stepRisk({ ...steps[i] }, steps[i], seen, signal)
+  assert.deepEqual(risks, ['', '', ''])
   state.reads = 0
   assert.equal(await again(), '')
   assert.equal(state.reads, 0) // The same pixels need no reading.
@@ -104,6 +109,8 @@ test('right before a click, its place has to be the one the user has seen', asyn
   state.shade = 120
   assert.equal(await again(), '')
   assert.ok(state.reads > 0)
+  // Without a name, nobody can tell whether it is still the same one.
+  assert.equal(await again(2), reasons.moved)
   state.buttons[2] = 'Layers'
   assert.equal(await again(), reasons.moved)
   state.buttons[2] = 'Delete'
@@ -143,6 +150,12 @@ test('typing asks wherever a password, a card or a risky question could be', asy
   }
   state.words = ['Delete 3 files?', 'Cancel']
   assert.equal(await risk('Ann Example'), reasons.confirm)
+  // Elsewhere on the screen, a line of a program that says "password" is no field.
+  state.words = ['const password = await ask()']
+  assert.equal(await risk('Ann Example'), '')
+  state.buttons[8] = 'user.password'
+  state.pointer = { x: 8, y: 1 }
+  assert.equal(await risk('Ann Example'), reasons.secret, 'but it is one next to the pointer')
   // The mouse is on the field. Its own small words are read once more, larger.
   state.words = []
   state.pointer = { x: 7, y: 1 }
@@ -215,7 +228,7 @@ test('a close-up is enlarged for Tesseract only, and its words are boxes in pixe
   const readers = {
     own: true,
     screen: async (...a) => (
-      asked.push([a[0].split(',')[1], a[2]]),
+      asked.push([a[0].split(',')[1], a[2], a[3]]),
       [{ text: 'Save', x: 500, y: 250, width: 100, height: 100 }]
     ),
   }
@@ -225,9 +238,10 @@ test('a close-up is enlarged for Tesseract only, and its words are boxes in pixe
   readers.own = false
   await read(Buffer.alloc(0), { width: 960, height: 320, scale: 2 }, signal)
   await read(Buffer.alloc(0), { width: 480, height: 160, scale: 1 }, signal)
+  // The reader is told how many pixels a point of the screen has now.
   assert.deepEqual(asked, [
-    ['960x320', 'deu'],
-    ['1440x480', 'deu'],
-    ['1440x480', 'deu'],
+    ['960x320', 'deu', 2],
+    ['1440x480', 'deu', 3],
+    ['1440x480', 'deu', 3],
   ])
 })

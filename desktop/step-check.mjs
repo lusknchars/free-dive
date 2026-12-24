@@ -67,7 +67,7 @@ export function pixelReader(nativeImage, readers, language) {
         height: Math.round(height * zoom),
         quality: 'best',
       })
-    const words = await readers.screen(picture.toDataURL(), signal, language())
+    const words = await readers.screen(picture.toDataURL(), signal, language(), zoom * scale)
     const across = (n) => (n * width) / 1000,
       down = (n) => (n * height) / 1000
     return words.map((o) => ({
@@ -113,7 +113,7 @@ export function createStepCheck({ ready, place, pointer, closeUps, screenWords, 
         const words = [...screen, ...found.words]
         const typing = a.name === 'type'
         let risk = found.risk
-        if (typing) risk = secure() || secretWords(words) ? 'secret' : ''
+        if (typing) risk = secure() || secretWords(found.words, screen) ? 'secret' : ''
         if (a.name === 'key' && secure()) risk = 'secret'
         if (!risk && riskyQuestion(words)) risk = 'confirm'
         // The name counts once more, because a double click can start a program.

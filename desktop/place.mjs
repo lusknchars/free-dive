@@ -120,7 +120,7 @@ function darkOnWhite(ink, area, width) {
 const short = new Set(
   (
     'new tab all fit end top map day row box pen red hue pdf csv tag men art fun app see bar lab web api faq url rgb ' +
-    'hex add set to cc bcc go up'
+    'hex add set to bcc go up'
   ).split(' '),
 )
 function nameRisk(text) {
@@ -184,10 +184,18 @@ function judge(picture, { area, ink, inside, around }) {
     return button ? found : found.filter((o) => level(o) <= best + 0.35 * tall(o))
   }
   const across = (o, col = x) => Math.max(o.left - col, col - o.right)
-  const here = (boxes) => line(boxes).filter((o) => closed || across(o) <= 1.5 * tall(o))
+  // The text right behind a box to tick is its name, wherever the box is clicked.
+  const side = tickBox()
+  const ticks = (o) => side && o.left >= side && o.left - side <= 1.2 * tall(o)
+  const here = (boxes) => line(boxes).filter((o) => closed || across(o) <= 1.5 * tall(o) || ticks(o))
   const words = here(inside)
   const name = joined(words)
-  const risk = worst([...words, ...here(around)])
+  // In the whole picture, two buttons can be read as one line, and the edge between them as
+  // a sign: "Send | Save draft". Then only the part with the name of this one counts.
+  const edges = /(?:^|\s+)[|¦[\](){}]+(?:\s+|$)/
+  const shared = (o) =>
+    closed && name && (o.left < area.left || o.right > area.right) && o.text.split(edges).includes(name)
+  const risk = worst([...words, ...here(around).filter((o) => !shared(o))])
   if (risk) return { risk, name }
 
   const inked = (col, from, to) => {
@@ -204,6 +212,7 @@ function judge(picture, { area, ink, inside, around }) {
     return -1
   }
   if (words.length) {
+    if (behind()) return nothing
     // A word right beside the known ones that was not read could change them all.
     // A thin line that goes on above and below is only a border.
     const torn = (from, to, o) => {
@@ -233,6 +242,32 @@ function judge(picture, { area, ink, inside, around }) {
   const names = line(texts)
   return { risk: worst(names.length ? names : [...near, ...texts.filter(below)]) ?? '', name }
 
+  // The right side of the empty box or circle around the point, or 0. Its line is closed,
+  // so the background inside of it is not that of the text.
+  function tickBox() {
+    const mark = area.taken[y * width + x]
+    if (!mark || mark === area.mark) return 0
+    let left = width,
+      right = 0,
+      high = height,
+      deep = 0,
+      all = 0
+    area.taken.forEach((own, i) => {
+      if (own !== mark) return
+      const col = i % width,
+        row = (i - col) / width
+      left = Math.min(left, col)
+      right = Math.max(right, col)
+      high = Math.min(high, row)
+      deep = Math.max(deep, row)
+      all++
+    })
+    const wide = right - left + 1,
+      long = deep - high + 1
+    const square = Math.abs(wide - long) <= 2 * scale && wide >= 8 * scale && wide <= 24 * scale
+    return square && all >= 0.7 * wide * long ? right : 0
+  }
+
   // Whether something is drawn close to the point, such as the edge of a button. A
   // line from one side to the other is only a border.
   function drawn() {
@@ -254,19 +289,40 @@ function judge(picture, { area, ink, inside, around }) {
     return false
   }
 
-  // An icon says nothing, unless its name stands right below it.
-  function drawing() {
+  // The drawing at the point or up to `far` beside it. Its parts are close together.
+  function shape(far) {
     const gap = 5 * scale
     const nearest = (from, to, by) => {
-      for (let col = from; by > 0 ? col <= to : col >= to; col += by)
+      for (let col = Math.round(from); by > 0 ? col <= to : col >= to; col += by)
         if (col >= 0 && col < width && inked(col, top, bottom)) return col
     }
-    const start = [nearest(x, x + reach, 1), nearest(x, x - reach, -1)].filter((col) => col !== undefined)
-    if (!start.length) return nothing
+    const start = [nearest(x, x + far, 1), nearest(x, x - far, -1)].filter((col) => col !== undefined)
+    if (!start.length) return null
     let [left] = start.sort((a, b) => Math.abs(a - x) - Math.abs(b - x))
     let right = left
     for (let col; (col = nearest(left - 1, left - gap, -1)) !== undefined;) left = col
     for (let col; (col = nearest(right + 1, right + gap, 1)) !== undefined;) right = col
+    return { left, right }
+  }
+
+  // Whether the point is on a small drawing behind the words, such as the cross that
+  // removes a label. That is a button of its own. In front of words it is their icon.
+  function behind() {
+    const icon = shape(3 * scale)
+    if (!icon || icon.right - icon.left > 26 * scale) return false
+    const before = (o) => o.left < icon.left - 5 * scale
+    if (!words.some(before) || words.some((o) => o.right > icon.right + 5 * scale)) return false
+    // A reader often takes a cross for an “x”. A real word there is no drawing.
+    const read = words.find((o) => o.right > icon.left && o.left < icon.right)
+    const last = read && (before(read) ? read.text.trim().split(/\s+/).at(-1) : read.text)
+    return !last || nameRisk(last) === 'unknown'
+  }
+
+  // An icon says nothing, unless its name stands right below it.
+  function drawing() {
+    const icon = shape(reach)
+    if (!icon) return nothing
+    const { left, right } = icon
     if (right - left > 72 * scale) return nothing
     const filled = (row) => {
       for (let col = left; col <= right; col++) if (ink[row * width + col] > 40) return true
@@ -279,7 +335,8 @@ function judge(picture, { area, ink, inside, around }) {
     }
     const label = [...inside, ...around]
       .filter((o) => o.top >= end - 2 * scale && o.top - end <= 14 * scale && own(o))
-      .filter((o) => Math.abs(middle(o) - (left + right) / 2) <= gap && o.right - o.left <= 120 * scale)
+      .filter((o) => Math.abs(middle(o) - (left + right) / 2) <= 5 * scale)
+      .filter((o) => o.right - o.left <= 120 * scale)
     if (!label.length) return nothing
     return { risk: worst(label) ?? nameRisk(label[0].text), name: label[0].text }
   }
