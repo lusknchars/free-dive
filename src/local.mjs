@@ -194,8 +194,11 @@ function annotationColor(text) {
   return 'blue'
 }
 
+// What a spoken command can begin with.
+const lead = /^\s*(?:(?:and|now|then|please)[, ]+)+(?=\S)/i
+
 function single(text, anchors, voice) {
-  if (voice) text = text.replace(/^\s*(?:(?:and|now|then|please)[, ]+)+(?=\S)/i, '')
+  if (voice) text = text.replace(lead, '')
   // ASR can add a final period to a key or label. Keep ellipses, quoted
   // labels and the original text used by dictation intact.
   const raw = text.trim().replace(/[。！!]+$/, '')
@@ -327,7 +330,11 @@ function single(text, anchors, voice) {
   throw Error(anchors ? '本地模式支持换配色、改标题、收藏和标注。试试下方示例。' : NEEDS_MODEL)
 }
 
+// Speech recognition can hear "type" as "typed" or "tight". "Type of" is no command.
+const tight = /((?:^|\bthen\b)[\s,]*(?:(?:and|now|please)[, ]+)*)(?:typed|types|tight) (?! *of\b)/gi
+
 export function planLocal(text, anchors, { voice = false } = {}) {
+  if (voice) text = text.replace(lead, '').replace(tight, '$1type ')
   // Leave separators in quoted field values intact.
   const parts = []
   let start = 0

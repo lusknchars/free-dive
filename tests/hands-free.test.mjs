@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { SpeechTurns } from '../desktop/duplex.mjs'
 import { HandsFree, afterName, reply, words } from '../desktop/hands-free.mjs'
 import { planLocal } from '../src/local.mjs'
 import { clock } from './clock.mjs'
@@ -129,10 +130,11 @@ test('for a moment after a task a built-in command needs no name', async (t) => 
   ears.follow('done', { voice: true })
   took()
   await pass(4000)
-  // Only a command from start to end. All else is somebody talking.
-  assert.deepEqual(say('I would scroll down now'), [])
-  assert.deepEqual(say('type of thing'), [])
   assert.deepEqual(say('then scroll up'), ['show scroll up', 'say scroll up'])
+  // Only a command from start to end. All else is somebody talking, and so is what goes on from it.
+  for (const text of ['I would scroll down now', 'type of thing', 'typed hello', 'tight schedule today', 'then scroll up'])
+    assert.deepEqual(say(text), [], text)
+  assert.deepEqual(say('scroll up'), ['show scroll up', 'say scroll up'])
   await pass(8001)
   took()
   assert.deepEqual(say('scroll up'), [])
@@ -175,6 +177,147 @@ test('a command that follows a running one waits for its end', async (t) => {
     await Promise.resolve()
     assert.deepEqual(commands(took()), [], end)
   }
+})
+
+test('without the name too, a short pause inside a command does no harm', async (t) => {
+  const { ears, is, say, pass, took } = start(t)
+  // The pieces of what was said after a finished task, and what is done then.
+  const hear = async (pieces, pause = 600) => {
+    ears.reset()
+    ears.follow('done', { voice: true })
+    took()
+    const did = []
+    for (const piece of pieces) {
+      did.push(...say(piece).filter((o) => o.startsWith('say ')))
+      await pass(pause)
+    }
+    return did.map((o) => o.slice(4))
+  }
+  for (const [pieces, ...did] of [
+    [
+      ['Press control.', 'S, then type rooftop party', 'Then press enter.'],
+      'Press control S, then type rooftop party',
+      'press enter.',
+    ],
+    [['press', 'control', 'shift', 'tab'], 'press control shift tab'],
+    [['press enter, then type', 'June twentieth'], 'press enter, then type June twentieth'],
+    [['type', 'undo'], 'type undo'],
+    [['click', 'save'], 'click save'],
+    [['scroll down', 'then', 'press enter'], 'scroll down', 'press enter'],
+    // Who begins again.
+    [['type', 'type hello'], 'type hello'],
+    [['press control', 'press control S'], 'press control S'],
+    // It is not clear what was meant. Then nothing is done, also not the end of it.
+    [['press control', 'press enter']],
+    [['press control', 'new tab', 'then press enter']],
+    [['type', 'stop']],
+    [['and we went home and then', 'scroll up']],
+  ])
+    assert.deepEqual(await hear(pieces), did, pieces.join(' … '))
+  // After a longer pause the rest may be something else.
+  assert.deepEqual(await hear(['press control', 'S', 'then press enter'], 1300), [])
+  assert.deepEqual(await hear(['type', 'scroll down'], 1300), ['scroll down'])
+
+  // On the pill, a command stays there until its end comes.
+  await hear([])
+  const parts = ['press enter,', 'press enter, then', 'press enter, then type']
+  assert.deepEqual(say(parts[2]), [...parts.map((o) => 'show ' + o), 'shown ' + parts[2]])
+  assert.deepEqual(say('hello'), [`show ${parts[2]} hello`, `say ${parts[2]} hello`])
+
+  // A stop always stops.
+  Object.assign(is, { busy: true, quick: true })
+  assert.deepEqual(commands(say('press control')), [])
+  assert.deepEqual(commands(say('stop')), ['stop'])
+})
+
+test('what goes on from a step that has failed is not done alone', async (t) => {
+  const { ears, say, pass, took } = start(t)
+  for (const phase of ['error', 'paused']) {
+    ears.follow(phase, { voice: true })
+    took()
+    for (const text of ['then click Styles', 'and press enter']) assert.deepEqual(commands(say(text)), [], text)
+    assert.deepEqual(commands(say('press enter')), ['say press enter'])
+  }
+  ears.follow('error', { voice: true })
+  await pass(5001)
+  assert.deepEqual(commands(say('then press enter')), ['say press enter'])
+})
+
+test('a command that a pause has cut while another one runs', async (t) => {
+  const { ears, is, say, pass, took } = start(t)
+  const busy = async () => {
+    say('FreeDive scroll down')
+    Object.assign(is, { busy: true, quick: true })
+    assert.deepEqual(commands(say('FreeDive press control')), ['shown press control'])
+    await pass(600)
+  }
+  const ends = async (phase) => {
+    Object.assign(is, { busy: false, quick: false })
+    took()
+    ears.follow(phase, { voice: true })
+    await pass(1)
+    return commands(took())
+  }
+  await busy()
+  assert.deepEqual(commands(say('S')), ['shown press control S'])
+  assert.deepEqual(await ends('done'), ['say press control S'])
+  // The rest does not count alone if the start is gone.
+  await busy()
+  assert.deepEqual(await ends('error'), [])
+  assert.deepEqual(commands(say('S')), [])
+  await busy()
+  ears.hear('scroll', false)
+  assert.deepEqual(await ends('error'), [])
+  ears.hear('scroll down', true)
+  assert.deepEqual(commands(took()), [])
+})
+
+test('the whole way: from the pieces of what was said to the steps', async (t) => {
+  const pass = clock(t)
+  const did = []
+  let runs = false
+  const turns = new SpeechTurns({
+    preview: { cancel() {}, partial() {} },
+    timing() {},
+    transcript() {},
+    takeover() {},
+    submit: (text) => (runs = !!did.push(text)),
+  })
+  const ears = new HandsFree({
+    open: () => !!turns.current?.prefix && !turns.current.committed,
+    busy: () => runs,
+    quick: () => runs,
+    paused: () => false,
+    known,
+    say: (text, final) => turns.local(text, final),
+    show() {},
+    forget: () => turns.reset(),
+    answer: assert.fail,
+    stop: assert.fail,
+    resume: assert.fail,
+    awake() {},
+  })
+  const hear = async (...pieces) => {
+    for (const piece of pieces) {
+      ears.hear(piece, false)
+      ears.hear(piece, true)
+      await pass(600)
+    }
+  }
+  const done = async () => {
+    runs = false
+    ears.follow('done', { voice: true })
+    await pass(600)
+    return did.splice(0)
+  }
+  await hear('FreeDive, type Friday rooftop party', 'Then click styles', 'Then click title.')
+  assert.deepEqual(await done(), ['type Friday rooftop party', 'click styles then click title.'])
+  assert.deepEqual(await done(), [])
+  await hear('Press control.', 'S, then type rooftop party', 'Then press enter.')
+  assert.deepEqual(await done(), ['Press control S, then type rooftop party', 'press enter.'])
+  assert.deepEqual(await done(), [])
+  await hear('FreeDive, press control', 'S')
+  assert.deepEqual(await done(), ['press control S'])
 })
 
 test('stop needs no name and does not wait for the end of the phrase', async (t) => {

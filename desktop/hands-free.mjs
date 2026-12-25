@@ -3,11 +3,13 @@
 // what follows, a built-in command right after another one, and yes, no or stop while it
 // works. All else is dropped at once. Nothing here clicks or types. It passes words on.
 import { randomInt } from 'node:crypto'
+import { rejoin, unfinished } from './voice-intent.mjs'
 
 const AWAKE = 8000 // This long after its name or a finished task it needs no name (ms).
 const EARLY = 500 // Nobody answers a question that fast. That "yes" was for someone else.
 const LATE = 15000 // By then a lone "yes" is most likely for someone else too.
 const PAUSE = 5000 // "Yes" ... "maple" can come this far apart.
+const CUT = 1200 // "Press control" ... "S" can come this far apart, as in duplex.mjs.
 
 // A video can say "yes", and so can an AI app that speaks. What matters most therefore
 // needs a word that only the pill shows. These are heard well, also with an accent.
@@ -80,14 +82,21 @@ export class HandsFree {
   /** The microphone was opened or closed. */
   reset() {
     this.phrase = null // What is known about the words that are being spoken.
-    this.next = '' // What to do after the running command.
+    this.lost = -Infinity // When it last dropped words, or a task did not get to its end.
+    this.#clear()
     this.sleep()
+  }
+
+  #clear() {
+    this.next = '' // What to do after the running command.
+    this.cut = -Infinity // When a pause has cut the command in next.
+    this.start = null // The start of a command without the name that a pause has cut.
   }
 
   /** Something else took over. What was said until now no longer counts. */
   drop() {
     if (this.phrase) this.phrase.over = true
-    this.next = ''
+    this.#clear()
     this.called = false
   }
 
@@ -138,22 +147,32 @@ export class HandsFree {
       this.next = ''
       // The task ends right after this message.
       queueMicrotask(() => this.host.say(next, true))
-    } else if (['idle', 'error', 'paused'].includes(phase)) this.next = ''
+    } else if (['idle', 'error', 'paused'].includes(phase)) {
+      this.#clear()
+      if (this.phrase?.rest) this.phrase.over = true
+      this.lost = this.now()
+    }
     if (['done', 'error', 'paused'].includes(phase) && task?.voice) this.wake()
   }
 
   hear(text, final) {
+    const now = this.now()
+    const waits = now - this.cut < CUT
     const phrase = (this.phrase ??= {
-      at: this.now(),
+      at: now,
       awake: this.awake,
       // Meant for FreeDive even without the name: what follows its name alone, and the
       // rest of a command that a pause has cut.
-      mine: this.called || this.host.open(),
+      mine: this.called || this.host.open() || waits,
+      rest: waits, // It goes on with the command in next.
+      start: now - this.start?.at < CUT ? this.start : null,
       named: false,
       now: false, // Passed on as a command.
       shown: false,
       over: false,
     })
+    this.cut = -Infinity
+    this.start = null
     if (final) this.phrase = null
     text = text.trim()
     if (phrase.over) return
@@ -174,7 +193,7 @@ export class HandsFree {
     const working = this.host.busy() || !!this.question
     if (kind === 'stop' && (working || (mine && final))) {
       phrase.over = true
-      this.next = ''
+      this.#clear()
       // After a stop comes something better to do. With nothing to stop it goes to sleep.
       if (working) this.wake()
       else this.sleep()
@@ -188,26 +207,43 @@ export class HandsFree {
       return final ? this.host.resume() : undefined
     if (mine) return this.#command(said, final, phrase)
     // Without the name, only words that are a command from start to end, and only when
-    // nothing else is going on.
-    const next = said.replace(/^(?:(?:and )?then\b[,.]?\s*|然后[，,]?|接着[，,]?)/i, '')
+    // nothing else is going on. A pause can have cut them: "press control … S".
+    const { start } = phrase
+    const next = (start ? rejoin(start.text, said) : said).replace(
+      /^(?:(?:and )?then\b[,.]?\s*|然后[，,]?|接着[，,]?)/i,
+      '',
+    )
+    // "Then press enter" goes on from what came before. If that was dropped or has failed,
+    // nobody knows what Enter would do now.
+    const torn = /^(?:(?:and|then)\b|然后|接着)/i.test(said) && phrase.at - this.lost < PAUSE
+    const free = (start ? start.free : phrase.awake && !torn) && (!this.host.busy() || this.host.quick())
     const counts =
-      phrase.awake &&
-      (!this.host.busy() || this.host.quick()) &&
-      !/^type of\b/i.test(next) &&
-      this.host.known(next)
+      free && kind !== 'stop' && !/^(?:type of|typed|types|tight)\b/i.test(next) && this.host.known(next)
     if (counts && final) return this.#command(next, true, phrase)
-    if (counts || phrase.shown) this.host.show(counts ? next : '', final)
-    phrase.shown = counts
+    // On the pill, "press enter, then type" stays there until the text comes.
+    const shown = counts || (phrase.shown && unfinished(next))
+    if (shown || phrase.shown) this.host.show(shown ? next : '', final)
+    phrase.shown = shown
+    if (!final) return
+    if (next) this.lost = now // Not for a "then" alone.
+    if (unfinished(next || said)) this.start = { text: next || said, at: now, free }
   }
 
   #command(text, final, phrase) {
     this.wake()
-    if (final) this.called = false
+    if (final) {
+      this.called = false
+      this.lost = -Infinity
+    }
     // A new command stops the old one. That would leave a line half typed.
     phrase.now ||= !this.host.quick()
     if (phrase.now) return this.host.say(text, final)
-    this.host.show(text, final)
-    if (final) this.next += (this.next && ' then ') + text
+    const goesOn = phrase.rest && this.next
+    const next = goesOn ? rejoin(this.next, text) : this.next + (this.next && ' then ') + text
+    this.host.show(goesOn ? next : text, final)
+    if (!final) return
+    this.next = next
+    if (unfinished(next)) this.cut = this.now()
   }
 
   #answer(said, mine, phrase) {

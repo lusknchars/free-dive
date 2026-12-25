@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { unfinished, voiceDraft, voiceIntent, voiceLabel } from '../desktop/voice-intent.mjs'
+import { rejoin, unfinished, voiceDraft, voiceIntent, voiceLabel } from '../desktop/voice-intent.mjs'
 
 test('single spoken actions preserve the exact control text and distinguish click from mark', () => {
   for (const [text, gesture, label] of [
@@ -209,6 +209,31 @@ test('local OCR declines sensitive fields, command revisions, multiple steps and
 test('a pause after the verb waits for the rest', () => {
   for (const text of ['Type', 'press.', 'Please open', 'click', '输入', '按下']) assert.equal(unfinished(text), true, text)
   for (const text of ['Type npm test', 'open File', '输入你好', 'Undo']) assert.equal(unfinished(text), false, text)
+})
+
+test('a pause after "then type" waits for the text', () => {
+  for (const text of ['Press enter, then type', 'scroll down and then click', 'press tab, then please type', 'press enter then'])
+    assert.equal(unfinished(text), true, text)
+  for (const text of ['type now and type', 'click save and open', 'press enter, then type hello'])
+    assert.equal(unfinished(text), false, text)
+})
+
+test('what a pause has cut is one text again', () => {
+  for (const [start, rest, text] of [
+    ['Press control.', 'S, then press enter.', 'Press control S, then press enter.'],
+    ['type', '42', 'type 42'],
+    ['点击', '保存', '点击保存'],
+    ['输入', 'hello', '输入hello'],
+    // Who begins again says the last words twice.
+    ['type', 'Type hello', 'Type hello'],
+    ['press control', 'press control S', 'press control S'],
+    ['press enter, then type', 'type hello', 'press enter, then type hello'],
+    ['then', 'then press enter', 'then press enter'],
+    // These only sound like it.
+    ['type', 'typewriter sale', 'type typewriter sale'],
+    ['press control', 'press enter', 'press control press enter'],
+  ])
+    assert.equal(rejoin(start, rest), text)
 })
 
 test('a spoken shortcut cut after its modifier waits for the key', () => {

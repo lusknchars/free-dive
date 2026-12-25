@@ -51,6 +51,7 @@ Your voice starts a command, answers the questions of FreeDive and stops it. Tur
 - Your hands are needed once: for this switch and, on a Mac, for the [permissions](packaging.md#mac-first-launch). After a restart of the computer, open FreeDive again, or add it to the apps that start with your computer.
 - Anyone who can talk to your computer can give it harmless commands, such as scrolling.
 - Say the name at the start of a sentence. In the middle of one it does not count.
+- A short pause inside a command is fine, as in “press control … S”. A text to type ends at the first pause of about half a second, so say it in one go.
 - “Press enter” is your own decision, too. In a chat it sends the message.
 - Without an [AI model](#model), FreeDive knows short commands: scroll, click something by its name, type, press a key, copy, save, undo, find, new tab. It cannot open an app by its name yet.
 - To click a button by its name, FreeDive has to read the screen. On Windows, Linux and Macs with an Intel chip this needs [Tesseract](packaging.md#tesseract), as it does without hands-free.

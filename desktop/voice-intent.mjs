@@ -17,10 +17,25 @@ export function unfinished(text) {
     /^(?:(?:请|请帮我|帮我)?(?:点击|点一下|圈出|指出|把|打开|输入|按下)|please|(?:please )?(?:click|circle|mark|type|press|open))$/i.test(
       phrase,
     ) ||
-    /\b(?:then|click (?:on|(?:on )?the)|(?:export|save) .+ as)$/i.test(phrase) ||
+    // Only after "then": a sentence that ends with "and type" can be complete.
+    /\b(?:then(?:,? (?:please )?(?:click|press|hit|type|open))?|click (?:on|(?:on )?the)|(?:export|save) .+ as)$/i.test(phrase) ||
     // A pause after a modifier ("press control … S, then …") is one shortcut.
     /(?:^|[,，]\s*|\b(?:then|and)\s+)(?:press|hit)(?:\s+(?:control|ctrl|shift|alt|option|command|cmd|super|meta))+$/i.test(phrase)
   )
+}
+
+/** The start of a command and what came after the pause, as one text. */
+export function rejoin(start, rest) {
+  start = start.trim().replace(/[。.!！]$/, '')
+  // Who begins again says the last words twice: "then type … type hello".
+  for (const { index } of start.matchAll(/\b[a-z]+/gi)) {
+    const words = start.slice(index)
+    const again = rest.toLowerCase().startsWith(words.toLowerCase()) && !/^[\p{L}\p{N}]/u.test(rest.slice(words.length))
+    if (again && unfinished(words)) return start.slice(0, index) + rest
+  }
+  // Chinese has no spaces.
+  const close = /\p{Script=Han}$/u.test(start) || /^\p{Script=Han}/u.test(rest)
+  return start + (close ? '' : ' ') + rest
 }
 
 // A partial can suggest a target, never authorize input. Keep a closed set of

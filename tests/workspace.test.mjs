@@ -115,6 +115,20 @@ test('spoken number words become digits for coordinates and number-only values',
   assert.equal(spokenDigits('twenty-five, nine'), '25, 9')
 })
 
+test('spoken "type" also counts when it is heard as "typed" or "tight"', () => {
+  const spoken = (s) =>
+    planLocal(s, undefined, { voice: true })
+      .slice(0, -1)
+      .map((a) => a.text ?? a.key)
+  for (const text of ['typed hello', 'Tight hello', 'and then types hello', 'type hello'])
+    assert.deepEqual(spoken(text), ['hello'], text)
+  assert.deepEqual(spoken('press enter, then typed tight jeans'), ['enter', 'tight jeans'])
+  // One text, as with "type". It never becomes a click.
+  assert.deepEqual(spoken('typed hello and click save'), ['hello and click save'])
+  assert.throws(() => spoken('types of thing'))
+  assert.throws(() => planLocal('typed hello')) // On the keyboard it is a mistake.
+})
+
 test('design tool shortcuts accept a bare letter or digit and shift+letter, never other modifiers', () => {
   const spoken = (s) => planLocal(s, undefined, { voice: true })
   assert.deepEqual(

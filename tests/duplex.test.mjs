@@ -439,6 +439,10 @@ test('local mode without a draft also joins a split shortcut', async () => {
   turns.local('S, then type notes', true)
   await flush()
   assert.deepEqual(submitted, ['Press control S, then type notes'])
+  // Also a text that comes after a pause, and who begins again.
+  for (const text of ['Press enter, then type', 'type hello']) turns.local(text, true)
+  await flush()
+  assert.deepEqual(submitted.slice(1), ['Press enter, then type hello'])
 })
 
 test('a dangling command with no continuation is reported, not run', async () => {

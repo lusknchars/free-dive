@@ -1,4 +1,4 @@
-import { cancelled, unfinished } from './voice-intent.mjs'
+import { cancelled, rejoin, unfinished } from './voice-intent.mjs'
 
 // A stalled decoder must not keep an approved input queued indefinitely.
 // This is a watchdog, not a speech endpoint or permission to resume.
@@ -160,13 +160,10 @@ export class SpeechTurns {
       this.reset()
       return this.stop()
     }
-    if (turn.prefix) {
-      const gap = /[a-z]$/i.test(turn.prefix) && /^[a-z]/i.test(text) ? ' ' : ''
-      text = turn.prefix + gap + text
-    }
+    if (turn.prefix) text = rejoin(turn.prefix, text)
     if (!final) return this.partial(text, turn)
     if (unfinished(text)) {
-      turn.prefix = text.replace(/[。.!！]$/, '')
+      turn.prefix = text
       turn.wait = setTimeout(() => {
         if (turn !== this.current || turn.committed) return
         this.reset()
