@@ -107,7 +107,7 @@ jobs:
         if: startsWith(matrix.target, 'linux-')
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb openbox picom imagemagick x11-xserver-utils mousepad xclip
+          sudo apt-get install -y xvfb openbox picom imagemagick x11-xserver-utils mousepad xclip flite
           # The setting of a normal Ubuntu desktop, where the app needs its sandbox helper.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
           echo DISPLAY=:0 >> "$GITHUB_ENV"

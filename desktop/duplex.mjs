@@ -1,4 +1,4 @@
-import { cancelled, rejoin, unfinished } from './voice-intent.mjs'
+import { cancelled, follows, rejoin, unfinished } from './voice-intent.mjs'
 
 // A stalled decoder must not keep an approved input queued indefinitely.
 // This is a watchdog, not a speech endpoint or permission to resume.
@@ -59,7 +59,7 @@ export function speechEvidence({ id, text, final, captured, decision, openedAgo,
 // Exactly one utterance may submit a task. A draft can prepare but never submit.
 // Keep its identity after commit so a late withdrawal can stop that same task.
 export class SpeechTurns {
-  constructor({ preview, takeover, transcript, submit, stop, timing, prepare, incomplete, createFlow, classify, holdInput }) {
+  constructor({ preview, takeover, transcript, submit, stop, timing, prepare, incomplete, createFlow, classify, holdInput, undone }) {
     Object.assign(this, {
       preview,
       takeover,
@@ -72,6 +72,7 @@ export class SpeechTurns {
       createFlow,
       classify,
       holdInput,
+      undone,
     })
   }
 
@@ -149,7 +150,12 @@ export class SpeechTurns {
       if (final) this.discardSegment = false
       return
     }
-    const turn = this.current && !this.current.committed ? this.current : this.begin()
+    let turn = this.current
+    if (!turn || turn.committed) {
+      const before = this.undone?.()
+      turn = this.begin()
+      turn.before = before
+    }
     clearTimeout(turn.wait)
     // A clear stop on the next ASR segment overrides a dangling "click" or "then".
     if (turn.assess && localControl(text)) {
@@ -160,7 +166,10 @@ export class SpeechTurns {
       this.reset()
       return this.stop()
     }
+    // "Click Rename" ... "then type hello": a pause can end a command too early. As long as
+    // none of its steps is done, the rest makes it whole and does not take its place.
     if (turn.prefix) text = rejoin(turn.prefix, text)
+    else if (turn.before && follows(text)) text = rejoin(turn.before, text)
     if (!final) return this.partial(text, turn)
     if (unfinished(text)) {
       turn.prefix = text

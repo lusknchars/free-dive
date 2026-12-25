@@ -1,6 +1,6 @@
-// The picture for Tesseract, and for a second look of Windows. Both read small letters far better when the screen is not made
-// smaller first, and when all letters are dark on white. Light letters on a blue button or
-// a dark window beside a light one are often lost otherwise.
+// The picture for Tesseract, and for a second look of Windows. Both read small letters far
+// better when the screen is not made smaller first, and when all letters are dark on white.
+// Light letters on a blue button or a dark window beside a light one are often lost otherwise.
 import { promisify } from 'node:util'
 import { crc32, deflate } from 'node:zlib'
 import { recognize } from './ocr.mjs'
@@ -99,6 +99,28 @@ export function twice({ gray, width, height }) {
       const here = at(x) * 3 + 8
       out[o++] = (here + at(Math.max(0, x - 1))) >> 4
       out[o++] = (here + at(Math.min(width - 1, x + 1))) >> 4
+    }
+  }
+  return { gray: out, width: width * 2, height: height * 2 }
+}
+
+// Twice as large, with crisp edges (Catmull-Rom): how much each of the four nearest pixels
+// counts, the farthest one first. Windows finds more names of small letters in it than in
+// the soft one.
+const crisp = [-0.0234375, 0.2265625, 0.8671875, -0.0703125]
+export function twiceCrisp({ gray, width, height }) {
+  const [a, b, c, d] = crisp
+  const out = new Uint8ClampedArray(width * height * 4)
+  const row = new Float32Array(width + 4) // Two more pixels at each end, like the last one.
+  const at = (y) => Math.min(height - 1, Math.max(0, y)) * width
+  for (let y = 0, o = 0; y < height * 2; y++) {
+    const [here, to] = [y >> 1, y & 1 ? 1 : -1]
+    const [p, q, r, s] = [at(here + 2 * to), at(here + to), at(here), at(here - to)]
+    for (let x = 0; x < width; x++) row[x + 2] = gray[p + x] * a + gray[q + x] * b + gray[r + x] * c + gray[s + x] * d
+    row.fill(row[2], 0, 2).fill(row[width + 1], width + 2)
+    for (let x = 2; x < width + 2; x++) {
+      out[o++] = row[x - 2] * a + row[x - 1] * b + row[x] * c + row[x + 1] * d
+      out[o++] = row[x + 2] * a + row[x + 1] * b + row[x] * c + row[x - 1] * d
     }
   }
   return { gray: out, width: width * 2, height: height * 2 }

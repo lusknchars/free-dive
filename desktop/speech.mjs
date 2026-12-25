@@ -38,6 +38,7 @@ export function endpointSilence(speed) {
 }
 
 const rate = 16000
+const audible = 0.003 // The loudest sample of a quiet room is softer than this.
 const padding = new Float32Array(rate * 1.2)
 
 // The decoder can mark an endpoint on a repair word while the user is
@@ -60,7 +61,7 @@ export class SpeechLead {
     this.#tail = new Float32Array(rate * seconds)
   }
 
-  take(samples, loud = 0.003) {
+  take(samples, loud = audible) {
     const at = samples.findIndex((sample) => Math.abs(sample) >= loud)
     const quiet = at < 0 ? samples : samples.subarray(0, at)
     const n = Math.min(quiet.length, this.#tail.length)
@@ -102,7 +103,7 @@ export class Room {
 
   /** From here on it is more than the room. A single sample can be six times its level. */
   get sound() {
-    return Math.max(0.003, this.#floor * 7)
+    return Math.max(audible, this.#floor * 7)
   }
 
   /** From here on somebody speaks. */
@@ -208,6 +209,7 @@ export class Speech {
     this.stream = this.recognizer.createStream()
     this.last = ''
     this.deferred = 0
+    this.still = 0
     this.listen()
   }
 
@@ -225,6 +227,7 @@ export class Speech {
     const onset = this.lead ? this.lead.take(samples, room?.sound) : samples
     if (!onset) return
     this.lead = null
+    this.still = samples.some((sample) => Math.abs(sample) >= audible) ? 0 : this.still + samples.length
     stream.acceptWaveform({ sampleRate: rate, samples: onset })
     if (this.hint?.push(decoder, samples, this.last, this.onText, this.lookahead === 'continuous', room))
       stream.acceptWaveform({ sampleRate: rate, samples: padding })
@@ -249,6 +252,13 @@ export class Speech {
         const over = !room || this.hint?.flushed || room.quiet >= rate
         if (over && (room || this.hint)) {
           this.reset()
+          return
+        }
+        // After half a minute without a sound the recognizer writes down a letter that nobody
+        // has said. So it rests until there is something to hear.
+        if (!this.last && this.still >= rate) {
+          this.reset()
+          this.lead = new SpeechLead(0.32)
           return
         }
         decoder.reset(stream)

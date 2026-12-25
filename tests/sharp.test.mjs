@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { crc32, inflateSync } from 'node:zlib'
-import { clearImages, darkOnWhite, grayPng, sharpReader, twice, withoutFrames } from '../desktop/sharp.mjs'
+import { clearImages, darkOnWhite, grayPng, sharpReader, twice, twiceCrisp, withoutFrames } from '../desktop/sharp.mjs'
 
 const signal = new AbortController().signal
 const white = [255, 255, 255]
@@ -104,6 +104,24 @@ test('twice as large, with soft steps', () => {
   assert.deepEqual([width, height, [...gray]], [4, 2, [0, 64, 191, 255, 0, 64, 191, 255]])
   const plain = twice({ gray: new Uint8Array(12).fill(200), width: 4, height: 3 })
   assert.deepEqual([...new Set(plain.gray)], [200])
+})
+
+test('twice as large, with crisp edges', () => {
+  const edge = { gray: Uint8Array.from([50, 50, 50, 200, 200, 200]), width: 6, height: 1 }
+  const { gray, width, height } = twiceCrisp(edge)
+  assert.deepEqual([width, height, gray.length], [12, 2, 24])
+  assert.deepEqual([...gray.subarray(12)], [...gray.subarray(0, 12)])
+  const soft = twice(edge).gray
+  // The step from dark to light is steeper than in the soft one, and at the same place.
+  assert(gray[6] - gray[5] > soft[6] - soft[5], gray.join())
+  assert.equal(gray[5] + gray[6], 250)
+  assert.deepEqual([gray[0], gray[11]], [50, 200])
+  const down = twiceCrisp({ ...edge, width: 1, height: 6 })
+  assert.deepEqual([...down.gray].filter((_, i) => i % 2), [...gray.subarray(0, 12)])
+  const plain = twiceCrisp({ gray: new Uint8Array(12).fill(200), width: 4, height: 3 })
+  assert.deepEqual([...new Set(plain.gray)], [200])
+  // Black and white stay in range.
+  assert.deepEqual([...twiceCrisp({ gray: Uint8Array.from([0, 0, 255, 255]), width: 4, height: 1 }).gray.subarray(0, 8)].slice(2, 6), [0, 52, 203, 255])
 })
 
 // The parts of a PNG, with their sums checked.

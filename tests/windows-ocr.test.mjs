@@ -9,14 +9,16 @@ test('the name of a Windows interface becomes 16 bytes in the order that Windows
 test('one reader of Windows is chosen for the languages, or none', () => {
   const chosen = (language, ...supported) => oneLanguage(language, supported)
   assert.equal(chosen('eng', 'de-DE', 'en-US'), 'en-US')
-  assert.equal(chosen('eng+chi_sim', 'en-US', 'zh-Hans-CN'), 'zh-Hans-CN')
-  assert.equal(chosen('chi_sim+eng', 'zh-Hans-CN'), 'zh-Hans-CN')
+  assert.equal(chosen('eng+deu', 'de-DE', 'en-US'), 'de-DE')
+  assert.equal(chosen('chi_sim', 'en-US', 'zh-Hans-CN'), 'zh-Hans-CN')
   assert.equal(chosen('deu', 'en-US'), null)
   assert.equal(chosen('deu+fra', 'de-DE', 'fr-FR'), null)
   assert.equal(chosen('hin', 'en-US'), null)
   // A Windows without English still reads English buttons.
   assert.equal(chosen('eng', 'zh-Hans-CN', 'de-DE'), 'de-DE')
-  assert.equal(chosen('eng', 'ja'), 'ja')
+  // The other scripts read “Delete” as “Deiete”, which looks harmless.
+  assert.equal(chosen('eng+chi_sim', 'en-US', 'zh-Hans-CN'), null)
+  assert.equal(chosen('eng', 'zh-Hans-CN', 'ja'), null)
   assert.equal(chosen('eng', 'ru-RU'), null)
   assert.equal(chosen('eng'), null)
 })
@@ -28,7 +30,8 @@ test('Windows gets small letters twice as large, a sharp screen as it is, and an
   const size = (o) => [o.width, o.height, o.gray.length]
   const small = forWindows({ pixels, width, height })
   assert.deepEqual(size(small), [240, 120, 28800])
-  assert.deepEqual([small.gray[0], small.gray[66 * 240 + 103]], [40, 240])
+  assert.equal(small.gray[0], 40)
+  assert(small.gray[66 * 240 + 103] >= 235, 'The letter keeps its strength')
   for (const scale of [1.25, 2]) {
     const sharp = forWindows({ pixels, width, height, scale })
     assert.deepEqual(size(sharp), [120, 60, 7200])

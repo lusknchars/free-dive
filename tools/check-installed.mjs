@@ -512,19 +512,23 @@ function ownReader(program) {
 
 async function readText(program) {
   const reader = ownReader(program)
+  // A small picture, and a whole screen with the names of 24 buttons that stand alone.
+  const names = { 'note.jpg': 'Save note', 'buttons.png': 'Keep shopping' }
   try {
-    const picture = readFileSync(new URL('../tests/note.jpg', import.meta.url))
-    const times = []
-    let table
-    for (let i = 0; i < 4; i++) {
-      const start = performance.now()
-      table = await reader.read(picture, undefined, 'eng')
-      // These Macs are virtual and can lack the chip that this needs.
-      if (mac && !table) return say('this virtual Mac cannot read text')
-      times.push(Math.round(performance.now() - start))
+    for (const [file, name] of Object.entries(names)) {
+      const picture = readFileSync(new URL('../tests/' + file, import.meta.url))
+      const times = []
+      let table
+      for (let i = 0; i < 4; i++) {
+        const start = performance.now()
+        table = await reader.read(picture, undefined, 'eng')
+        // These Macs are virtual and can lack the chip that this needs.
+        if (mac && !table) return say('this virtual Mac cannot read text')
+        times.push(Math.round(performance.now() - start))
+      }
+      assert.equal(matchingLabels(name, readBoxes(table)).length, 1, table)
+      say(`the installed app reads the text in ${file} (${times.join(', ')} ms)`)
     }
-    assert.equal(matchingLabels('Save note', readBoxes(table)).length, 1, table)
-    say(`the installed app reads the text in a picture (${times.join(', ')} ms)`)
   } finally {
     reader.close()
   }
@@ -759,9 +763,9 @@ async function fewerQuestions(program) {
       assert.equal((await result).data?.outcome, 'refused')
       say(`one yes has covered four steps, ${Math.round(next - yes)} ms until the question about "Send"`)
 
-      // Here FreeDive gets only a name. It finds the place itself, and looks again right before the click.
+      // Here FreeDive gets only a name that is still whole. It finds the place itself, and looks again right before the click.
       ended = null
-      const named = call('freedive_act', { live: true, command: 'click "Rename"' }).then((value) => (ended = value))
+      const named = call('freedive_act', { live: true, command: 'click "Preview"' }).then((value) => (ended = value))
       await until('the question about a name', async () => ended || (await page.locator('#pill[data-view=review]').count()))
       await pause(900)
       await picture('a-click-by-name')
@@ -829,6 +833,131 @@ async function wayland(program) {
   say('on Wayland the window and the AI app say what is missing')
 }
 
+// --- Spoken words, from the download of the speech pack to the saved file ---
+
+// The computer says it itself, into a file. Between two quiet parts, as from a person who
+// first clicks and then talks.
+async function recording(name, words, before) {
+  const path = join(work, name + '.wav')
+  const sapi = [
+    'Add-Type -AssemblyName System.Speech',
+    '$voice = New-Object System.Speech.Synthesis.SpeechSynthesizer',
+    `$voice.SetOutputToWaveFile('${path}')`,
+    `$voice.Speak('${words}')`,
+    '$voice.Dispose()',
+  ]
+  if (windows) await exec('powershell', ['-NoProfile', '-Command', sapi.join('; ')])
+  else if (mac) await exec('say', ['-o', path, '--file-format=WAVE', '--data-format=LEI16@22050', words])
+  else await exec('flite', ['-voice', 'rms', '-t', words, '-o', path])
+  const bytes = readFileSync(path)
+  const parts = {}
+  for (let at = 12; at + 8 <= bytes.length; ) {
+    const length = Math.min(bytes.readUInt32LE(at + 4), bytes.length - at - 8)
+    parts[bytes.toString('latin1', at, at + 4)] = bytes.subarray(at + 8, at + 8 + length)
+    at += 8 + length + (length % 2)
+  }
+  const form = parts['fmt '].subarray(0, 16)
+  assert.deepEqual([form.readUInt16LE(0), form.readUInt16LE(14)], [1, 16], 'Expected plain 16-bit sound')
+  const quiet = (seconds) => Buffer.alloc(form.readUInt32LE(8) * seconds)
+  const sound = Buffer.concat([quiet(before), parts.data, quiet(5)])
+  const head = Buffer.alloc(28)
+  head.write('RIFF')
+  head.writeUInt32LE(sound.length + 36, 4)
+  head.write('WAVEfmt ', 8)
+  head.writeUInt32LE(16, 16)
+  const size = Buffer.alloc(8)
+  size.write('data')
+  size.writeUInt32LE(sound.length, 4)
+  writeFileSync(path, Buffer.concat([head.subarray(0, 20), form, size, sound]))
+  return path
+}
+
+// Chromium plays the recording in place of the microphone. All that follows is as it is for
+// people: the sound goes through the app, the speech model writes it down, and FreeDive
+// looks for the word on the screen.
+async function speak(program) {
+  const file = join(work, 'spoken.txt')
+  const newline = windows ? '\r\n' : '\n'
+  writeFileSync(file, ['', '    Preview', '', '', '    Rename', ''].join(newline))
+  const listen = async (name, words, before) => {
+    const opened = await open(program, join(work, 'spoken'), [
+      '--use-fake-device-for-media-stream',
+      `--use-file-for-fake-audio-capture=${await recording(name, words, before)}%noloop`,
+      // On a Mac, Chromium's sound runs in a sandbox that cannot read the recording.
+      '--disable-features=AudioServiceSandbox',
+    ])
+    await opened.page.waitForSelector('body.desktop')
+    // The words that FreeDive has heard stand in the pill while it listens.
+    await opened.page.evaluate(() => {
+      window.heard = []
+      const field = document.querySelector('#prompt')
+      new MutationObserver(() => window.heard.push(field.placeholder)).observe(field, { attributeFilter: ['placeholder'] })
+    })
+    return opened
+  }
+  // Says yes as often as FreeDive asks, until the words are in the saved file.
+  async function saved({ page, press }, words, answers) {
+    let asked = 0
+    const pill = async () => (await page.locator('#feedback').innerText().catch(() => '')).replaceAll('\n', ' ')
+    const done = async () => {
+      if (readFileSync(file, 'utf8').toLowerCase().includes(words)) return true
+      assert.notEqual(await page.locator('#feedback').getAttribute('data-phase'), 'error')
+      if (!(await page.locator('#pill[data-view=review]').count())) return
+      const question = await pill()
+      asked++
+      await pause(700)
+      await picture(`heard-${asked}`)
+      if (answers) await press('#allow')
+      else throw Error('It asks: ' + question)
+      await until('the next step', async () => (await pill()) !== question)
+    }
+    await until(`"${words}" in the file`, done, 60_000).catch(async (error) => {
+      await picture('not-done')
+      const heard = (await page.evaluate(() => window.heard)).join(' | ')
+      throw Error(`${error.message}. The pill: ${await pill()}. Heard: ${heard}. The file: ${readFileSync(file, 'utf8')}`)
+    })
+    say('heard: ' + (await page.evaluate(() => window.heard)).filter((text, i, all) => !all[i + 1]?.startsWith(text)).join(' | '))
+    return asked
+  }
+
+  const first = await listen('command', 'Click rename, then type hello world, then press control S.', 2)
+  await first.page.waitForSelector('body.desktop #hub:not([hidden])')
+  await pause(800)
+  assert.ok(await first.page.locator('#hubVoice').isVisible(), 'The speech pack is already here')
+  const from = performance.now()
+  await first.press('#hubVoiceGet')
+  await pause(1000)
+  await picture('the-speech-pack-is-on-its-way')
+  await first.page.waitForSelector('#hubVoice', { state: 'hidden', timeout: 300_000 })
+  say(`a real click has brought the speech pack in ${Math.round((performance.now() - from) / 1000)} s`)
+  await first.press('#hubClose')
+  const editor = await edit(file)
+  try {
+    await point(await first.place('#config'))
+    await pause(800)
+    await first.press('#mic')
+    const asked = await saved(first, 'hello world', true)
+    assert.equal(asked, 3)
+    await picture('spoken')
+    say('FreeDive has understood a spoken command and done its three steps, with a yes for each')
+    await first.close()
+
+    // Hands-free, there is no click after the switch, not even for a yes.
+    const second = await listen('free', 'Free Dive, click preview, then type good morning, then press control S.', 6)
+    await second.openCard()
+    await second.press('#hubFree')
+    await pause(300)
+    await picture('hands-free')
+    await second.press('#hubClose')
+    await saved(second, 'good morning', false)
+    await picture('spoken-hands-free')
+    say('hands-free, the name and a command were enough')
+    await second.close()
+  } finally {
+    await editor.kill()
+  }
+}
+
 // --- An update while FreeDive is still open ---
 
 async function update(program) {
@@ -866,6 +995,7 @@ try {
   // machine's own agent may. One that the system opens, as before, has no permission.
   await write(program)
   await fewerQuestions(program)
+  await speak(program)
   if (windows) await update(program)
   if (!mac && !windows) await wayland(program)
   say('FreeDive works on this computer')

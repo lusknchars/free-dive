@@ -3,7 +3,7 @@
 // permission, no network. The answer has the same shape as Tesseract's table,
 // so the rest of FreeDive does not care which reader was used.
 import koffi from 'koffi'
-import { darkOnWhite, grayOf, roomToDouble, twice } from './sharp.mjs'
+import { darkOnWhite, grayOf, roomToDouble, twiceCrisp } from './sharp.mjs'
 import { languageCodes, toTsv } from './system-ocr.mjs'
 
 // Windows describes its objects as tables of functions. These are the places
@@ -50,31 +50,27 @@ export function guid(text) {
 }
 
 // Windows reads one language at a time, and only those that came with it: a German
-// Windows often has no English. But all of these know the English letters, too. So
-// “eng+chi_sim” gets the Chinese one. Two others at once are left to Tesseract.
-const alsoEnglish = [
-  /^(de|fr|es|it|pt|nl|pl|da|sv|nb|nn|fi|cs|sk|sl|hr|hu|ro|tr)\b/i,
-  /^(zh|ja|ko)\b/i,
-]
+// Windows often has no English. All languages with Latin letters read English words, too.
+// The Chinese one does not do that well: it takes the l in “Delete” for an i, and then the
+// step looks harmless. So English beside another script is left to Tesseract.
+const latin = /^(de|fr|es|it|pt|nl|pl|da|sv|nb|nn|fi|cs|sk|sl|hr|hu|ro|tr)\b/i
 export function oneLanguage(language, supported) {
-  const others = String(language)
-    .split('+')
-    .filter((name) => name !== 'eng')
+  const names = String(language).split('+')
+  const others = names.filter((name) => name !== 'eng')
   if (others.length) {
-    const codes = new Set(languageCodes(others.join('+'), supported))
-    return codes.size === 1 ? [...codes][0] : null
+    const codes = [...new Set(languageCodes(others.join('+'), supported))]
+    return codes.length === 1 && (others.length === names.length || latin.test(codes[0])) ? codes[0] : null
   }
-  const [english] = languageCodes('eng', supported) ?? []
-  return english ?? alsoEnglish.map((know) => supported.find((code) => know.test(code))).find(Boolean) ?? null
+  return languageCodes('eng', supported)?.[0] ?? supported.find((code) => latin.test(code)) ?? null
 }
 
 // The picture that Windows reads best, measured on 2,400 names: the small letters of a
 // screen at 100 % twice as large, and a sharper screen as it is. `again` is another
-// look at the same picture. It finds a third of the names that the first one has missed.
+// look at the same picture. It finds some of the names that the first one has missed.
 export function forWindows({ pixels, width, height, scale = 1, again = false }) {
   if (again) return darkOnWhite({ pixels, width, height, scale })
   const picture = { gray: grayOf(pixels), width, height }
-  return scale < 1.25 && width * height <= roomToDouble ? twice(picture) : picture
+  return scale < 1.25 && width * height <= roomToDouble ? twiceCrisp(picture) : picture
 }
 
 export function openWindowsOcr() {

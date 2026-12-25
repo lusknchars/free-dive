@@ -5,7 +5,7 @@ import { fork } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { matchingLabels, nearZoom, readBoxes } from '../desktop/ocr.mjs'
-import { SystemOcr, languageCodes, separateWords, textReaders, toTsv } from '../desktop/system-ocr.mjs'
+import { SystemOcr, joinParts, languageCodes, partsOf, separateWords, textReaders, toTsv } from '../desktop/system-ocr.mjs'
 import { clock } from './clock.mjs'
 
 const signal = new AbortController().signal
@@ -77,6 +77,51 @@ test('without clear gaps the words stay where the system has seen them', () => {
   assert.deepEqual(separateWords(read, draw()), [read])
   assert.deepEqual(separateWords([], draw()), [])
   assert.deepEqual(separateWords([read[0]], draw([20, 4])), [[read[0]]])
+})
+
+test('a large screen is read in parts that overlap and leave nothing out', () => {
+  assert.deepEqual(partsOf(400, 80), [{ x: 0, y: 0, width: 400, height: 80 }])
+  for (const [width, height, columns, rows] of [
+    [1280, 720, 2, 2],
+    [1440, 900, 3, 2],
+    [1920, 1080, 4, 3],
+    [3840, 2160, 6, 4],
+  ]) {
+    const parts = partsOf(width, height)
+    assert.equal(parts.length, columns * rows)
+    const last = parts.at(-1)
+    assert.deepEqual([last.x + last.width, last.y + last.height], [width, height])
+    for (let i = 1; i < columns; i++) assert(parts[i - 1].x + parts[i - 1].width - parts[i].x >= 319)
+    for (let i = columns; i < parts.length; i += columns)
+      assert(parts[i - columns].y + parts[i - columns].height - parts[i].y >= 47)
+  }
+})
+
+test('the parts of a screen become whole lines again', () => {
+  const left = { x: 0, y: 0, width: 800, height: 480 }
+  const right = { x: 480, y: 0, width: 800, height: 480 }
+  const below = { x: 0, y: 432, width: 800, height: 288 }
+  const joined = (...read) =>
+    joinParts(read.map(([part, ...lines]) => ({ part, lines })), 1280, 720).map((line) => line.map((o) => o.text).join(' '))
+  const say = (text, x, y = 100) => text.split(' ').map((o, i, all) => word(o, x + all.slice(0, i).join(' ').length * 8 + (i && 8), o.length * 8, y))
+  // Both have seen it, once is enough.
+  assert.deepEqual(joined([left, say('Save as', 600)], [right, say('Save as', 601)]), ['Save as'])
+  // Two buttons with the same name stay two.
+  assert.deepEqual(joined([left, say('Save', 100)], [right, say('Save', 900)]), ['Save', 'Save'])
+  // A long line goes on in the next part. The half word at the edge is not a word.
+  const long = say('Do you really want to delete all pictures of the last summer for ever and a day', 300)
+  const until = long.filter((o) => o.x + o.w < 797)
+  const from = long.filter((o) => o.x > 484)
+  assert.deepEqual(joined([left, [...until, word('ev', 785, 14, 100)]], [right, [word('ay', 481, 16, 100), ...from]]), [
+    long.map((o) => o.text).join(' '),
+  ])
+  // One part has seen only the end of “Don’t save”, and the other one nothing.
+  assert.deepEqual(joined([left], [right, [word('save', 490, 32, 100)]]), [])
+  assert.deepEqual(joined([left, [word('Don’t', 440, 40, 100), word('save', 490, 32, 100)]], [right, [word('save', 490, 32, 100)]]), ['Don’t save'])
+  // A line that the lower edge has cut is whole in the part below.
+  assert.deepEqual(joined([left, say('Prlnt', 50, 466)], [below, say('Print', 50, 466)]), ['Print'])
+  // The real edges of the screen cut nothing.
+  assert.deepEqual(joined([left, say('File', 0, 0)], [right, [word('Close', 1240, 40, 0)]]), ['File', 'Close'])
 })
 
 test('the table has the shape of a Tesseract table', () => {
@@ -255,7 +300,7 @@ test('the screen and the strip are read by the system, and by Tesseract when it 
   await assert.rejects(stopped.screen(image, stop.signal, 'eng'), /abort/i)
 })
 
-test('Windows gets the pixels of the screen, and looks a second time in another way', async () => {
+test('the system gets the pixels of the screen, and Windows looks a second time in another way', async () => {
   const table = toTsv([[word('Save', 100, 40)]], 400, 40)
   const asked = []
   let answer = table
@@ -330,6 +375,15 @@ const start = () => {
   return child
 }
 
+// Short names, each alone on a wide screen: 24 buttons in white on blue.
+const buttons = 'New mail,Open file,Settings,Search,Hide details,Edit,Tools,Help,Layout,Table,Title,Bold,Download,Print,Import,Home,Calendar,Photos,Zoom in,Keep shopping,Compare,Sort by name,Show the clock,Next page'
+async function readButtons(ocr) {
+  const table = await ocr.read(readFileSync(new URL('./buttons.png', import.meta.url)), signal, 'eng')
+  const labels = readBoxes(table)
+  const missed = buttons.split(',').filter((name) => matchingLabels(name, labels).length !== 1)
+  assert(missed.length <= 2, 'Missed: ' + missed)
+}
+
 test('Windows reads a real picture with nothing installed', { skip: process.platform !== 'win32' }, async (t) => {
   const ocr = new SystemOcr(start, { timeout: 30000 })
   t.after(() => ocr.close())
@@ -340,6 +394,7 @@ test('Windows reads a real picture with nothing installed', { skip: process.plat
   const labels = readBoxes(await ocr.read(picture, signal, 'eng'))
   assert.equal(matchingLabels('Save note', labels).length, 1, JSON.stringify(labels))
   assert.equal(await ocr.read(picture, signal, 'hin'), null)
+  await readButtons(ocr)
 
   // The app sends the pixels of its screen. Here is a white one without a word.
   const [width, height] = [400, 200]
@@ -364,5 +419,13 @@ test('a Mac reads a real picture with nothing installed', { skip: process.platfo
   const labels = readBoxes(table)
   assert.equal(matchingLabels('Save note', labels).length, 1, JSON.stringify(labels))
   assert.equal(await ocr.read(picture, signal, 'hin'), null)
+  await readButtons(ocr)
+
+  // The app sends the pixels of its screen. Here is a white one with a black bar, and one that is cut off.
+  const [width, height] = [1000, 200]
+  const pixels = Buffer.alloc(width * height * 4, 255)
+  pixels.fill(0, width * 4 * 90, width * 4 * 92)
+  assert.deepEqual(readBoxes(await ocr.read({ pixels, width, height }, signal, 'eng')), [])
+  assert.equal(await ocr.read({ pixels, width, height: 300 }, signal, 'eng'), null)
   assert.equal(ocr.usable(), true)
 })

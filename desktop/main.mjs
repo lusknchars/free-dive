@@ -139,14 +139,14 @@ const systemOcr =
       )
     : null
 const windowsOcr = process.platform === 'win32' && systemOcr
-// Tesseract and Windows read the screen as it is, and not the smaller picture for the AI models.
+// The screen is read as it is, and not in the smaller picture for the AI models.
 function shown(frame) {
   const whole = asShown(frame)
   if (whole) return whole
   const picture = nativeImage.createFromDataURL(frame)
   return { pixels: picture.toBitmap({ scaleFactor: 1 }), ...picture.getSize() }
 }
-const readers = textReaders(systemOcr, { full: sharpReader(shown), last: intelMac, shown: windowsOcr && shown })
+const readers = textReaders(systemOcr, { full: sharpReader(shown), last: intelMac, shown })
 // For a name that the first look has missed. On most Macs that is a look with Tesseract,
 // if it is there. Windows looks again itself before that. Everywhere else Tesseract looks
 // again, twice as close.
@@ -1204,6 +1204,12 @@ const turns = new SpeechTurns({
   timing,
   takeover: () => {
     session.takeOver('正在听你的新指令')
+  },
+  // A spoken command that waits for its first step, most often for a yes.
+  undone() {
+    const { controller, task } = session
+    const waits = controller && task?.voice && !task.flow && !task.revisions && !task.history.length && !task.inputInFlight
+    return waits ? task.goal : ''
   },
   transcript: (text, final) => send('transcript', { text, final }),
   submit: (text, route) => {

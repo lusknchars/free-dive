@@ -114,6 +114,59 @@ test('ordinary settings, short noise, long requests and arbitrary or conditional
   }
 })
 
+test('after the microphone button, the recognizer rests in silence and invents no word there', () => {
+  const heard = []
+  const streams = []
+  // After a voice comes its word. After 20 s of silence in one stream comes a word from nowhere.
+  const decoder = {
+    createStream() {
+      const stream = { all: 0, quiet: 0, text: '', ready: false }
+      stream.acceptWaveform = ({ samples }) => {
+        stream.all += samples.length
+        const voice = samples.some((v) => v > 0.05)
+        stream.quiet = voice ? 0 : stream.quiet + samples.length
+        stream.long = voice ? 0 : (stream.long ?? 0) + samples.length
+        if (voice) stream.text = 'Save'
+        if (stream.long > 20 * 16000) stream.text = 'E'
+        stream.ready = true
+      }
+      streams.push(stream)
+      return stream
+    },
+    isReady: (stream) => stream.ready,
+    decode: (stream) => (stream.ready = false),
+    getResult: ({ text }) => ({ text }),
+    isEndpoint: ({ text, quiet }) => quiet >= (text ? 0.4 : 1.5) * 16000,
+    reset: (stream) => Object.assign(stream, { text: '', quiet: 0 }),
+  }
+  const speech = Object.assign(Object.create(Speech.prototype), {
+    recognizer: decoder,
+    fast: true,
+    onText: (text, final) => final && heard.push(text),
+  })
+  speech.reset()
+  speech.setLookahead(false)
+  const feed = (seconds, loud) => {
+    for (let n = 0; n < seconds * 100; n++) speech.push(new Float32Array(160).fill(loud))
+  }
+  feed(0.5, 0.1)
+  feed(60, 0.0002)
+  assert.deepEqual(heard, ['Save'])
+  feed(0.01, 0.1)
+  assert.equal(streams.at(-1).all, 0.32 * 16000 + 160, 'The first sound comes with what was just before it')
+  feed(0.5, 0.1)
+  feed(60, 0)
+  assert.deepEqual(heard, ['Save', 'Save'])
+  // A short pause in a command changes nothing for the recognizer.
+  const { length } = streams
+  feed(0.3, 0.1)
+  feed(1.2, 0)
+  feed(0.3, 0.1)
+  feed(0.5, 0)
+  assert.equal(streams.length, length)
+  assert.deepEqual(heard, ['Save', 'Save', 'Save', 'Save'])
+})
+
 test('hands-free, the recognizer rests in a quiet or noisy room and wakes up for a voice', () => {
   for (const [room, voice] of [
     [0.0005, 0.02],
