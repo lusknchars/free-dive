@@ -108,12 +108,12 @@ Positions run from 0 to 1000 across the picture: `x` from left to right, `y` fro
 
 The user can turn on one of two switches in the pill. No agent can do that. While one of them is on, `freedive_status` and `freedive_observe` tell the agent how to work with it.
 
-- **[Ask only before risky steps](getting-started.md#alone)** comes with the version after 0.7.0. The first step of an AI app waits for a yes. After that, it clicks and types by itself, and only risky steps ask: sending, deleting, paying, confirming, passwords, dragging, keys such as Enter, and a window that the user has gone to. Nobody looks at the other steps before they happen, so FreeDive asks the agent to send one small step at a time and to look at the screen after each.
+- **[Ask only before risky steps](getting-started.md#alone).** The first step of an AI app waits for a yes. After that, it clicks and types by itself, and only risky steps ask: sending, deleting, paying, confirming, passwords, dragging, keys such as Enter, and a window that the user has gone to. Nobody looks at the other steps before they happen, so FreeDive asks the agent to send one small step at a time and to look at the screen after each.
 - **[Approve a whole list at once](getting-started.md#lists)** lets one yes cover several steps. FreeDive then asks the agent to send steps that belong together in one call.
 
 ### Hands-free
 
-If the user has turned on [Hands-free](getting-started.md#hands-free), which comes with the version after 0.7.0, they can answer by voice. A question about an AI app then needs “yes” and a word that only the pill shows. The pictures that FreeDive gives to an agent never contain this word, and no agent can turn hands-free on.
+If the user has turned on [Hands-free](getting-started.md#hands-free), they can answer by voice. A question about an AI app then needs “yes” and a word that only the pill shows. The pictures that FreeDive gives to an agent never contain this word, and no agent can turn hands-free on.
 
 ## How it works
 

@@ -1,25 +1,25 @@
 # Desktop packages
 
-## Install FreeDive 0.7.0
+## Install FreeDive 0.8.0
 
 Choose a file and its matching checksum under **Assets** on [GitHub Releases](https://github.com/lusknchars/free-dive/releases). The desktop packages include Electron, the native input driver and the speech recognition runtime. You need no account and no separate Node.js installation. The pill works offline with typed commands, and the [speech pack](#optional-speech-pack) adds your voice.
 
 | System | Download | Install and launch |
 | --- | --- | --- |
-| Mac · Apple silicon (M1 and newer) | `FreeDive-0.7.0-mac-arm64.dmg` or `.pkg` | Drag **FreeDive** from the disk image into **Applications**, or run the package installer. Use one method. |
-| Mac · Intel | `FreeDive-0.7.0-mac-x64.dmg` or `.pkg` | Same as above. |
-| Windows · x64 | `FreeDive-0.7.0-windows-x64.exe` | Run under your own account. Launch from **Start → FreeDive**. Installs to `%LOCALAPPDATA%\Programs\FreeDive`. Uninstall from **Installed apps**. Also runs on Windows 11 on Arm through emulation. |
-| Windows · Arm (Snapdragon and other Arm PCs) | `FreeDive-0.7.0-windows-arm64.exe` | Same as above, but native and faster on Arm. The installer refuses to run on x64 PCs. |
-| Debian or Ubuntu · x64 | `free-dive_0.7.0_amd64.deb` | Open with your package manager. Launch from the applications menu or run `free-dive`. |
-| Debian or Ubuntu · Arm64 (Raspberry Pi 5, Arm laptops) | `free-dive_0.7.0_arm64.deb` | Same as above. |
+| Mac · Apple silicon (M1 and newer) | `FreeDive-0.8.0-mac-arm64.dmg` or `.pkg` | Drag **FreeDive** from the disk image into **Applications**, or run the package installer. Use one method. |
+| Mac · Intel | `FreeDive-0.8.0-mac-x64.dmg` or `.pkg` | Same as above. |
+| Windows · x64 | `FreeDive-0.8.0-windows-x64.exe` | Run under your own account. Launch from **Start → FreeDive**. Installs to `%LOCALAPPDATA%\Programs\FreeDive`. Uninstall from **Installed apps**. Also runs on Windows 11 on Arm through emulation. |
+| Windows · Arm (Snapdragon and other Arm PCs) | `FreeDive-0.8.0-windows-arm64.exe` | Same as above, but native and faster on Arm. The installer refuses to run on x64 PCs. |
+| Debian or Ubuntu · x64 | `free-dive_0.8.0_amd64.deb` | Open with your package manager. Launch from the applications menu or run `free-dive`. |
+| Debian or Ubuntu · Arm64 (Raspberry Pi 5, Arm laptops) | `free-dive_0.8.0_arm64.deb` | Same as above. |
 | Other Linux · x64 or Arm64, portable | `free-dive-linux-x64.tar.gz` or `free-dive-linux-arm64.tar.gz` | [Extract and launch](#portable-linux) as your regular desktop user. |
 
 Not sure which Mac you have? Open **Apple menu → About This Mac**. "Chip: Apple M…" means Apple silicon, "Processor: Intel" means Intel. On Windows, open **Settings → System → About** and look at **System type**.
 
 **Before opening a download**, get the matching checksum from `SHA256SUMS.txt` in the same release. Stop if the digest differs. A match detects corruption and mismatched files. It cannot establish the publisher's identity.
 
-- On macOS, run `shasum -a 256 FreeDive-0.7.0-mac-arm64.pkg` and compare with the line in `SHA256SUMS.txt`.
-- In Windows PowerShell, run `Get-FileHash .\FreeDive-0.7.0-windows-x64.exe -Algorithm SHA256`.
+- On macOS, run `shasum -a 256 FreeDive-0.8.0-mac-arm64.pkg` and compare with the line in `SHA256SUMS.txt`.
+- In Windows PowerShell, run `Get-FileHash .\FreeDive-0.8.0-windows-x64.exe -Algorithm SHA256`.
 - On Linux, run `sha256sum -c --ignore-missing SHA256SUMS.txt`.
 
 Keep the security protections of your system on. The Windows installers and Linux packages are unsigned, so Windows SmartScreen may ask you to confirm with **More info → Run anyway**. The standalone `free-dive.html` offers a local practice canvas in a browser.
@@ -42,7 +42,7 @@ macOS then asks for two permissions, each when FreeDive needs it for the first t
 
 <a id="update"></a>
 
-## Updating from 0.5.0
+## Updating
 
 Install the new version over the old one. Your model connection, settings file and speech pack stay.
 
@@ -53,7 +53,8 @@ Install the new version over the old one. Your model connection, settings file a
 | Debian or Ubuntu | Quit FreeDive and install the new `.deb`. |
 | Portable Linux | Quit FreeDive and extract the new archive into a new folder. |
 
-- **FreeDive now starts as the pill.** The big window with the practice canvas is no longer in the app. Its exercises are on the [practice page](https://lusknchars.github.io/free-dive/free-dive.html), which runs in any browser.
+- **The practice canvas has left the app.** Its exercises are on the [practice page](https://lusknchars.github.io/free-dive/free-dive.html), which runs in any browser. A line `FREEDIVE_START=window` in your settings file does nothing any more.
+- **Coming from 0.5.0?** FreeDive now starts as the pill, not as a big window.
 - **You still approve every click** and everything FreeDive types, until you turn on [one yes for a whole list](getting-started.md#lists), [Ask only before risky steps](getting-started.md#alone) or [hands-free](getting-started.md#hands-free). **Control+Space** now puts the cursor into the pill, and **Esc** twice puts the pill away.
 - **On a Mac, permissions may need a new switch.** They belong to one exact copy of the app. If FreeDive asks for Accessibility or Screen Recording although it is already on, turn it off and on again in **System Settings → Privacy & Security**. If that does not help, remove FreeDive from that list with the minus button and let it ask again. macOS may also ask for your login password once, so that the new version can read your saved model key.
 - **AI apps need a restart** to get the new tools. A setup with `FREEDIVE_MCP_PORT` and `FREEDIVE_MCP_TOKEN` keeps working, and the names of the old tools are the same. New setups need only [one line](mcp.md#one-line).
@@ -215,7 +216,7 @@ The portable builder checks the installed Electron version against the manifest 
 
 The MCP server has two small packages of its own, `free-dive-mcp.tgz` for `npx` and `free-dive.mcpb` for Claude Desktop. `node tools/build-mcp.mjs` writes both to `out/` in under a second.
 
-**Releases.** Pushing a tag such as `v0.7.0` runs the [release workflow](../.github/workflows/release.yml). It runs the unit tests on a Mac, builds all six targets on GitHub Actions, [tries five of them](#what-we-checked-for-060) on fresh machines, writes `SHA256SUMS.txt` and opens a draft release for review. Nothing is published until you publish the draft. To build and check without a release, start the workflow by hand. Only then it also tries Apple silicon, because GitHub often has no such machine for hours, and a run that gets none counts as failed. You can also try that installer on a Mac of your own. The **pictures** files show what the machines had on their screens.
+**Releases.** Pushing a tag such as `v0.8.0` runs the [release workflow](../.github/workflows/release.yml). It runs the unit tests on a Mac, builds all six targets on GitHub Actions, [tries five of them](#what-we-checked-for-060) on fresh machines, writes `SHA256SUMS.txt` and opens a draft release for review. Nothing is published until you publish the draft. To build and check without a release, start the workflow by hand. Only then it also tries Apple silicon, because GitHub often has no such machine for hours, and a run that gets none counts as failed. You can also try that installer on a Mac of your own. The **pictures** files show what the machines had on their screens.
 
 The public package excludes `tools/internal-decisions.mjs`, test profiles and project `.env` files. To use Jev with the current source build of the app, start it with `FREEDIVE_DUAL_DECIDER=jev` and a personal `TYPESAFE_API_KEY` or `JEV_API_KEY`. Use `FREEDIVE_GOAL_DECIDER=jev` separately for OCR verification. Both use [TypeSafe System One](https://docs.typesafe.ai/introduction/quickstart) directly. The installed app never uses the planner's proxy token for Jev. Do not embed a key in a package.
 

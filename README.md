@@ -9,7 +9,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-343434?style=flat&amp;labelColor=1C1C1C" alt="Apache 2.0"></a>
 </p>
 
-<p align="center"><b>A small floating pill that uses your computer as you speak.</b><br>Click it and say what to do in English, or just type. Your voice stays on your computer and you approve every click.</p>
+<p align="center"><b>A small floating pill that uses your computer as you speak.</b><br>Click it and say what to do in English, or just type. Your voice stays on your computer, and FreeDive asks before every click until you tell it not to.</p>
 
 <p align="center"><a href="#download">Download</a> · <a href="#agents">Plug into an AI agent</a> · <a href="#first-run">First task</a> · <a href="#build">Run from source</a> · <a href="docs/getting-started.md">Setup guide</a></p>
 
@@ -18,9 +18,11 @@
   <br><sub>The real pill on a plain background. The request is an example, made up to show each step.</sub>
 </p>
 
-> **Next version, already in the code: total hands-free.** Say “FreeDive, scroll down” and it does it. Yes, no and stop work by voice too, so after one switch there is nothing left to touch. [How it works](docs/getting-started.md#hands-free) With a second switch, FreeDive clicks and types by itself and asks [only before risky steps](docs/getting-started.md#alone).
+> **New in 0.8.0: total hands-free.** Say “FreeDive, scroll down” and it does it. Yes, no and stop work by voice too, so after one switch there is nothing left to touch. [How it works](docs/getting-started.md#hands-free) With a second switch, FreeDive clicks and types by itself and asks [only before risky steps](docs/getting-started.md#alone). Both are off until you turn them on. So far we have tested hands-free with computer voices only, not with people talking into a real microphone.
 >
-> **New in 0.7.0:** one yes can cover [a whole list of steps](docs/getting-started.md#lists), if you turn that on. Sending, deleting, paying and passwords still ask every time. 0.6.1 made clicks by name up to twice as fast, and 0.6.0 brought the pill, [one line for any AI agent](#agents) and the dark look. [What changed](CHANGELOG.md) · [Updating](docs/packaging.md#update)
+> **Also new:** a calm grey look with a wave of small coloured squares, which shows what FreeDive is doing. On Windows, Linux and Intel Macs, FreeDive finds many more buttons by their name. On a Mac, a click right after your yes now also works on red buttons and in texts. [What changed](CHANGELOG.md) · [Updating](docs/packaging.md#update)
+>
+> **Since 0.7.0**, one yes can cover [a whole list of steps](docs/getting-started.md#lists), if you turn that on. 0.6.1 made clicks by name up to twice as fast, and 0.6.0 brought the pill, [one line for any AI agent](#agents) and the dark look.
 >
 > **Installers for every common desktop:** Intel and Apple silicon Macs, Windows on x64 and Arm, and Linux on x64 and Arm64.
 
@@ -55,7 +57,7 @@ Then restart the app and ask: “Use FreeDive to open my Downloads folder.”
 <p align="center"><img src="docs/media/ask-en.png" width="448" alt="The pill asks: Claude Code wants to use FreeDive. It can see your main screen and suggest steps. You approve every click. Not now, or Allow."></p>
 
 - **It asks first.** The pill shows which app wants in. Nothing is shared before you click **Allow**. After that, pictures of your main screen go to that app and its AI service.
-- **You approve every click** and everything it types. For longer jobs you can let [one yes cover a whole list](docs/getting-started.md#lists) (off by default). Move the mouse to pause, press **Esc** to stop.
+- **You approve every click** and everything it types. For longer jobs, let it ask [only before risky steps](docs/getting-started.md#alone), or let [one yes cover a whole list](docs/getting-started.md#lists). Both are off until you turn them on. Move the mouse to pause, press **Esc** to stop.
 - **No FreeDive on the computer yet?** Your agent offers to install it and waits for your yes.
 - **No Node.js?** The line needs version 20.3 or newer. Without it, click the logo in the pill and choose your app there.
 
@@ -90,16 +92,16 @@ We ran the first list with version 0.6.0 and the second one with 0.5.0. The voic
 
 ## FreeDive vs OpenAI Skydive
 
-Skydive is OpenAI's tool for using a computer by voice, inside the ChatGPT app. It comes with its own AI and works through long tasks with few questions. FreeDive is free, also runs on Linux and older Macs, and asks before each click. (Open Skydive, in the next table, is a different project.)
+Skydive is OpenAI's tool for using a computer by voice, inside the ChatGPT app. It comes with its own AI and works through long tasks with few questions. FreeDive is free, also runs on Linux and older Macs, and asks before each click until you turn that off. (Open Skydive, in the next table, is a different project.)
 
-| | OpenAI Skydive | FreeDive 0.7.0 |
+| | OpenAI Skydive | FreeDive 0.8.0 |
 | --- | --- | --- |
 | Uses the apps you already have when you speak or type | ✓ | ✓ |
 | Shows you on the screen where to click ¹ | ✓ | ✓ |
-| Starts on the first step while you are still talking ¹ | ✓ | ✓ |
-| Move the mouse to take over, press Esc to stop | ✓ | ✓ |
+| Starts on the first step while you are still talking ² | ✓ | ✓ |
+| Move the mouse to take over, stop with the Esc key ³ | ✓ | ✓ |
+| Clicks and types without asking first, except before risky steps ⁴ | ✓ | ✓ |
 | Comes with its own AI for long requests | ✓ | — |
-| Clicks and types without asking first, except before risky steps | ✓ | — |
 | Sees your screen as live video | ✓ | — |
 | Full support on Mac and Windows | ✓ | — |
 | Free, with no subscription and no account | — | ✓ |
@@ -109,15 +111,20 @@ Skydive is OpenAI's tool for using a computer by voice, inside the ChatGPT app. 
 | Personal use in the EU, the UK and Switzerland | — | ✓ |
 | Turns your voice into words on your own computer | — | ✓ |
 | Short commands work without internet | — | ✓ |
-| You approve every click and everything it types | — | ✓ |
+| Starts when you say its name ⁴ | — | ✓ |
+| You approve every click and everything it types ⁵ | — | ✓ |
 | You pick the AI model, or use none | — | ✓ |
 | Other AI apps can use it too, such as Claude and Cursor | — | ✓ |
 | Open source | — | ✓ |
 
-¹ In FreeDive this needs an AI model that you add, and a click still waits for your yes.
+¹ In FreeDive, short commands such as “circle Save” do this without an AI model. For open questions, you add one.<br>
+² In FreeDive this needs an AI model that you add. A click still waits for your yes, or, with “Ask only before risky steps”, for the end of your sentence.<br>
+³ Once in FreeDive, twice in Skydive.<br>
+⁴ In FreeDive this is off until you turn it on.<br>
+⁵ This is how FreeDive comes. For fewer questions, turn on [hands-free](docs/getting-started.md#hands-free), [Ask only before risky steps](docs/getting-started.md#alone) or [one yes for a whole list](docs/getting-started.md#lists).
 
-- **Pick Skydive if** you already pay for ChatGPT Pro and want long tasks done with few questions.
-- **Pick FreeDive if** you want it free, use Linux or an older Mac, live in the EU, the UK or Switzerland, or want a say in every click.
+- **Pick Skydive if** you already pay for ChatGPT Pro and want long tasks done without adding an AI model yourself.
+- **Pick FreeDive if** you want it free, use Linux or an older Mac, live in the EU, the UK or Switzerland, or like to approve every click.
 
 **Price.** Skydive comes with [ChatGPT Pro](https://help.openai.com/en/articles/9793128-about-chatgpt-pro-tiers), from $100 a month, and with ChatGPT Business Premium seats. OpenAI says the smallest Pro plan covers about [5 hours of Skydive a week](https://openai.com/index/meet-skydive/) if you use it for nothing else. Until January 2, 2027, ChatGPT Plus and Business Standard can [try it for up to an hour a week](https://help.openai.com/en/articles/20001753-skydive-holiday-promo).
 
@@ -125,23 +132,24 @@ Skydive is OpenAI's tool for using a computer by voice, inside the ChatGPT app. 
 
 **Your screen and voice.** Skydive sends live video of your screen and your voice to OpenAI. OpenAI says it [stores neither](https://openai.com/index/meet-skydive/) and [does not train on them](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows). It may keep a text record if its safety checks raise a concern. FreeDive understands your voice on your own computer. If you connect an online AI model or an AI app, pictures of your main screen and your words go to that service, which may charge you.
 
-**What to know about FreeDive.** Long requests need [an AI model that you add](docs/getting-started.md#model), online or on your own computer. Speech needs one download of 134 MB and works in English and Mandarin. Control on Mac and Windows is still experimental, so check each step. Linux needs X11.
+**What to know about FreeDive.** Long requests need [an AI model that you add](docs/getting-started.md#model), online or on your own computer. Speech needs one download of 134 MB and works in English and Mandarin. Control on Mac and Windows is still experimental, so check each step, and use the new switches for work that you can undo. Linux needs X11.
 
-**Not checked.** We did not try the two side by side, so this page does not say which one is faster or makes fewer mistakes. OpenAI's pages do not say which languages Skydive understands. On macOS 15, we tried installing and starting FreeDive, but not clicking in other apps.
+**Not checked.** We did not try the two side by side, so this page does not say which one is faster or makes fewer mistakes. OpenAI's pages do not say which languages Skydive understands. We tested hands-free with computer voices, not yet with people talking into a real microphone. On a test Mac with macOS 15 and an Intel chip, FreeDive clicked, typed and saved in another app. We have not tried that on macOS 15 with an Apple chip.
 
-Checked on December 23, 2026, on OpenAI's public pages. A dash means no, or not described there. FreeDive is not affiliated with OpenAI.
+Checked on December 24, 2026, on OpenAI's public pages. A dash means no, or not described there. FreeDive is not affiliated with OpenAI.
 
 <a id="whats-different"></a>
 
 ## What's different from Open Skydive
 
-| | Open Skydive 0.4.0 | FreeDive 0.7.0 |
+| | Open Skydive 0.4.0 | FreeDive 0.8.0 |
 | --- | --- | --- |
 | Starts as a small floating pill, without a setup window | — | ✓ |
 | Plugs into AI agents with one line, without a source checkout | — | ✓ |
 | Dark look | — | ✓ |
 | Reads the screen on a Mac without an extra program | — | ✓ |
 | One yes for a whole list of steps, while sending, deleting, paying and passwords still ask | — | ✓ |
+| Hands-free: say its name and a command, and answer yes or no by voice | — | ✓ |
 | Mac · Apple silicon installer | ✓ | ✓ |
 | Mac · Intel installer | — | ✓ |
 | Windows · x64 installer | ✓ | ✓ |

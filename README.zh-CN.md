@@ -9,7 +9,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-343434?style=flat&amp;labelColor=1C1C1C" alt="Apache 2.0"></a>
 </p>
 
-<p align="center"><b>一个悬浮小条，边说边操作整台电脑。</b><br>点击它，用中文或英文说出你想做的事，也可以打字。语音只在本机识别，每次点击都由你确认。</p>
+<p align="center"><b>一个悬浮小条，边说边操作整台电脑。</b><br>点击它，用中文或英文说出你想做的事，也可以打字。语音只在本机识别，每次点击前都会先问你，除非你自己关掉询问。</p>
 
 <p align="center"><a href="README.md">English</a> · <b>简体中文</b>　<a href="#download">下载安装</a> · <a href="#agents">接入 AI 智能体</a> · <a href="#first-run">第一次使用</a> · <a href="#build">从源码运行</a> · <a href="docs/getting-started.zh-CN.md">图文指南</a></p>
 
@@ -18,9 +18,11 @@
   <br><sub>真实的小条，背景为纯色。其中的指令是为展示每一步而编的示例。</sub>
 </p>
 
-> **下一个版本，代码已就绪：完全免手操作。** 说“FreeDive，向下滚动”，它就会去做。同意、拒绝和停止也都用说的，打开一个开关后，什么都不用碰。[使用方法](docs/getting-started.zh-CN.md#hands-free) 再打开另一个开关，FreeDive 会自己点击和输入，[只在有风险的步骤前询问](docs/getting-started.zh-CN.md#alone)。
+> **0.8.0 新功能：完全免手操作。** 说“FreeDive，向下滚动”，它就会去做。同意、拒绝和停止也都用说的，打开一个开关后，什么都不用碰。[使用方法](docs/getting-started.zh-CN.md#hands-free) 再打开另一个开关，FreeDive 会自己点击和输入，[只在有风险的步骤前询问](docs/getting-started.zh-CN.md#alone)。两个开关默认都是关闭的。免手操作目前只用电脑合成的语音测试过，还没有请真人对着麦克风试过。
 >
-> **0.7.0 新功能：** 一次同意即可执行[整个步骤列表](docs/getting-started.zh-CN.md#lists)，需要你自己打开。发送、删除、付款和密码仍会每次询问。0.6.1 让按名称点击最快提速到两倍，0.6.0 带来了悬浮小条、[一行命令接入任意 AI 智能体](#agents)和深色界面。[更新内容](CHANGELOG.md) · [升级方法](docs/packaging.md#update)
+> **其他改进：** 全新的灰色界面，由彩色小方块组成的波纹会显示 FreeDive 正在做什么。应用界面目前只有英文，普通话指令照常可用。在 Windows、Linux 和 Intel 芯片的 Mac 上，FreeDive 能按名称找到更多按钮。在 Mac 上，你同意后紧接着的点击，现在对红色按钮和文字也有效。[更新内容](CHANGELOG.md) · [升级方法](docs/packaging.md#update)
+>
+> **0.7.0 起，** 一次同意即可执行[整个步骤列表](docs/getting-started.zh-CN.md#lists)，需要你自己打开。0.6.1 让按名称点击最快提速到两倍，0.6.0 带来了悬浮小条、[一行命令接入任意 AI 智能体](#agents)和深色界面。
 >
 > **覆盖常见桌面系统的安装包：** Intel 与 Apple 芯片 Mac、x64 与 Arm 版 Windows、x64 与 Arm64 版 Linux。
 
@@ -55,7 +57,7 @@ claude mcp add --scope user free-dive -- npx -y --allow-remote=all https://githu
 <p align="center"><img src="docs/media/ask-zh.png" width="448" alt="小条询问：Claude Code 想使用 FreeDive。它可以查看你的主屏并提出操作。每次点击都会先问你。以后再说，或允许。"></p>
 
 - **先问你。** 小条会显示是哪个应用想使用 FreeDive。点 **允许** 之前，不会分享任何内容。允许后，主屏截图会发给该应用和它背后的 AI 服务。
-- **每次点击和输入都由你确认。** 步骤较多时，可以打开[一次同意整个列表](docs/getting-started.zh-CN.md#lists)（默认关闭）。移动鼠标即可暂停，按 **Esc** 停止。
+- **每次点击和输入都由你确认。** 步骤较多时，可以让它[只在有风险的步骤前询问](docs/getting-started.zh-CN.md#alone)，或者[一次同意整个列表](docs/getting-started.zh-CN.md#lists)。两者默认都是关闭的。移动鼠标即可暂停，按 **Esc** 停止。
 - **电脑上还没有 FreeDive？** 智能体会提出帮你安装，等你同意后才开始。
 - **没有 Node.js？** 这行命令需要 Node.js 20.3 或更高版本。没有的话，点小条上的标志，在那里选择你的应用。
 
@@ -90,16 +92,16 @@ FreeDive 能操作普通桌面软件，不需要专门的画布或插件。例�
 
 ## FreeDive 与 OpenAI Skydive 对比
 
-Skydive 是 OpenAI 推出的工具，在 ChatGPT 应用里用语音操作电脑。它自带 AI，能完成较长的任务，中途很少询问。FreeDive 免费，还能在 Linux 和较旧的 Mac 上运行，每次点击前都会先问你。（下一张表里的 Open Skydive 是另一个项目。）
+Skydive 是 OpenAI 推出的工具，在 ChatGPT 应用里用语音操作电脑。它自带 AI，能完成较长的任务，中途很少询问。FreeDive 免费，还能在 Linux 和较旧的 Mac 上运行，每次点击前都会先问你，直到你关掉询问。（下一张表里的 Open Skydive 是另一个项目。）
 
-| | OpenAI Skydive | FreeDive 0.7.0 |
+| | OpenAI Skydive | FreeDive 0.8.0 |
 | --- | --- | --- |
 | 说话或打字，就能操作你常用的软件 | ✓ | ✓ |
 | 在屏幕上指出该点哪里 ¹ | ✓ | ✓ |
-| 你还没说完，就开始执行第一步 ¹ | ✓ | ✓ |
-| 移动鼠标即可接管，按 Esc 停止 | ✓ | ✓ |
+| 你还没说完，就开始执行第一步 ² | ✓ | ✓ |
+| 移动鼠标即可接管，用 Esc 键停止 ³ | ✓ | ✓ |
+| 点击和输入不用先问，只在有风险的步骤前询问 ⁴ | ✓ | ✓ |
 | 自带 AI，能处理较长的请求 | ✓ | — |
-| 点击和输入不用先问，只在有风险的步骤前询问 | ✓ | — |
 | 以实时视频查看你的屏幕 | ✓ | — |
 | 完整支持 Mac 和 Windows | ✓ | — |
 | 免费，无需订阅，也无需账号 | — | ✓ |
@@ -109,14 +111,19 @@ Skydive 是 OpenAI 推出的工具，在 ChatGPT 应用里用语音操作电脑�
 | 欧盟、英国和瑞士的个人用户可以使用 | — | ✓ |
 | 在你自己的电脑上把语音转成文字 | — | ✓ |
 | 简短指令不联网也能用 | — | ✓ |
-| 每次点击和输入都由你确认 | — | ✓ |
+| 说出它的名字就能开始 ⁴ | — | ✓ |
+| 每次点击和输入都由你确认 ⁵ | — | ✓ |
 | AI 模型由你选，也可以不用 | — | ✓ |
 | 其他 AI 应用也能使用它，例如 Claude 和 Cursor | — | ✓ |
 | 开源 | — | ✓ |
 
-¹ 在 FreeDive 中，这需要你自己添加一个 AI 模型，而且点击前仍会等你同意。
+¹ 在 FreeDive 中，“圈出保存”这类简短指令不需要 AI 模型。要回答开放式的问题，需要你自己添加一个。<br>
+² 在 FreeDive 中，这需要你自己添加一个 AI 模型。点击仍会等你同意；打开“只在有风险的步骤前询问”后，则会等你把整句话说完。<br>
+³ 在 FreeDive 中按一次，在 Skydive 中按两次。<br>
+⁴ 在 FreeDive 中默认关闭，由你自己打开。<br>
+⁵ 这是 FreeDive 的默认方式。想少一些询问，可以打开[完全免手操作](docs/getting-started.zh-CN.md#hands-free)、[只在有风险的步骤前询问](docs/getting-started.zh-CN.md#alone)或[一次同意整个列表](docs/getting-started.zh-CN.md#lists)。
 
-- **选 Skydive：** 如果你已经订阅了 ChatGPT Pro，希望它少问几次就完成较长的任务。
+- **选 Skydive：** 如果你已经订阅了 ChatGPT Pro，希望不用自己添加 AI 模型就能完成较长的任务。
 - **选 FreeDive：** 如果你想免费使用，用的是 Linux 或较旧的 Mac，住在欧盟、英国或瑞士，或者希望每次点击都由自己决定。
 
 **价格。** Skydive 包含在 [ChatGPT Pro](https://help.openai.com/en/articles/9793128-about-chatgpt-pro-tiers)（每月 100 美元起）和 ChatGPT Business 的 Premium 席位里。OpenAI 表示，最便宜的 Pro 套餐如果全部用在 Skydive 上，[每周大约能用 5 小时](https://openai.com/index/meet-skydive/)。在 2027 年 1 月 2 日之前，ChatGPT Plus 和 Business Standard 用户[每周最多可以试用一小时](https://help.openai.com/en/articles/20001753-skydive-holiday-promo)。
@@ -125,23 +132,24 @@ Skydive 是 OpenAI 推出的工具，在 ChatGPT 应用里用语音操作电脑�
 
 **你的屏幕和语音。** Skydive 会把屏幕的实时视频和你的语音发送给 OpenAI。OpenAI 表示[两者都不保存](https://openai.com/index/meet-skydive/)，也[不会用来训练模型](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows)。如果安全检查发现问题，它可能会保留一份文字记录。FreeDive 在你自己的电脑上识别语音。如果你连接了在线 AI 模型或 AI 应用，主屏截图和你说的话会发给该服务，对方可能会收费。
 
-**使用 FreeDive 前请了解。** 较长的请求需要[你自己添加的 AI 模型](docs/getting-started.zh-CN.md#model)，可以是在线服务，也可以在你自己的电脑上运行。语音功能需要下载一次，大小为 134 MB，支持英语和普通话。在 Mac 和 Windows 上控制桌面仍属实验功能，请核对每一步。Linux 需要 X11。
+**使用 FreeDive 前请了解。** 较长的请求需要[你自己添加的 AI 模型](docs/getting-started.zh-CN.md#model)，可以是在线服务，也可以在你自己的电脑上运行。语音功能需要下载一次，大小为 134 MB，支持英语和普通话。在 Mac 和 Windows 上控制桌面仍属实验功能，请核对每一步，新开关只用在可以撤销的工作上。Linux 需要 X11。
 
-**尚未验证。** 我们没有把两者放在一起实测，所以这里不说哪个更快、哪个出错更少。OpenAI 的页面没有说明 Skydive 能听懂哪些语言。在 macOS 15 上，我们试过安装和启动 FreeDive，但没有试过在其他应用里点击。
+**尚未验证。** 我们没有把两者放在一起实测，所以这里不说哪个更快、哪个出错更少。OpenAI 的页面没有说明 Skydive 能听懂哪些语言。免手操作只用电脑合成的语音测试过，还没有请真人对着麦克风试过。在一台装有 macOS 15、使用 Intel 芯片的测试 Mac 上，FreeDive 在其他应用里完成了点击、输入和保存。在使用 Apple 芯片的 macOS 15 上，我们还没有试过。
 
-以上内容于 2026 年 12 月 23 日根据 OpenAI 的公开页面核对。横线表示没有，或页面上没有说明。FreeDive 与 OpenAI 无隶属关系。
+以上内容于 2026 年 12 月 24 日根据 OpenAI 的公开页面核对。横线表示没有，或页面上没有说明。FreeDive 与 OpenAI 无隶属关系。
 
 <a id="whats-different"></a>
 
 ## 与 Open Skydive 的区别
 
-| | Open Skydive 0.4.0 | FreeDive 0.7.0 |
+| | Open Skydive 0.4.0 | FreeDive 0.8.0 |
 | --- | --- | --- |
 | 打开就是悬浮小条，没有设置窗口 | — | ✓ |
 | 一行命令接入 AI 智能体，无需下载源码 | — | ✓ |
 | 深色界面 | — | ✓ |
 | Mac 上读取屏幕文字无需额外程序 | — | ✓ |
 | 一次同意整个步骤列表，发送、删除、付款和密码仍单独询问 | — | ✓ |
+| 免手操作：说出名字和指令，用语音回答是或否 | — | ✓ |
 | Mac · Apple 芯片安装包 | ✓ | ✓ |
 | Mac · Intel 安装包 | — | ✓ |
 | Windows · x64 安装包 | ✓ | ✓ |

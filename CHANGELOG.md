@@ -2,7 +2,9 @@
 
 FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive) 0.4.0 (commit `cc2df15`). This file lists what FreeDive changes. For earlier history, see the Open Skydive repository.
 
-## Unreleased · total hands-free, and fewer questions
+## 0.8.0 · a new look, total hands-free, and fewer questions
+
+**Updating?** Install the new version over the old one. Your settings stay, but the app is in English only for now. On a Mac, quit FreeDive first. macOS may ask for its permissions again. [Steps for each system](https://github.com/lusknchars/free-dive/blob/main/docs/packaging.md#update)
 
 ### A new look
 

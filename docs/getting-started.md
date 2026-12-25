@@ -6,7 +6,7 @@
 
 FreeDive opens as a small pill at the bottom of your screen. The first time, this card sits above it. You can close it right away: nothing in it has to be filled in.
 
-<img src="media/card-en.png" width="448" alt="The FreeDive card with switches for hands-free and for asking only before risky steps, a voice download, buttons for AI apps and a button for your own AI model, above the open pill">
+<img src="media/card-en.png" width="448" alt="The FreeDive card above the open pill. From top to bottom: a switch for hands-free, a switch to ask only before risky steps, the voice download, buttons for AI apps and a button to add your own AI model">
 
 | You want to | Do this |
 | --- | --- |
@@ -26,8 +26,6 @@ On a Mac, the first tasks ask for two [permissions](packaging.md#mac-first-launc
 <a id="hands-free"></a>
 
 ### Hands-free: nothing to touch
-
-*This comes with the version after 0.7.0. If you want it now, [run FreeDive from source](../README.md#build).*
 
 Your voice starts a command, answers the questions of FreeDive and stops it. Turn this on once: click the logo, then switch on **Hands-free**. If the [speech pack](#speech) is missing, FreeDive gets it first (134 MB).
 
@@ -61,8 +59,6 @@ Your voice starts a command, answers the questions of FreeDive and stops it. Tur
 <a id="alone"></a>
 
 ### Ask only before risky steps
-
-*This comes with the version after 0.7.0. If you want it now, [run FreeDive from source](../README.md#build).*
 
 FreeDive asks before every click and before it types. With this switch, it does the usual steps by itself and asks only before the risky ones. That holds for your own commands, for your [AI model](#model) and for [AI apps](mcp.md). It is off until you turn it on: click the logo, then switch on **Ask only before risky steps**. An orange dot on the pill shows that it is on.
 
