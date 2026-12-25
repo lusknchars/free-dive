@@ -653,7 +653,7 @@ function notice() {
         : en
           ? 'Allow canvas screenshots'
           : '允许画布截图'
-      : t(desktop ? '开启主屏控制' : mode === 'local' ? '应用' : '同意并启用')
+      : t(desktop && !cfg.desktop ? '开启主屏控制' : mode === 'local' ? '应用' : '同意并启用')
   if (desktop && mode === 'local' && $('guide').checked) $('apply').textContent = t('启用桌面标注')
 }
 

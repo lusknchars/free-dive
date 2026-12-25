@@ -124,7 +124,7 @@ Check the yellow background, **08.24** and the sticker. **Export** saves an edit
 
 Choose **Cancel** for a wrong target. Completed actions stay in effect.
 
-**Only one part of the screen.** Click the logo, then **All settings → Select area**, drag around the part you want and click **Enable desktop**. The selection limits screenshots and pointer targets. Keystrokes still go to the focused window.
+**Only one part of the screen.** Click the logo, then **All settings → Select area**, drag around the part you want and click **Apply**. The selection limits screenshots and pointer targets. Keystrokes still go to the focused window.
 
 <a id="model"></a>
 

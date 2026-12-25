@@ -270,13 +270,33 @@ try {
     await $('#hub').waitFor()
     assert.deepEqual(await $('.hubFoot button').allInnerTexts(), ['All settings', 'Quit FreeDive'])
     await take('setup-card')
+    // The pill has the desktop already, so a change in its settings is only applied.
+    await $('#hubMore').click()
+    assert.equal(await $('#apply').innerText(), 'Apply')
+    await page.keyboard.press('Escape')
+    await emit('hub')
     await $('#hubUse').click()
     await $('#hubOther').click()
     await page.setViewportSize({ width: 1120, height: 820 })
+    await emit('configured', { mode: 'local', desktop: false, speed: 'normal' })
     await $('#launch').waitFor()
     for (const gone of ['.poster', '#launchPractice', '#home', '#hub'])
       assert.equal(await $(gone).isVisible(), false, gone)
     await take('setup-page')
+    // Its foot ends at the edge of the window, so no cut line of text shows below the button.
+    // At the end of the page there is the link for AI apps.
+    for (const height of [700, 620]) {
+      await page.setViewportSize({ width: 1024, height })
+      const gap = await $('#launch').evaluate((e) => {
+        e.scrollTop = 0
+        return innerHeight - document.querySelector('.launchAction').getBoundingClientRect().bottom
+      })
+      assert(Math.abs(gap) < 1, `The foot ends ${gap} px above the edge, ${height} px high`)
+      if (height === 700) await take('setup-small')
+      await $('#launch').evaluate((e) => (e.scrollTop = e.scrollHeight))
+      assert(await $('#launchAgents').evaluate(inView), 'The link at the end is not in view')
+    }
+    await page.setViewportSize({ width: 1120, height: 820 })
     // What goes wrong is said here, in view.
     const reason = $('#launchError')
     await emit('error', '无法监测本机输入，已停止控制')
@@ -288,6 +308,7 @@ try {
     await $('#settings').waitFor()
     assert.equal(await $('#targetBox').isVisible(), false)
     assert.equal(await $('#target').inputValue(), 'desktop')
+    assert.equal(await $('#apply').innerText(), 'Enable desktop')
     await take('setup-settings')
     await page.evaluate(() => (window.broken = '无法连接 X11 显示器'))
     await $('#apply').click()

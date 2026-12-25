@@ -1204,10 +1204,11 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
   overflow: auto;
   display: flex;
   flex-direction: column;
-  padding: 8px 22px 40px;
+  padding: 8px 22px 0;
 }
 .launchContent {
   margin: auto;
+  padding-bottom: 40px;
   width: min(100%, 440px);
   font-size: 14px;
   line-height: 1.5;
@@ -1369,7 +1370,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
   bottom: 0;
   z-index: 2;
   background: var(--card);
-  padding-bottom: 10px;
+  padding-bottom: 20px;
 }
 /* A soft edge says that there is more to read below. */
 .launchAction::before {
@@ -1383,7 +1384,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
 #launchPractice {
   display: flex;
   width: 100%;
-  margin: 10px auto 0;
+  margin: 0 auto 10px;
   min-height: 40px;
   font-size: 14px;
   color: var(--text);
@@ -1397,7 +1398,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
 }
 #launchAgents {
   display: flex;
-  margin: 12px auto 0;
+  margin: 2px auto 0;
   font-size: 13px;
   white-space: normal;
   text-align: center;
@@ -1648,7 +1649,10 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
 }
 @media (max-height: 740px) {
   #launch {
-    padding-block: 0 10px;
+    padding-top: 0;
+  }
+  .launchContent {
+    padding-bottom: 10px;
   }
   .launchBrand {
     margin-bottom: 14px;
@@ -1661,9 +1665,6 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
   .launchModes,
   #launchStart {
     margin-block: 9px;
-  }
-  #launchPractice {
-    margin-top: 0;
   }
 }
 @media (max-width: 540px) {

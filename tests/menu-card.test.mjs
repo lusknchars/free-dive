@@ -107,6 +107,23 @@ test('the card closes when the person goes elsewhere, and the same click does no
   assert.equal(made[1].gone, true)
 })
 
+test('the card fits into its window, with its shadow', () => {
+  const style = readFileSync(new URL('../ui/menu.css', import.meta.url), 'utf8')
+  const page = readFileSync(new URL('../ui/menu.mjs', import.meta.url), 'utf8')
+  const rule = (name) => style.slice(style.indexOf(name + ' {')).split('}')[0]
+  const sizes = (name, key) => rule(name).match(new RegExp(`\\n  ${key}: ([^;]+);`))[1].split(' ').map(parseFloat)
+  const [above, beside, below] = sizes('body', 'padding')
+  const [top, , foot] = sizes('#menu', 'padding')
+  const [width] = sizes('#menu', 'width')
+  assert.match(rule('#menu'), /box-sizing: border-box;/, 'The padding is a part of the width.')
+  assert.equal(beside + width + beside, CARD.width)
+  assert.equal(+page.match(/shore\(edge, (\d+)\)/)[1], width, 'The wave is as wide as the card.')
+  const rows = page.match(/^  \['/gm).length * sizes("#menu [role='menuitem']", 'height')[0]
+  const [line, gap] = [...sizes("#menu [role='separator']", 'height'), ...sizes("#menu [role='separator']", 'margin')]
+  const lines = page.match(/^  null,/gm).length * (gap + line + gap)
+  assert.equal(above + top + rows + lines + foot + below, CARD.height)
+})
+
 test('the card has the same entries as the system menu', () => {
   const page = readFileSync(new URL('../ui/menu.mjs', import.meta.url), 'utf8')
   const main = readFileSync(new URL('../desktop/main.mjs', import.meta.url), 'utf8')
