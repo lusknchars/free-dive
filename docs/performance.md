@@ -32,7 +32,7 @@ FreeDive finds “Save” by reading the screen on your computer. 0.8.0 changes 
 | Mac, in parts | 1440 × 900 | 98 % | 146 ms |
 | Mac, in parts | 1920 × 1080 | 95 % | 289 ms |
 
-The Windows machine is GitHub's x64 one without a graphics chip, the Mac has Apple silicon with 14 cores. An Intel Mac lacks the fast chip for this: a virtual one without a graphics chip took 4 to 11 s for the parts and found 21 of 24 names, on the whole screen it found one or none. [Tesseract](packaging.md#tesseract) is much faster there, and FreeDive uses it first if you have it. Real web pages are harder, with many small names close together or on pictures. There, Windows finds 367 of 710 short names at the first look, and Tesseract is about as good. The strip that FreeDive reads right before a click takes 13 to 15 ms on that Windows machine, with Tesseract 134 to 150 ms.
+The Windows machine is GitHub's x64 one without a graphics chip, the Mac has Apple silicon with 14 cores. An Intel Mac lacks the fast chip for this: a virtual one without a graphics chip took 3 to 12 s for the parts and found 21 of 24 names, on the whole screen it found one or none. [Tesseract](packaging.md#tesseract) is much faster there, and FreeDive uses it first if you have it. Real web pages are harder, with many small names close together or on pictures. There, Windows finds 367 of 710 short names at the first look, and Tesseract is about as good. The strip that FreeDive reads right before a click takes 13 to 15 ms on that Windows machine, with Tesseract 134 to 150 ms.
 
 <a id="faster-clicks"></a>
 
