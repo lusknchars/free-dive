@@ -1,7 +1,8 @@
 import { english } from './words.mjs'
 
-const requested =
-  new URLSearchParams(location.search).get('lang') || localStorage.getItem('language') || navigator.language
+// English on every computer. The Chinese texts wait here for later: until then only
+// ?lang=zh in the address shows them, for the checks.
+const requested = new URLSearchParams(location.search).get('lang') || 'en'
 export const en = !requested.toLowerCase().startsWith('zh')
 
 const setupErrors = {
@@ -32,19 +33,5 @@ export function localize() {
       for (const el of document.querySelectorAll('[' + attr + ']'))
         el.setAttribute(attr, t(el.getAttribute(attr)))
     }
-  }
-  const language = document.getElementById('language')
-  language.textContent = en ? '中文' : 'EN'
-  language.onclick = () => {
-    localStorage.setItem('language', en ? 'zh' : 'en')
-    if (window.sky) {
-      window.sky.call('reloadLanguage')
-      return
-    }
-    const url = new URL(location.href)
-    if (url.searchParams.has('lang')) {
-      url.searchParams.set('lang', en ? 'zh' : 'en')
-      location.replace(url)
-    } else location.reload()
   }
 }

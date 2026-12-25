@@ -2,7 +2,7 @@
 // Requires Playwright Chromium, FFmpeg, Tesseract (eng), xdotool, Xvfb and a compositor.
 // npx playwright-core install chromium
 // xvfb-run -a -s "-screen 0 1280x800x24" sh -c 'xcompmgr -n & FREEDIVE_PRIVATE_XVFB=$DISPLAY node tools/demo-native.mjs'
-// For the Chinese edition, set FREEDIVE_DEMO_LANG=zh.
+// The Chinese edition (FREEDIVE_DEMO_LANG=zh) waits until the app offers Chinese again.
 // The document is local. Chromium's native Find, X11 keyboard events,
 // the control bar, the review prompts and the annotation are real.
 import { fieldGuide } from './field-guide.mjs'
@@ -24,6 +24,7 @@ const x = (...args) => execFileSync('xdotool', args.map(String)).toString().trim
 assert.equal(x('getdisplaygeometry'), '1280 800')
 const root = fileURLToPath(new URL('../', import.meta.url))
 const zh = process.env.FREEDIVE_DEMO_LANG === 'zh'
+if (zh) throw Error('The app is in English only for now, so there is no Chinese recording.')
 const stem = zh ? 'chromium-search-zh' : 'chromium-search'
 const locale = zh ? 'zh_CN.UTF-8' : 'en_US.UTF-8'
 const output = resolve(process.argv[2] || 'out/native')
@@ -64,13 +65,6 @@ try {
   const panel = await app.firstWindow()
   const $ = (id) => panel.locator('#' + id)
   await openPractice(panel)
-  if ((await panel.locator('html').getAttribute('lang')) !== (zh ? 'zh-CN' : 'en')) {
-    await $('language').click()
-    await panel.waitForSelector(
-      zh ? 'html[lang=zh-CN] body[data-ready=yes]' : 'html[lang=en] body[data-ready=yes]',
-    )
-    await openPractice(panel)
-  }
   const bar = await app.evaluate(async ({ BrowserWindow }, chinese) => {
     const control = BrowserWindow.getAllWindows()[0]
     const wallpaper = new BrowserWindow({
@@ -84,9 +78,9 @@ try {
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
     })
     const bg = `<meta charset=utf-8><style>
-   body{margin:0;background:linear-gradient(118deg,#1b3048,#253e5d 50%,#111f36);font:18px Arial,sans-serif;color:#c4d5e7}
+   body{margin:0;background:#030303;font:18px Arial,sans-serif;color:#d0d0d0}
    header{display:flex;align-items:center;justify-content:space-between;padding:46px 44px}
-   strong{display:block;color:white;font-size:27px;letter-spacing:-.7px;margin-bottom:9px}
+   strong{display:block;color:#ebebeb;font-weight:500;font-size:27px;letter-spacing:-.7px;margin-bottom:9px}
    aside{text-align:right}
    </style><header><div><strong>FreeDive</strong>${chinese ? '本地指令 · 无需 API' : 'Local commands · No API'}</div>
    <aside><strong>Chromium</strong>${chinese ? '本地网页 · 脚本代为确认' : 'Local page · Scripted approvals'}</aside></header>`

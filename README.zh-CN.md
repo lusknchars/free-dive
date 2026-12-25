@@ -3,10 +3,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/lusknchars/free-dive/releases"><img src="https://img.shields.io/github/v/release/lusknchars/free-dive?include_prereleases&amp;style=flat&amp;color=ff6b4a&amp;labelColor=1E232C" alt="最新版本"></a>
-  <a href="#download"><img src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-c2407a?style=flat&amp;labelColor=1E232C" alt="macOS、Windows 和 Linux"></a>
+  <a href="https://github.com/lusknchars/free-dive/releases"><img src="https://img.shields.io/github/v/release/lusknchars/free-dive?include_prereleases&amp;style=flat&amp;color=343434&amp;labelColor=1C1C1C" alt="最新版本"></a>
+  <a href="#download"><img src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-343434?style=flat&amp;labelColor=1C1C1C" alt="macOS、Windows 和 Linux"></a>
   <a href="https://github.com/lusknchars/free-dive/actions/workflows/ci.yml"><img src="https://github.com/lusknchars/free-dive/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-555555?style=flat&amp;labelColor=1E232C" alt="Apache 2.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-343434?style=flat&amp;labelColor=1C1C1C" alt="Apache 2.0"></a>
 </p>
 
 <p align="center"><b>一个悬浮小条，边说边操作整台电脑。</b><br>点击它，用中文或英文说出你想做的事，也可以打字。语音只在本机识别，每次点击都由你确认。</p>
@@ -57,28 +57,15 @@ claude mcp add --scope user free-dive -- npx -y --allow-remote=all https://githu
 - **先问你。** 小条会显示是哪个应用想使用 FreeDive。点 **允许** 之前，不会分享任何内容。允许后，主屏截图会发给该应用和它背后的 AI 服务。
 - **每次点击和输入都由你确认。** 步骤较多时，可以打开[一次同意整个列表](docs/getting-started.zh-CN.md#lists)（默认关闭）。移动鼠标即可暂停，按 **Esc** 停止。
 - **电脑上还没有 FreeDive？** 智能体会提出帮你安装，等你同意后才开始。
-- **没有 Node.js？** 这行命令需要 Node.js 20.3 或更高版本。没有的话，点小条上的降落伞，在那里选择你的应用。
+- **没有 Node.js？** 这行命令需要 Node.js 20.3 或更高版本。没有的话，点小条上的标志，在那里选择你的应用。
 
 [AI 应用与 MCP 完整说明](docs/mcp.md)
 
 <a id="workflows"></a>
-<p align="center">
-  <a href="docs/media/freedive-writer.mp4?raw=true"><img src="docs/media/freedive-writer.gif" width="720" alt="FreeDive 用语音在 LibreOffice Writer 中写一份聚会邀请，设置标题样式并保存文件"></a>
-  <br><strong>用语音在 LibreOffice Writer 里写文档、设样式、存文件</strong>
-  <br><a href="docs/media/freedive-writer.mp4?raw=true"><b>▶ 有声视频 · 51 秒</b></a>
-  <br><sub>用 0.6.0 录制 · Linux X11 原速实录，一次连续完成 · 开源合成语音 · 由脚本点击确认</sub>
-</p>
-
-<p align="center">
-  <a href="docs/media/freedive-figma.mp4?raw=true"><img src="docs/media/freedive-figma.gif" width="720" alt="FreeDive 用语音在 Figma 桌面版里做一个手机页面：带自动布局的安卓画框、粗体标题和副标题"></a>
-  <br><strong>在 Mac 上用语音在 Figma 桌面版里做一个手机页面</strong>
-  <br><a href="docs/media/freedive-figma.mp4?raw=true"><b>▶ 有声视频 · 90 秒</b></a>
-  <br><sub>用 0.5.0 录制，当时还没有小条和深色界面 · macOS 原速实录，一次连续完成 · 开源合成语音 · 由脚本点击确认</sub>
-</p>
 
 ## 直接操作你常用的软件
 
-FreeDive 能操作普通桌面软件，不需要专门的画布或插件。视频里它在 LibreOffice Writer（兼容 Word 的免费文字处理软件）中写了一份聚会邀请。录制使用英文语音和英文菜单：
+FreeDive 能操作普通桌面软件，不需要专门的画布或插件。例如，在 LibreOffice Writer（兼容 Word 的免费文字处理软件）里写一份聚会邀请。这里使用英文语音和英文菜单：
 
 | 你说 | FreeDive 做 |
 | --- | --- |
@@ -87,9 +74,7 @@ FreeDive 能操作普通桌面软件，不需要专门的画布或插件。视�
 | “Press enter, then type bring a snack and a friend.” | 输入最后一行。 |
 | “Press control S, then type rooftop party, then press enter.” | 打开 **保存** 对话框，直接输入新文件名替换默认的，然后保存。 |
 
-**真实的部分**：本地语音模型通过麦克风听每句话，本地指令解析器把它拆成步骤，再通过无障碍树（软件提供给屏幕阅读器的控件列表）找到 **Styles** 和 **Title**，最后用真实的键盘和鼠标输入完成操作。录完后脚本打开保存的 `rooftop party.odt`，核对了标题样式和三行文字。**安排好的部分**：语音是合成的（开源 [Piper](https://github.com/rhasspy/piper) 语音，基于公有领域的 [LJSpeech](https://keithito.com/LJ-Speech-Dataset/) 录音训练），每一步由脚本点 **确认执行**，录制用的桌面把菜单项间距调宽了一点。我们录了几遍，选了一遍干净的。全程没有用 API 密钥，语音识别和 OCR 都在本机运行。[自己录一遍](tools/demo/README.md)
-
-**在 Mac 上的 Figma 里**，它用 Figma 桌面版做了一个手机页面。FreeDive 用千分比表示屏幕位置，“click five hundred, seven hundred”就是横向一半、纵向 70% 的位置。录制使用英文语音和英文界面：
+**在 Mac 上的 Figma 里**，它用 Figma 桌面版做了一个手机页面。FreeDive 用千分比表示屏幕位置，“click five hundred, seven hundred”就是横向一半、纵向 70% 的位置。同样使用英文语音和英文界面：
 
 | 你说 | FreeDive 做什么 |
 | --- | --- |
@@ -99,7 +84,7 @@ FreeDive 能操作普通桌面软件，不需要专门的画布或插件。视�
 | “Press T, then click five hundred, seven hundred, then type three trails near you, then press escape.” | 在标题下面加一行副标题。 |
 | “Click font style, then click regular, then click font size, then type twenty, then press enter, then press escape.” | 把副标题设为 Regular、20 px。 |
 
-**真实的部分**：本地语音模型听每句话，本地指令解析器拆出步骤，macOS 辅助功能树（应用提供给读屏软件的控件列表）找到 **Android Compact**、**Vertical**、**Font style**、**Bold** 和 **Font size**，再用真实的 macOS 按键、点击和粘贴完成操作。录完后脚本逐个选中图层，从 Figma 本身读出画框是 412 × 917 且带自动布局，两段文字都在画框里，字重和字号都对。**安排好的部分**：同样的合成语音直接送进 FreeDive 的麦克风输入，句中停顿被缩短；由脚本点 **确认执行**，并在开始前摆好 Figma 窗口、清空画布。视频里账号头像做了模糊处理，Figma 周围的桌面用纯色背景遮住。全程没有用 API 密钥。[自己录一遍](tools/demo/README.md#figma)
+第一组口令我们用 0.6.0 跑过，第二组用 0.5.0。语音是合成的，由脚本点 **确认执行**。语音识别和读取屏幕都在本机完成，没有用 API 密钥。[自己跑一遍](tools/demo/README.md)
 
 <a id="openai-skydive"></a>
 
@@ -184,7 +169,7 @@ FreeDive 以 0.4.0 版为起点，Open Skydive 此后又发布了更新的版本
   - **工具快捷键和读出来的数字。** “Press F”“press T”可以切换工具。语音识别会把数字写成英文单词，现在“click five hundred, seven hundred”和“type forty”都会变成数字。
   - **列表展开时优先点列表项。** 字体样式列表展开后，“click bold”点的是列表里的选项，而不是输入框里显示的当前值。
   - **程序坞或台前调度变化时不再中断控制。** 现在只有屏幕尺寸、缩放或旋转真正变化，或锁屏时，才会结束桌面控制。
-- **任意 AI 模型，或不用 AI。** 不接 AI 也能用，内置指令包括“点击 保存”“向下滚动”“新建标签页”等。更复杂的任务，点小条上的降落伞，再点 **添加**，粘贴一个密钥即可，支持 OpenAI、Anthropic、Gemini、DeepSeek、OpenRouter 和其他兼容服务。Ollama 和 LM Studio 在你自己的电脑上运行模型，免费且不离开本机。
+- **任意 AI 模型，或不用 AI。** 不接 AI 也能用，内置指令包括“点击 保存”“向下滚动”“新建标签页”等。更复杂的任务，点小条上的标志，再点 **添加**，粘贴一个密钥即可，支持 OpenAI、Anthropic、Gemini、DeepSeek、OpenRouter 和其他兼容服务。Ollama 和 LM Studio 在你自己的电脑上运行模型，免费且不离开本机。
 - **接入你的 AI 应用。** 可以用[一行命令](#agents)，也可以在小条里一键添加 Claude Code、Claude Desktop、Cursor、ChatGPT 与 Codex、VS Code 和 Gemini CLI。配置里不含密码，一个开关即可断开所有应用。
 - **Open Skydive 的配置照常可用。** `.env` 或启动脚本里的 `SKYDIVE_*` 设置仍会读取，已下载的语音包会直接复用，无需重新下载。
 - **MCP 工具改名**，由 `skydive_*` 改为 `freedive_*`。如果智能体提示词里写了工具名，请同步更新。[MCP 指南](docs/mcp.md)
@@ -232,7 +217,7 @@ Linux 上控制桌面需要 X11，Wayland 下可以使用练习画布，或[切�
 2. 点一下网页，再按 **Control+空格**，光标会进入小条。
 3. 输入 `查找，然后输入“日落山脊”`，按 Enter 并逐步确认。你会看到出发时间 **17:40**。
 
-想让 FreeDive 只在屏幕的某个区域内工作，点降落伞，再选 **全部设置 → 框选工作区**。
+想让 FreeDive 只在屏幕的某个区域内工作，点标志，再选 **全部设置 → 框选工作区**。
 
 <a id="build"></a>
 
@@ -252,7 +237,7 @@ npm start
 
 **使用视觉模型**
 
-1. **添加模型**　点小条上的降落伞，再点 **添加**，粘贴密钥。想在自己的电脑上运行模型，选 **Ollama、LM Studio 或其他服务**。
+1. **添加模型**　点小条上的标志，再点 **添加**，粘贴密钥。想在自己的电脑上运行模型，选 **Ollama、LM Studio 或其他服务**。
 2. **选择共享范围**　先关闭敏感窗口。接入模型后，FreeDive 工作时会把整个主屏的截图发给它。想少分享一些，选 **全部设置 → 框选工作区**。
 3. **下指令**　点击小条说话，或直接打字。先试试 `圈出搜索框`。
 

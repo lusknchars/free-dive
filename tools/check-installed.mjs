@@ -146,7 +146,7 @@ async function open(program, folder, args = [], more = {}) {
     await point(await place(selector), true)
   }
   const openCard = async () => {
-    // Next to a message, a click on the parachute starts to listen.
+    // Next to a message, a click on the logo starts to listen.
     if (await page.locator('#dismiss').isVisible()) await press('#dismiss')
     await point(await place('#config')) // The first click on a resting pill only opens it.
     await pause(800)

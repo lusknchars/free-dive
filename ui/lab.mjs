@@ -1,5 +1,5 @@
 import { t } from './language.mjs'
-import { paint } from './art.mjs'
+import { paint, settle } from './art.mjs'
 import { toPoint, delay, tween } from '../src/actions.mjs'
 import { defaultPoster } from '../src/canvas-state.mjs'
 import { ink } from './ink.mjs'
@@ -24,12 +24,16 @@ function setStar(on) {
   star.setAttribute('aria-pressed', on)
   star.querySelector('span').textContent = t(on ? '已收藏' : '收藏')
 }
+const art = byId('art')
+const still = matchMedia('(prefers-reduced-motion: reduce)')
 function theme(name) {
+  const sweep = poster.dataset.painted !== undefined && poster.dataset.theme !== name && !still.matches
   poster.dataset.theme = name
   for (const b of scene.querySelectorAll('.swatches button')) {
     b.setAttribute('aria-pressed', String(b.dataset.target === name))
   }
-  paint(byId('art'), name)
+  paint(art, name, { sweep })
+  poster.dataset.painted = ''
   byId('ideas').firstElementChild.dataset.prompt = t('把配色换成' + (name === 'dusk' ? '松林' : '日落'))
   byId('ideas').firstElementChild.lastChild.textContent = t(name === 'dusk' ? '换成松林' : '换成日落')
 }
@@ -66,6 +70,9 @@ export function canvasControls() {
   }
 }
 
+/** Ends the run of new colours, so that FreeDive never looks at half a picture. */
+export const settleArt = () => settle(art)
+
 export function bounds() {
   const { x, y, width, height } = scene.getBoundingClientRect()
   return { x: Math.ceil(x), y: Math.ceil(y), width: Math.floor(width), height: Math.floor(height) }
@@ -99,6 +106,12 @@ export function setupLab(takeover, update) {
     byId('clear').hidden = !layer.childElementCount
   }).observe(layer, { childList: true })
   new ResizeObserver(() => update(anchors())).observe(scene)
+  // The squares keep their size, so the picture is made again for a new window size.
+  new ResizeObserver(() => {
+    const scale = window.devicePixelRatio || 1
+    const [wide, high] = [art.clientWidth, art.clientHeight].map((side) => Math.round(side * scale))
+    if (wide && (wide !== art.width || high !== art.height)) paint(art, poster.dataset.theme)
+  }).observe(art)
   for (const event of ['pointerdown', 'pointermove', 'keydown', 'wheel']) {
     scene.addEventListener(
       event,

@@ -271,7 +271,6 @@ export function createLaunch({ call, connected, settings, practice, agents, only
       'launchSettings',
       'launchPractice',
       'launchAgents',
-      'language',
     ])
       $(id).disabled = busy
     $('launchChange').textContent = editing ? t('取消') : t('换一个')

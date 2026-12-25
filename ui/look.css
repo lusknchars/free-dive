@@ -1,0 +1,48 @@
+/* The look of FreeDive in one place: letters, greys and the 16 colours. The wave takes
+   the same 16 from wave.mjs. */
+@font-face {
+  font-family: Inter;
+  src: url('./fonts/inter.woff2') format('woff2');
+  font-weight: 100 900;
+}
+:root {
+  /* Inter has no Chinese letters, arrows or key signs, so the system fonts stay behind it. */
+  --letters:
+    Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei',
+    'Noto Sans CJK SC', sans-serif;
+  --page: #030303;
+  --card: #1c1c1c;
+  --edge: #262626;
+  --button: #343434;
+  --rim: #464646;
+  --chip: #2f2f2f;
+  --chip-rim: #3b3b3b;
+  --line: #2a2a2a;
+  --strong: #ebebeb;
+  --text: #d0d0d0;
+  --quiet: #b3b3b3;
+  /* Only on the card or the page. On a button it would be too dark to read. */
+  --hint: #8a8a8a;
+  /* Text on the light button and on each of the 16 colours. */
+  --dark: #1c1c1c;
+
+  --magenta: #d14df9;
+  --pink: #fc4f99;
+  --red: #fb4938;
+  --orange: #f9712a;
+  --teal: #1ee2c9;
+  --cyan: #25bdf9;
+  --blue: #3393f9;
+  --violet: #9771fd;
+  --light-magenta: #fba6fa;
+  --light-pink: #fca4c9;
+  --light-red: #fda29a;
+  --light-orange: #fccb98;
+  --light-teal: #92efd8;
+  --light-cyan: #93f3fb;
+  --light-blue: #94c8fb;
+  --light-violet: #c9a8fb;
+
+  /* A hair line and a very soft light at the edge of a card. */
+  --lining: inset 0 0 0 1px var(--edge), inset 0 0 14px #ffffff08;
+}

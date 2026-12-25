@@ -15,7 +15,11 @@ const flags = [
   '--use-fake-device-for-media-stream',
 ]
 const wav = process.env.FREEDIVE_TEST_WAV
-if (wav) flags.push('--use-file-for-fake-audio-capture=' + resolve(wav) + '%noloop')
+if (wav) {
+  flags.push('--use-file-for-fake-audio-capture=' + resolve(wav) + '%noloop')
+  // On a Mac, Chromium's sound runs in a sandbox that cannot read the recording.
+  flags.push('--disable-features=AudioServiceSandbox')
+}
 // Tests never need access to a real macOS Keychain.
 if (process.platform === 'darwin') flags.push('--use-mock-keychain')
 if (process.env.FREEDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')

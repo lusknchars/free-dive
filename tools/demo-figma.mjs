@@ -184,11 +184,6 @@ try {
   const panel = await app.firstWindow()
   const $ = (id) => panel.locator('#' + id)
   await openPractice(panel)
-  if ((await panel.locator('html').getAttribute('lang')) !== 'en') {
-    await $('language').click()
-    await panel.waitForSelector('html[lang=en] body[data-ready=yes]')
-    await openPractice(panel)
-  }
   const display = await app.evaluate(({ screen, systemPreferences }) => {
     // The voice comes from files, not the microphone, so do not ask for it.
     systemPreferences.askForMediaAccess = async () => true
@@ -238,9 +233,9 @@ try {
     })
     wallpaper.setIgnoreMouseEvents(true)
     const bg = `<meta charset=utf-8><style>
-   body{margin:0;height:100vh;background:linear-gradient(118deg,#0f2a44,#1d4b73 55%,#0b1d33);font:16px Inter,-apple-system,sans-serif;color:#bcd3ea}
+   body{margin:0;height:100vh;background:#030303;font:16px Inter,-apple-system,sans-serif;color:#d0d0d0}
    header{display:flex;align-items:flex-start;justify-content:space-between;padding:34px 44px}
-   strong{display:block;color:white;font-size:26px;letter-spacing:-.6px;margin-bottom:6px}
+   strong{display:block;color:#ebebeb;font-weight:500;font-size:26px;letter-spacing:-.6px;margin-bottom:6px}
    aside{text-align:right}
    </style><header><div><strong>FreeDive</strong>Voice control for the apps you already use</div>
    <aside><strong>Figma</strong>Offline speech · Accessibility tree · No API key</aside></header>`
@@ -507,7 +502,7 @@ try {
   for (const [i, c] of captions.entries()) {
     await writeFile(join(output, `caption-${i + 1}.txt`), '"' + c.text.replace(/\.$/, '') + '"')
     filters.push(
-      `[${last}]drawtext=fontfile=${font}:textfile=/out/caption-${i + 1}.txt:fontsize=22:fontcolor=white:box=1:boxcolor=0x0b1d33@0.86:boxborderw=12:x=(w-text_w)/2:y=h-${Math.round((band * k) / 2)}-text_h/2:enable='between(t,${(c.from / 1000).toFixed(2)},${(c.to / 1000).toFixed(2)})'[c${i}]`,
+      `[${last}]drawtext=fontfile=${font}:textfile=/out/caption-${i + 1}.txt:fontsize=22:fontcolor=white:box=1:boxcolor=0x030303@0.86:boxborderw=12:x=(w-text_w)/2:y=h-${Math.round((band * k) / 2)}-text_h/2:enable='between(t,${(c.from / 1000).toFixed(2)},${(c.to / 1000).toFixed(2)})'[c${i}]`,
     )
     last = `c${i}`
   }

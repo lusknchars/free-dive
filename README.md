@@ -3,15 +3,15 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/lusknchars/free-dive/releases"><img src="https://img.shields.io/github/v/release/lusknchars/free-dive?include_prereleases&amp;style=flat&amp;color=ff6b4a&amp;labelColor=1E232C" alt="Latest release"></a>
-  <a href="#download"><img src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-c2407a?style=flat&amp;labelColor=1E232C" alt="macOS, Windows and Linux"></a>
+  <a href="https://github.com/lusknchars/free-dive/releases"><img src="https://img.shields.io/github/v/release/lusknchars/free-dive?include_prereleases&amp;style=flat&amp;color=343434&amp;labelColor=1C1C1C" alt="Latest release"></a>
+  <a href="#download"><img src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-343434?style=flat&amp;labelColor=1C1C1C" alt="macOS, Windows and Linux"></a>
   <a href="https://github.com/lusknchars/free-dive/actions/workflows/ci.yml"><img src="https://github.com/lusknchars/free-dive/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-555555?style=flat&amp;labelColor=1E232C" alt="Apache 2.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-343434?style=flat&amp;labelColor=1C1C1C" alt="Apache 2.0"></a>
 </p>
 
-<p align="center"><b>A small floating pill that uses your computer as you speak.</b><br>Click it and say what to do in English or Mandarin, or just type. Your voice stays on your computer and you approve every click.</p>
+<p align="center"><b>A small floating pill that uses your computer as you speak.</b><br>Click it and say what to do in English, or just type. Your voice stays on your computer and you approve every click.</p>
 
-<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a>　<a href="#download">Download</a> · <a href="#agents">Plug into an AI agent</a> · <a href="#first-run">First task</a> · <a href="#build">Run from source</a> · <a href="docs/getting-started.md">Setup guide</a></p>
+<p align="center"><a href="#download">Download</a> · <a href="#agents">Plug into an AI agent</a> · <a href="#first-run">First task</a> · <a href="#build">Run from source</a> · <a href="docs/getting-started.md">Setup guide</a></p>
 
 <p align="center">
   <img src="docs/media/pill.gif" width="720" alt="The FreeDive pill opens, listens to a request, shows each step, asks before it sends something and shrinks again">
@@ -57,28 +57,15 @@ Then restart the app and ask: “Use FreeDive to open my Downloads folder.”
 - **It asks first.** The pill shows which app wants in. Nothing is shared before you click **Allow**. After that, pictures of your main screen go to that app and its AI service.
 - **You approve every click** and everything it types. For longer jobs you can let [one yes cover a whole list](docs/getting-started.md#lists) (off by default). Move the mouse to pause, press **Esc** to stop.
 - **No FreeDive on the computer yet?** Your agent offers to install it and waits for your yes.
-- **No Node.js?** The line needs version 20.3 or newer. Without it, click the parachute in the pill and choose your app there.
+- **No Node.js?** The line needs version 20.3 or newer. Without it, click the logo in the pill and choose your app there.
 
 [Everything about AI apps and MCP](docs/mcp.md)
 
 <a id="workflows"></a>
-<p align="center">
-  <a href="docs/media/freedive-writer.mp4?raw=true"><img src="docs/media/freedive-writer.gif" width="720" alt="FreeDive writes a party invite in LibreOffice Writer by voice, styles the title and saves the file"></a>
-  <br><strong>Write, style and save a document in LibreOffice Writer, by voice</strong>
-  <br><a href="docs/media/freedive-writer.mp4?raw=true"><b>▶ Watch with sound · 51 s</b></a>
-  <br><sub>Recorded with 0.6.0 · One continuous run on Linux X11 at original speed · Synthetic open voice · A script clicks Approve</sub>
-</p>
-
-<p align="center">
-  <a href="docs/media/freedive-figma.mp4?raw=true"><img src="docs/media/freedive-figma.gif" width="720" alt="FreeDive builds a phone screen in the Figma desktop app by voice: an Android frame with auto layout, a bold title and a subtitle"></a>
-  <br><strong>Build a phone screen in the Figma desktop app on a Mac, by voice</strong>
-  <br><a href="docs/media/freedive-figma.mp4?raw=true"><b>▶ Watch with sound · 90 s</b></a>
-  <br><sub>Recorded with 0.5.0, before the pill and the dark look · One continuous run on macOS at original speed · Synthetic open voice · A script clicks Approve</sub>
-</p>
 
 ## Use the apps you already have
 
-FreeDive works in ordinary desktop apps. It does not need a special canvas or plugin. In the video it writes a party invite in LibreOffice Writer, the free Word-compatible word processor:
+FreeDive works in ordinary desktop apps. It does not need a special canvas or plugin. For example, it writes a party invite in LibreOffice Writer, the free Word-compatible word processor:
 
 | You say | FreeDive does |
 | --- | --- |
@@ -86,8 +73,6 @@ FreeDive works in ordinary desktop apps. It does not need a special canvas or pl
 | “Press enter, then type June twentieth at seven, on the roof deck.” | Starts a new line and types the date. |
 | “Press enter, then type bring a snack and a friend.” | Adds the last line. |
 | “Press control S, then type rooftop party, then press enter.” | Opens **Save**, types the name over the suggested one and saves the file. |
-
-**What is real:** the offline speech model hears each sentence through a microphone, the local command parser turns it into steps, the accessibility tree (the list of controls an app shares with screen readers) finds **Styles** and **Title**, and real keyboard and mouse input does the work. The recorder then opened the saved `rooftop party.odt` and checked the title style and all three lines. **What is staged:** the voice is synthetic (the open [Piper](https://github.com/rhasspy/piper) voice trained on the public-domain [LJSpeech](https://keithito.com/LJ-Speech-Dataset/) recordings), a script clicks **Approve** on each review, and the recording desktop gives menu labels a little more room. We recorded a few runs and kept a clean one. No API key was used: speech and OCR ran on the computer. [Record it yourself](tools/demo/README.md)
 
 **In Figma on a Mac** it builds a phone screen in the Figma desktop app. FreeDive points at the screen in thousandths, so “click five hundred, seven hundred” means halfway across and 70% of the way down.
 
@@ -99,7 +84,7 @@ FreeDive works in ordinary desktop apps. It does not need a special canvas or pl
 | “Press T, then click five hundred, seven hundred, then type three trails near you, then press escape.” | Adds the subtitle under the title. |
 | “Click font style, then click regular, then click font size, then type twenty, then press enter, then press escape.” | Sets the subtitle to Regular, 20 px. |
 
-**What is real:** the offline speech model hears each sentence, the local command parser plans the steps, the macOS accessibility tree (the list of controls an app shares with screen readers) finds **Android Compact**, **Vertical**, **Font style**, **Bold** and **Font size**, and real macOS keys, clicks and pastes do the work. After the recording, the recorder selected each layer and read from Figma itself that the frame is 412 × 917 with auto layout and that both texts sit inside it with the right style and size. **What is staged:** the same synthetic voice plays straight into FreeDive's microphone input with its pauses shortened, a script clicks **Approve**, and it places the Figma window and clears the canvas before it starts. In the video the account picture is blurred and a plain backdrop hides the desktop around Figma. No API key was used. [Record it yourself](tools/demo/README.md#figma)
+We ran the first list with version 0.6.0 and the second one with 0.5.0. The voice was synthetic, and a script clicked **Approve**. Speech recognition and reading the screen stayed on the computer, with no API key. [Run them yourself](tools/demo/README.md)
 
 <a id="openai-skydive"></a>
 
@@ -173,7 +158,7 @@ FreeDive started from version 0.4.0. Open Skydive has published newer versions s
 - **A pill instead of windows.** FreeDive sits at the bottom of the screen and grows only while you use it. It shows your voice, each step and the question before a click. The first start needs no choices.
 - **Dark look.** The pill, its card and the practice window are always dark, whatever your computer is set to. The pill stands out on any wallpaper.
 
-  <img src="docs/media/dark.jpg" width="720" alt="The practice window of FreeDive in its dark look">
+  <img src="docs/media/dark.jpg" width="720" alt="The practice window of FreeDive with a picture made of small coloured squares">
 
 - **Smoother voice control of everyday apps.** Found while recording the Writer demo:
   - **Menu items under the pointer.** Hovering a menu item changes its colors, and the OCR check before the click could no longer read it. FreeDive now re-reads that one spot, enlarged and in grayscale.
@@ -184,7 +169,7 @@ FreeDive started from version 0.4.0. Open Skydive has published newer versions s
   - **Tool keys and spoken numbers.** “Press F” and “press T” pick tools. Speech recognition writes numbers as words, so “click five hundred, seven hundred” and “type forty” now become digits.
   - **An open list beats the field above it.** With the font style list open, “click bold” picks the list entry, not the current value shown in the field.
   - **Control keeps running when the Dock or Stage Manager moves.** Only a change to the screen's size, scale or rotation ends it now, or locking the screen.
-- **Use any AI model, or none.** The pill works without AI: built-in commands such as “click Save”, “scroll down” or “new tab”. For longer requests, click the parachute, then **Add**, and paste one key for OpenAI, Anthropic, Gemini, DeepSeek, OpenRouter or another compatible service. Ollama and LM Studio run a model on your own computer, free and private.
+- **Use any AI model, or none.** The pill works without AI: built-in commands such as “click Save”, “scroll down” or “new tab”. For longer requests, click the logo, then **Add**, and paste one key for OpenAI, Anthropic, Gemini, DeepSeek, OpenRouter or another compatible service. Ollama and LM Studio run a model on your own computer, free and private.
 - **Plug into your AI apps.** Use [one line](#agents) anywhere, or one click in the pill for Claude Code, Claude Desktop, Cursor, ChatGPT & Codex, VS Code and Gemini CLI. The setup holds no password, and one switch cuts every app off.
 - **Your Open Skydive setup keeps working.** Old `SKYDIVE_*` settings in `.env` or launchers are still read, and an already downloaded speech pack is reused instead of fetched again.
 - **MCP tool names changed** from `skydive_*` to `freedive_*`. Update any agent prompts that name the tools. [MCP guide](docs/mcp.md)
@@ -232,7 +217,7 @@ Desktop control needs X11 on Linux. On Wayland, use the practice canvas or [swit
 2. Click the page, then press **Control+Space** to put the cursor into the pill.
 3. Enter `find then type "Sunset Ridge"`, press Enter and approve each step. Look for the departure time **17:40**.
 
-To keep FreeDive inside one part of the screen, click the parachute, then **All settings → Select area**.
+To keep FreeDive inside one part of the screen, click the logo, then **All settings → Select area**.
 
 <a id="build"></a>
 
@@ -252,7 +237,7 @@ npm start
 
 **To use a vision model**
 
-1. **Add a model.** Click the parachute in the pill, then **Add**, and paste a key. For a model on your own computer, choose **Ollama, LM Studio or another service**.
+1. **Add a model.** Click the logo in the pill, then **Add**, and paste a key. For a model on your own computer, choose **Ollama, LM Studio or another service**.
 2. **Choose what to share.** Close private windows first. With a model, FreeDive sends it pictures of your entire main screen while it works. To share less, choose **All settings → Select area**.
 3. **Give a command.** Click the pill and talk, or type. Try `Circle the search box` first.
 

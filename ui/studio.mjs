@@ -1,5 +1,6 @@
 import { makeScore } from './ripple.mjs'
 import { art, seal } from './moon-art.mjs'
+import { shore } from './wave.mjs'
 
 // Requests are limited to local state changes in the practice dialog. No arbitrary selectors,
 // desktop input, model calls, microphone access, storage, or HTML derived from free text.
@@ -261,8 +262,10 @@ export function installStudio({ onChange = () => {} } = {}) {
  <svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg></button>
  <button type="submit" aria-label="${tr('执行', 'Run')}">↑</button></form>
  <div id="studioIdeas"></div>
+ <div class="shore" aria-hidden="true"></div>
  </div>`
   document.body.append(dialog)
+  shore(dialog.querySelector('.shore'), 916)
   const el = (id) => dialog.querySelector('#' + id)
   const prompt = el('studioPrompt')
   const scenes = { music: el('mbMusic'), poster: el('mbPoster'), seats: el('mbSeats') }

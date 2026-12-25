@@ -65,7 +65,7 @@ Restart the AI app if it was open. Then ask: “Use FreeDive to open my Download
 
 ## From the pill, without Node.js
 
-1. Open FreeDive and click the parachute in the pill.
+1. Open FreeDive and click the logo in the pill.
 2. Under **Plug into your AI app**, click your app. The card lists the ones it finds on your computer: Claude Code, Claude Desktop, Cursor, ChatGPT & Codex, VS Code, Gemini CLI and LM Studio.
 3. For every other app, click **Other app**. FreeDive copies the setup, and you paste it into the MCP settings of that app.
 4. Restart the AI app if it was open.
@@ -83,7 +83,7 @@ These settings start FreeDive's own program, so they need neither Node.js nor in
 
 If FreeDive is not on the computer yet, the agent offers to install it, about 150 MB, and waits for your yes.
 
-**To cut every app off**, click the parachute, then **All settings → AI apps & agents (MCP)**, and turn off **Let AI apps use FreeDive**.
+**To cut every app off**, click the logo, then **All settings → AI apps & agents (MCP)**, and turn off **Let AI apps use FreeDive**.
 
 ## Tools
 

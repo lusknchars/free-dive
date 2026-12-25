@@ -119,7 +119,7 @@ async function finishVideo(captions) {
     // multibyte characters such as curly quotes.
     await writeFile(textfile, '"' + c.text.replace(/\.$/, '') + '"')
     filters.push(
-      `drawtext=fontfile=${font}:textfile=${textfile}:fontsize=26:fontcolor=white:box=1:boxcolor=0x0b1d33@0.86:boxborderw=16:x=(w-text_w)/2:y=104:enable='between(t,${(c.from / 1000).toFixed(2)},${(c.to / 1000).toFixed(2)})'`,
+      `drawtext=fontfile=${font}:textfile=${textfile}:fontsize=26:fontcolor=white:box=1:boxcolor=0x030303@0.86:boxborderw=16:x=(w-text_w)/2:y=104:enable='between(t,${(c.from / 1000).toFixed(2)},${(c.to / 1000).toFixed(2)})'`,
     )
   }
   execFileSync('ffmpeg', [
@@ -211,11 +211,6 @@ try {
   // The practice entry is the quickest way to the settings. It closes
   // before recording starts.
   await openPractice(panel)
-  if ((await panel.locator('html').getAttribute('lang')) !== 'en') {
-    await $('language').click()
-    await panel.waitForSelector('html[lang=en] body[data-ready=yes]')
-    await openPractice(panel)
-  }
   const backdrop = await app.evaluate(async ({ BrowserWindow, screen }) => {
     const { width, height } = screen.getPrimaryDisplay().bounds
     const wallpaper = new BrowserWindow({
@@ -234,9 +229,9 @@ try {
       },
     })
     const bg = `<meta charset=utf-8><style>
-   body{margin:0;height:100vh;background:linear-gradient(118deg,#0f2a44,#1d4b73 55%,#0b1d33);font:16px Inter,Arial,sans-serif;color:#bcd3ea}
+   body{margin:0;height:100vh;background:#030303;font:16px Inter,Arial,sans-serif;color:#d0d0d0}
    header{display:flex;align-items:flex-start;justify-content:space-between;padding:30px 44px}
-   strong{display:block;color:white;font-size:26px;letter-spacing:-.6px;margin-bottom:6px}
+   strong{display:block;color:#ebebeb;font-weight:500;font-size:26px;letter-spacing:-.6px;margin-bottom:6px}
    aside{text-align:right}
    </style><header><div><strong>FreeDive</strong>Voice control for the apps you already use</div>
    <aside><strong>LibreOffice Writer</strong>Offline speech · Local OCR · No API key</aside></header>`

@@ -56,6 +56,8 @@ const translations = {
   'Ollama、LM Studio 或其他服务': 'Ollama, LM Studio or another service',
   全部设置: 'All settings',
   '退出 FreeDive': 'Quit FreeDive',
+  '显示 FreeDive': 'Show FreeDive',
+  '设置…': 'Settings…',
   密钥已锁定: 'Your key is locked',
   解锁: 'Unlock',
   使用: 'Use it',
@@ -120,7 +122,7 @@ const translations = {
   '打开麦克风时，即使还没说话，也会将所选范围的一张截图发给同一模型，可能产生 API 费用。控件位置在本机缓存约 30 秒。这本身不会点击。':
     'Turning on the microphone sends one screenshot of the selected area to the same model, even before you speak. API charges may apply. Control positions are cached locally for about 30 seconds. This alone never clicks.',
   '用“然后”“接着”或“then”分隔步骤。你还在说时，应用可以先执行明确的画布操作、屏幕标注和滚动指令。桌面上有风险的步骤总会先问你。已执行的操作不会自动撤销。':
-    'Separate steps with “then”, “然后” or “接着”. While you speak, the app can carry out clear requests to edit the canvas, mark the screen or scroll. Risky steps on the desktop always ask you first. Completed steps are not undone automatically.',
+    'Separate steps with “then”. While you speak, the app can carry out clear requests to edit the canvas, mark the screen or scroll. Risky steps on the desktop always ask you first. Completed steps are not undone automatically.',
   '试说“点击日落，然后点击收藏”。说后半句时，第一步就可以执行。':
     'Try “Click Sunset, then click Favorite.” The first step can run while you finish speaking.',
   '启用快速 + 边说边规划': 'Enable Fast + planning',

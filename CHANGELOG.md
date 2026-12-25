@@ -4,9 +4,19 @@ FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive)
 
 ## Unreleased · total hands-free, and fewer questions
 
+### A new look
+
+- **One calm look everywhere.** The pill, its cards, every window and the project page are now very round, dark grey cards with smooth letters (Inter). Every button and shortcut from before is still there, except the one for Chinese at the top of the window.
+- **A wave of small squares shows what FreeDive does.** It follows your voice, runs from side to side while FreeDive thinks, moves one way while it works, turns orange when FreeDive needs your yes, stands still when you pause it and runs once in teal when it is done. Words and icons always say the same. At rest there is no wave, and nothing is drawn.
+- **A new logo:** a mouse pointer that dives into the wave. It takes the place of the parachute in the app icon, the menu bar, the pill and the guides.
+- **The menu bar icon opens a small card** with the same five entries. The menu of the system is still there with a right-click, and on Linux.
+- **English on every computer.** The app no longer offers Chinese for now, also not on a computer set to Chinese. Commands in Mandarin work as before.
+- **The old videos and pictures are gone** from the project page and the guides, because they showed the old look.
+- **Less motion when you want it.** With reduced motion switched on in your system, the wave stands still. High contrast and the keyboard work in every new part.
+
 ### Hands-free
 
-- **Nothing to touch any more.** Click the parachute once and switch on **Hands-free**. From then on, say “FreeDive” and what to do, such as “FreeDive, scroll down” or “FreeDive, click on Save”. For eight seconds after a command, the next one needs no name. This is off until you turn it on. [How it works](https://github.com/lusknchars/free-dive/blob/main/docs/getting-started.md#hands-free)
+- **Nothing to touch any more.** Click the logo once and switch on **Hands-free**. From then on, say “FreeDive” and what to do, such as “FreeDive, scroll down” or “FreeDive, click on Save”. For eight seconds after a command, the next one needs no name. This is off until you turn it on. [How it works](https://github.com/lusknchars/free-dive/blob/main/docs/getting-started.md#hands-free)
 - **Yes, no and stop work by voice.** The pill shows what to say. “Stop” works at once and never needs the name.
 - **What you say yourself is your yes.** FreeDive still asks before it clicks a button that sends, deletes, buys or confirms something, before passwords and dangerous lines in a terminal, and when it cannot tell what a button does. Every step from an AI app or an AI model asks as before, unless you turn on **Ask only before risky steps**.
 - **A word that only you can see.** Risky steps, and every question about an AI app, need “yes” and a word that the pill shows, such as “yes maple”. So a video, a phone call or an AI app cannot say yes for you. The word is not in the pictures that FreeDive gives to an AI app.
@@ -16,7 +26,7 @@ FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive)
 
 ### Ask only before risky steps
 
-- **FreeDive can now work without asking, except before risky steps.** Click the parachute and switch on **Ask only before risky steps**. It then clicks and types by itself, for your own commands, for your AI model and for AI apps. This is off until you turn it on. [How it works](https://github.com/lusknchars/free-dive/blob/main/docs/getting-started.md#alone)
+- **FreeDive can now work without asking, except before risky steps.** Click the logo and switch on **Ask only before risky steps**. It then clicks and types by itself, for your own commands, for your AI model and for AI apps. This is off until you turn it on. [How it works](https://github.com/lusknchars/free-dive/blob/main/docs/getting-started.md#alone)
 - **These steps still ask every time:** sending, sharing, deleting, paying, passwords and codes, buttons that confirm something, dragging, and keys such as Enter that can do the same. FreeDive also asks when it cannot tell what is there, such as a button with only a picture.
 - **You see that it is on, and you can end it at once.** An orange dot on the pill shows it all the time. “Stop” or **Esc** ends a task, and moving the mouse pauses it.
 - **An AI app asks once before its first step.** It asks again after you say no, stop it or take over, and when you have gone to another window. No AI app and no voice can turn the switch on.

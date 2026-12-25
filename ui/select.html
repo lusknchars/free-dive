@@ -4,11 +4,14 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'">
 <title>FreeDive</title>
+<link rel="stylesheet" href="./look.css">
 <style>
-body{margin:0;cursor:crosshair;overflow:hidden;user-select:none;height:100vh;background:#12244544;font:500 15px system-ui}
+body{margin:0;cursor:crosshair;overflow:hidden;user-select:none;height:100vh;background:#03030373;font:500 15px var(--letters);-webkit-font-smoothing:antialiased}
 body.drag{background:rgba(0,0,0,0.005)}
-p{position:fixed;top:4vh;left:50%;transform:translateX(-50%);background:#152341ee;color:white;border-radius:18px;padding:11px 22px;pointer-events:none;box-shadow:0 10px 40px #07162538}
-#box{pointer-events:none;position:absolute;outline:2px solid #5686ff;box-shadow:0 0 0 9999px #0b20476e}
+p{position:fixed;top:4vh;left:50%;transform:translateX(-50%);margin:0;background:var(--card);color:var(--strong);border-radius:99px;padding:12px 24px;pointer-events:none;box-shadow:var(--lining),0 4px 14px #00000059;font-variant-numeric:tabular-nums;animation:arrive .4s cubic-bezier(.2,1.15,.3,1)}
+#box{pointer-events:none;position:absolute;border-radius:6px;outline:2px solid var(--strong);box-shadow:0 0 0 9999px #03030399}
+@keyframes arrive{from{opacity:0;translate:0 -10px}}
+@media (prefers-reduced-motion:reduce){p{animation:none}}
 </style>
 </head>
 <body><div id="box" hidden></div><p></p><script type="module" src="./select.mjs"></script></body>

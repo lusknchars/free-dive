@@ -1,10 +1,10 @@
 # Voice commands · 语音指令记录
 
-These Linux X11 recordings use synthetic English commands, local speech recognition and OCR. A script checks and approves actions. Times mark speech onset. Each key combination, click or text insertion counts once.
+These commands ran on Linux X11 with a synthetic English voice, local speech recognition and OCR. A script checked and approved the actions. The first column is the time at which each command started. Each key combination, click or text insertion counts once.
 
-两段实录均在 Linux X11 上使用合成英文口令、本地语音识别和文字定位。脚本负责核对并审批。时间为口令开始时刻，每次按键组合、点击或输入一段文字计一个动作。
+这些口令在 Linux X11 上运行，使用合成英文语音、本地语音识别和文字定位，由脚本核对并确认。第一列是每条口令开始的时刻。每次按键组合、点击或输入一段文字计一个动作。
 
-## [LibreOffice Impress](../media/impress-voice.mp4?raw=true)
+## LibreOffice Impress
 
 | Start · 起点 | Transcript · 识别文本 | Actions · 动作数 |
 | --- | --- | ---: |
@@ -26,7 +26,7 @@ These Linux X11 recordings use synthetic English commands, local speech recognit
 | 1:24.6 | page down | 1 |
 | 1:28.2 | page down | 1 |
 
-## [JupyterLab](../media/jupyter-voice.mp4?raw=true)
+## JupyterLab
 
 | Start · 起点 | Transcript · 识别文本 | Actions · 动作数 |
 | --- | --- | ---: |

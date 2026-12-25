@@ -1,9 +1,19 @@
 import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { build } from 'esbuild'
 
 export async function fieldGuide(zh) {
   // Static reading material, without search, form fields or input handlers.
   // The familiar landscape comes from the practice canvas.
-  const art = await readFile(new URL('../ui/art.mjs', import.meta.url), 'utf8')
+  const { outputFiles } = await build({
+    entryPoints: [fileURLToPath(new URL('../ui/art.mjs', import.meta.url))],
+    bundle: true,
+    format: 'esm',
+    charset: 'utf8',
+    write: false,
+  })
+  const art = outputFiles[0].text
+  const font = await readFile(new URL('../ui/fonts/inter.woff2', import.meta.url), 'base64')
   const slides = zh
     ? [
         ['sea', '01', '蓝湖栈道', '港口台阶', '07:30', '沿着湖边栈道，慢慢走到水边。'],
@@ -17,28 +27,32 @@ export async function fieldGuide(zh) {
       ]
   return `<!doctype html><html lang="${zh ? 'zh-CN' : 'en'}"><meta charset=utf-8><meta name="google" content="notranslate"><title>${zh ? '徒步手册 · ' : ''}Field Guide</title>
 <style>
-*{box-sizing:border-box} body{margin:0;background:#f8f6ef;color:#17283a;font-family:Arial,sans-serif}
+@font-face{font-family:Inter;src:url(data:font/woff2;base64,${font}) format('woff2');font-weight:100 900}
+*{box-sizing:border-box} html{color-scheme:dark} body{margin:0;background:#030303;color:#ebebeb;font-family:Inter,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei','Noto Sans CJK SC',Arial,sans-serif;-webkit-font-smoothing:antialiased}
 section{height:100vh;display:grid;grid-template-columns:44% 56%;align-items:center}
 article{padding:0 0 0 5vw}
 section:last-of-type{height:calc(100vh + 150px)}
-section:last-of-type canvas{height:100%}
-small{display:block;color:#586978;font-size:17px;font-weight:bold;letter-spacing:3px}
-h1{margin:22px 0;font:normal 5vw/1.03 Georgia,"Liberation Serif",serif;letter-spacing:-1.5px}
-p{font-size:22px;line-height:1.36;width:85%;color:#43515c;margin:0}
+section:last-of-type div.card{height:calc(100% - 48px)}
+small{display:block;color:#8a8a8a;font-size:15px;font-weight:500;letter-spacing:2px}
+h1{margin:22px 0;font-size:5vw;line-height:1.05;font-weight:500;letter-spacing:-.035em}
+p{font-size:21px;line-height:1.45;width:85%;color:#d0d0d0;margin:0}
 dl{display:flex;margin:9vh 0 0;gap:5vw}
-dt{font-size:14px;color:#586978;font-weight:600;letter-spacing:1.4px}
-dd{margin:10px 0 0;font-size:29px;font-weight:600}
-canvas{display:block;width:100%;height:100vh;object-fit:cover;object-position:83% 50%}
+dt{font-size:13px;color:#8a8a8a;font-weight:500;letter-spacing:1.2px}
+dd{margin:10px 0 0;font-size:27px;font-weight:500;letter-spacing:-.02em}
+.card{position:relative;height:calc(100vh - 48px);margin-right:24px;border-radius:72px;overflow:hidden;background:#1c1c1c;box-shadow:0 0 0 1px #262626}
+canvas{display:block;width:100%;height:100%}
 </style>
 ${slides
   .map(
     ([color, n, title, place, time, copy]) => `<section><article>
 <small>${zh ? '徒步手册' : 'FIELD GUIDE'}　 /　 ${n}</small><h1>${title}</h1><p>${copy}</p>
 <dl><div><dt>${zh ? '集合地点' : 'MEET AT'}</dt><dd>${place}</dd></div><div><dt>${zh ? '出发时间' : 'START'}</dt><dd>${time}</dd></div></dl>
-</article><canvas id="${color}"></canvas></section>`,
+</article><div class="card"><canvas id="${color}"></canvas></div></section>`,
   )
   .join('')}
 <script type=module>${art}
-for(const c of document.querySelectorAll('canvas'))paint(c,c.id)
+// Drawn again for a new size, so the squares stay square.
+const seen=new ResizeObserver(all=>all.forEach(e=>paint(e.target,e.target.id)))
+for(const c of document.querySelectorAll('canvas'))seen.observe(c)
 </script></html>`
 }

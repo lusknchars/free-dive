@@ -1,6 +1,6 @@
 import { fieldGuide } from './field-guide.mjs'
 import { build } from 'esbuild'
-import { readFile, writeFile, mkdir } from 'node:fs/promises'
+import { copyFile, readFile, writeFile, mkdir } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 const bundle = async (entry) =>
   (
@@ -41,6 +41,8 @@ console.log('Wrote out/free-dive.html (' + Buffer.byteLength(html) + ' bytes)')
 // Keep the README downloads reproducible without requiring a desktop runtime.
 if (process.argv.includes('--docs')) {
   await writeFile('docs/free-dive.html', html)
+  // The project page shows the same wave as the app. It cannot reach the files outside docs.
+  await copyFile('ui/wave.mjs', 'docs/media/wave.mjs')
   for (const zh of [false, true]) {
     const name = zh ? 'field-guide-zh' : 'field-guide'
     await writeFile('docs/' + name + '.html', await fieldGuide(zh))

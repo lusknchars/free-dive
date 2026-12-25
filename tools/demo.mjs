@@ -21,7 +21,7 @@ export function start(port = 4173) {
     const file = url
     if (
       !['HEAD', 'GET'].includes(req.method) ||
-      !/^\/(?:ui\/(?:index\.html|(?:style|ink|studio|pill)\.css|(?:app|launch|hub|keys|art|icons|language|words|lab|ink|media|activity|pill|studio|ripple|moon-art|poster-file)\.mjs|fonts\/bricolage-grotesque\.woff2)|src\/(?:actions|canvas-state|local|planning-turn|session|viewport|activity|fast)\.mjs)$/.test(
+      !/^\/(?:ui\/(?:index\.html|(?:look|style|ink|studio|pill)\.css|(?:app|launch|hub|dive|logo|wave|keys|art|icons|language|words|lab|ink|media|activity|pill|studio|ripple|moon-art|poster-file)\.mjs|fonts\/inter\.woff2)|src\/(?:actions|canvas-state|local|planning-turn|session|viewport|activity|fast)\.mjs)$/.test(
         file,
       )
     ) {
@@ -35,8 +35,9 @@ export function start(port = 4173) {
         'Content-Type': type.startsWith('text/') ? type + '; charset=utf-8' : type,
         'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'no-store',
+        // The same picture rule as in ui/index.html: the small arrows are data in the style sheet.
         'Content-Security-Policy':
-          "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'",
+          "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'",
       })
       res.end(data)
     } catch {

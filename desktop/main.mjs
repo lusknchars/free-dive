@@ -27,6 +27,7 @@ import { VoiceFlow, literalClicks } from './voice-flow.mjs'
 import { cancelled, unfinished, voiceLabel } from './voice-intent.mjs'
 import { Control } from './control.mjs'
 import { Pill } from './pill.mjs'
+import { createMenuCard } from './menu-card.mjs'
 import { AccessibilityTree, confirmControl, pickControl } from './accessibility.mjs'
 import { adoptLegacyEnv, adoptSettingsFile, defaultVisionSlot, loadConfig, modelMenu, registerShortcut, selectModel } from './config.mjs'
 import {
@@ -207,7 +208,7 @@ let listsWork = false // This computer can read its screen well enough for both.
 let free = false // Hands-free: the microphone stays open for its name. Also only the user's own switch.
 const handsFree = () => free && !!control
 let pageLang = 'en'
-let comeback, tray
+let comeback, tray, trayMenu, menuCard
 let win,
   pill,
   overlay,
@@ -1591,33 +1592,64 @@ async function answer(id, yes) {
 const callAgent = (name) => (name === 'An AI app' && pageLang === 'zh' ? 'AI 应用' : name)
 
 // While the pill is on the screen macOS shows no Dock icon. This one stays.
+const trayActions = {
+  show: () => wake(),
+  hide: () => (control ? closeSession() : hideAll()),
+  settings: () => once(() => send('hub')),
+  practice: () => (win.isVisible() && !control ? win.focus() : send('practice')),
+  quit: () => app.quit(),
+}
+// Does it at once when FreeDive is on the screen, else as soon as it is.
+function once(next) {
+  if (control) return next()
+  if (win.isVisible()) return win.focus(), next()
+  wanted = next
+  wake()
+}
 function makeTray() {
   const mac = process.platform === 'darwin'
   const image = nativeImage.createFromPath(join(root, 'assets', mac ? 'trayTemplate.png' : 'icon.png'))
   tray = new Tray(mac ? image : image.resize({ width: 32, height: 32, quality: 'best' }))
   tray.setToolTip('FreeDive')
-  if (!mac) tray.on('click', wake)
   labelTray()
+  if (process.platform === 'linux') return tray.on('click', wake)
+  // A click opens a card in the look of FreeDive. A right click opens the menu of the system.
+  menuCard = createMenuCard({
+    BrowserWindow,
+    ipcMain,
+    screen,
+    tray,
+    page: join(root, 'ui/menu.html'),
+    webPreferences: prefs('menu.cjs'),
+    restrict,
+    actions: trayActions,
+  })
+  const system = () => {
+    menuCard.close()
+    tray.popUpContextMenu(trayMenu)
+  }
+  if (mac) tray.setIgnoreDoubleClickEvents(true)
+  else
+    tray.on('double-click', () => {
+      menuCard.close()
+      wake()
+    })
+  tray.on('mouse-enter', () => menuCard.prepare(pageLang).catch(() => {}))
+  tray.on('click', (e) => (e.ctrlKey ? system() : menuCard.toggle(pageLang).catch(system)))
+  tray.on('right-click', system)
 }
 function labelTray() {
   const zh = pageLang === 'zh'
-  const show = (next) => () => {
-    if (control) return next()
-    if (win.isVisible()) return win.focus(), next()
-    wanted = next
-    wake()
-  }
-  tray?.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: zh ? '显示 FreeDive' : 'Show FreeDive', click: wake },
-      { label: zh ? '隐藏' : 'Hide', click: () => (control ? closeSession() : hideAll()) },
-      { type: 'separator' },
-      { label: zh ? '设置…' : 'Settings…', click: show(() => send('hub')) },
-      { label: zh ? '练习画布' : 'Practice canvas', click: () => (win.isVisible() && !control ? win.focus() : send('practice')) },
-      { type: 'separator' },
-      { label: zh ? '退出 FreeDive' : 'Quit FreeDive', click: () => app.quit() },
-    ]),
-  )
+  trayMenu = Menu.buildFromTemplate([
+    { label: zh ? '显示 FreeDive' : 'Show FreeDive', click: trayActions.show },
+    { label: zh ? '隐藏' : 'Hide', click: trayActions.hide },
+    { type: 'separator' },
+    { label: zh ? '设置…' : 'Settings…', click: trayActions.settings },
+    { label: zh ? '练习画布' : 'Practice canvas', click: trayActions.practice },
+    { type: 'separator' },
+    { label: zh ? '退出 FreeDive' : 'Quit FreeDive', click: trayActions.quit },
+  ])
+  if (process.platform === 'linux') tray?.setContextMenu(trayMenu)
 }
 
 async function configure(options, notify = true) {
@@ -2261,6 +2293,7 @@ app.whenReady().then(async () => {
   win.webContents.on('render-process-gone', () => app.quit())
   win.on('close', () => {
     selecting?.destroy()
+    menuCard?.destroy()
     dispose()
   })
   app.on('activate', wake)

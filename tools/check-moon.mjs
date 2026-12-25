@@ -18,7 +18,11 @@ const flags = [
   '--use-fake-ui-for-media-stream',
   '--use-mock-keychain',
 ]
-if (wav) flags.push('--use-file-for-fake-audio-capture=' + resolve(wav) + '%noloop')
+if (wav) {
+  flags.push('--use-file-for-fake-audio-capture=' + resolve(wav) + '%noloop')
+  // On a Mac, Chromium's sound runs in a sandbox that cannot read the recording.
+  flags.push('--disable-features=AudioServiceSandbox')
+}
 if (process.env.FREEDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
 const app = await _electron.launch({
   executablePath: exe || createRequire(import.meta.url)('electron'),
@@ -32,13 +36,6 @@ try {
   const errors = []
   win.on('pageerror', (e) => errors.push(e.message))
   await openPractice(win)
-  const other = async (lang) => {
-    if ((await win.locator('html').getAttribute('lang')) !== lang) {
-      await $('language').click({ noWaitAfter: true })
-      await win.waitForSelector('html[lang="' + lang + '"] body[data-ready=yes]')
-      await openPractice(win)
-    }
-  }
   const shot = async (lang, which) => {
     if (!dest) return
     await mkdir(dest, { recursive: true })
@@ -46,9 +43,14 @@ try {
     await win.screenshot({ path: join(dest, which + '-' + lang + '.jpg'), quality: 90 })
   }
   const micShortcut = process.platform === 'darwin' ? 'Meta+d' : 'Control+d'
+  // The app is in English and understands commands in both languages.
   for (const lang of ['zh-CN', 'en']) {
     if (lang === 'en' && wav) break
-    await other(lang)
+    if (lang === 'en') {
+      await win.reload()
+      await openPractice(win)
+    }
+    assert.equal(await win.locator('html').getAttribute('lang'), 'en')
     const zh = lang === 'zh-CN'
     const command = async (s) => {
       await $('studioPrompt').fill(s)
