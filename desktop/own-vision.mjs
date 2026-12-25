@@ -4,7 +4,8 @@
 // Somebody who only wants to be shown a place gets other rules and one answer.
 import { caution, describe, parseResult } from '../src/actions.mjs'
 import { emptyLine, isFirst, judge, lineAt } from './own-check.mjs'
-import { far, findLine, findWords, isDash, mentions, sameLine, seenAt, signOf, wholeRow } from './own-places.mjs'
+import { far, findLine, findWords, isDash, mentions, onlyOld, rewritten, without } from './own-places.mjs'
+import { sameLine, seenAt, signOf, wholeRow } from './own-places.mjs'
 
 const text = (maxLength) => ({ type: 'string', maxLength })
 const n = { type: 'integer', minimum: 0, maximum: 1000 }
@@ -219,7 +220,8 @@ function writing(a, last, selected) {
     ...(selected || active(a, last) ? [] : [{ name: 'click', x: a.x, y: a.y }]),
     ...(a.replace && !selected ? [press('primary+a')] : []),
     ...(a.replace && !words ? [press('backspace')] : []),
-    ...typing(words),
+    // The whole text is selected, and the person has to know that it goes away.
+    ...typing(words).map((one, i) => (selected && !i ? { ...one, review: '替换整段文字' } : one)),
     ...(a.enter ? [press('enter')] : []),
   ]
 }
@@ -390,6 +392,12 @@ const kept =
 const uncut =
   whole +
   'Pressing delete now would delete all of it, so nothing was deleted. To delete one line or some words, use change: old is what has to go, new is empty.'
+const rewrites = (lost) =>
+  'write with replace true writes over the whole text, so nothing was written. ' +
+  (lost.length ? `These lines would be lost: ${lost.slice(0, 4).map((line) => `"${brief(line, 60)}"`).join(', ')}. ` : '') +
+  'To correct one line or take it out, use change with that whole line as old. For a new line, use newLine.'
+const everything = /\b(?:all|only|just|except|but|whole|entire|everything|empty|clear|rewrite)\b|全部|所有|只|整|清空|重写/i
+const swapped = /\b(?:replace|instead)\b|替换/i
 // What these keys do to a selected text, a small model likes to forget.
 const erases = /^(?:delete|backspace|enter|space|tab)$/
 const astray = 'that step did not select the words, so nothing was written. Look where they are now.'
@@ -529,6 +537,7 @@ const asks =
 const edits = (a) =>
   a.name === 'type' || a.name === 'drag' || /^(?:enter|space|tab|delete|backspace|primary\+[vxz])$/.test(a.key)
 const doubt = '做完了，但屏幕上读不到结果，请检查'
+const overAll = '它想重写整段文字，为避免丢字已停下'
 
 // Two mistakes of a small model that cost text. It misreads small letters and takes back what
 // was right. And after it has deleted what the request names, it goes on with the next line.
@@ -601,8 +610,28 @@ export async function planOwn(provider, task, image, signal, send = fetch) {
   for (let again = false; ; again = true) {
     const answer = await ask(provider, guide, image, ownQuestion(task, { ...note, hint, guide }), signal, send)
     if (guide) return parseResult(JSON.stringify({ actions: shown(answer) }), task.controls)
+    // The whole text once more, to correct one line of it: then only this line changes.
+    let old
+    if (answer.action.name === 'write' && answer.action.replace) {
+      const labels = await task.words?.(answer.action).catch(() => null)
+      signal?.throwIfAborted()
+      const words = clean(answer.action.text)
+      const since = (n) => task.history.slice(n).some((a) => a.name === 'type' || /^(?:delete|backspace)$/.test(a.key))
+      const done = (note.changed ??= []).filter((o) => since(o.steps)).map((o) => o.old)
+      const line = labels && rewritten(labels, words, without(task.goal, done), since(0))
+      if (line?.name) answer.action = line
+      else if (line && !again && !note.warned) {
+        hint = rewrites(line.lost)
+        continue
+      }
+      const some = !everything.test(task.goal)
+      // The request means one line, so the others must not go away with it.
+      if (some && line?.named && line.lost.length) throw Error(overAll)
+      old = some && labels && !line?.name && !swapped.test(task.goal) && onlyOld(labels, words)
+    }
     const { action } = answer
     if (action?.what) note.names.set(place(action), brief(action.what, 60))
+    if (action.name === 'change') (note.changed ??= []).push({ old: action.old, steps: task.history.length })
     if (action.name === 'done') {
       const left = await open(note, task)
       signal?.throwIfAborted()
@@ -632,7 +661,7 @@ export async function planOwn(provider, task, image, signal, send = fetch) {
       (o) => (!o.wrong || o.done) && !task.history.slice(o.end).some((a) => a.key === 'primary+z'),
     )
     let twice = worked.find(({ did }) => repeats(did, action))
-    const empties = erases.test(action.key) || (action.replace && !clean(action.text).trim())
+    const empties = erases.test(action.key) || (action.replace && (old || !clean(action.text).trim()))
     const lost = note.warned && empties
     const about = { sure: again, goal: task.goal }
     const all = !twice && !lost && (await steps(answer, last, task, note, about))
