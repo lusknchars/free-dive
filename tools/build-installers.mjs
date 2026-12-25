@@ -202,24 +202,30 @@ async function buildMac(dir) {
   const dmg = base + '-mac-' + arch + '.dmg'
   symlinkSync('/Applications', join(payload, 'Applications'))
   try {
-    exec('hdiutil', [
-      'create',
-      '-volname',
-      'FreeDive',
-      '-srcfolder',
-      payload,
-      '-fs',
-      'HFS+',
-      '-format',
-      'UDZO',
-      join(dir, dmg),
-    ])
-    exec('hdiutil', ['verify', join(dir, dmg)])
+    await diskImage(payload, join(dir, dmg))
   } catch (e) {
+    // A release needs both files. For a build on your own Mac the PKG is enough.
+    if (process.env.CI) throw e
     console.warn('PKG built. Optional DMG unavailable: ' + e.message)
     return
   }
   await deliver(join(dir, dmg), dmg)
+}
+
+// macOS sometimes looks through the new app just then and answers "Resource busy". A little later it works.
+async function diskImage(folder, file) {
+  const options = ['-ov', '-volname', 'FreeDive', '-srcfolder', folder, '-fs', 'HFS+', '-format', 'UDZO']
+  for (let left = 6; ; left--) {
+    try {
+      exec('hdiutil', ['create', ...options, file])
+      break
+    } catch (e) {
+      if (!left) throw e
+      console.warn('No disk image yet. Trying again in 5 seconds.')
+      await new Promise((done) => setTimeout(done, 5000))
+    }
+  }
+  exec('hdiutil', ['verify', file])
 }
 
 function extractElectron(payload) {

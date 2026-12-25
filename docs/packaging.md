@@ -202,7 +202,7 @@ One command builds one installer. The [installer script](../tools/build-installe
 | `win32-x64`, `win32-arm64` | Linux or macOS | `unzip` and NSIS (`apt install nsis` or `brew install makensis`) | `npm run package:installer -- win32-x64` |
 | `linux-x64`, `linux-arm64` | Linux | `unzip` and `dpkg-deb` | `npm run package:installer -- linux-arm64` |
 
-The builder runs the packaged runtime as a smoke test only when the build machine has the target's OS and CPU. Cross builds print a notice and skip that step. On macOS the PKG is written first. If the DMG step fails, the PKG remains available. Set `FREEDIVE_SKIP_DMG=1` to skip the disk image.
+The builder runs the packaged runtime as a smoke test only when the build machine has the target's OS and CPU. Cross builds print a notice and skip that step. On macOS the PKG is written first. The builder tries the disk image several times, because macOS can be busy with the new files. If it still fails, the PKG remains available. On a build server, where `CI` is set, that counts as an error. Set `FREEDIVE_SKIP_DMG=1` to skip the disk image.
 
 The portable Linux archive uses the Electron installed in `node_modules`, so build it on the Linux CPU you are targeting:
 
