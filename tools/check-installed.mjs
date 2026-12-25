@@ -190,6 +190,13 @@ async function open(program, folder, args = [], more = {}) {
     await page.waitForSelector('#hub:not([hidden])')
     await pause(800)
   }
+  // While FreeDive has a symbol in the Dock, macOS keeps the pill behind an app in full screen.
+  const inDock = async (wanted) => {
+    if (!mac) return
+    const now = () => app.evaluate(({ app }) => app.dock.isVisible())
+    await until(`the Dock ${wanted ? 'with' : 'without'} its symbol`, async () => (await now()) === wanted, 5000)
+    say(`the Dock has ${wanted ? 'its' : 'no'} symbol`)
+  }
   const middle = await app.evaluate(({ screen }) => {
     const { x, y, width, height } = screen.getPrimaryDisplay().workArea
     return { x: x + Math.round(width / 2), y: y + Math.round(height / 4) }
@@ -221,7 +228,7 @@ async function open(program, folder, args = [], more = {}) {
     await app.close()
     assert.deepEqual(errors, [])
   }
-  return { page, place, seen, press, openCard, middle, ringed, above, close }
+  return { page, place, seen, press, openCard, inDock, middle, ringed, above, close }
 }
 
 async function clearScreen() {
@@ -284,7 +291,7 @@ async function install() {
 // --- The first start of a new user ---
 
 async function firstStart(program) {
-  const { page, place, seen, middle, close } = await open(program, join(work, 'first'))
+  const { page, place, seen, inDock, middle, close } = await open(program, join(work, 'first'))
   await page.waitForSelector('body.desktop #hub:not([hidden])')
   await point(middle)
   await seen('#hub', '#hubTitle')
@@ -294,6 +301,7 @@ async function firstStart(program) {
   say('a real click closes the card')
   await point(middle)
   await pause(800)
+  await inDock(false)
   await picture('pill')
   await point(await place('#config'))
   await pause(800)
@@ -303,8 +311,33 @@ async function firstStart(program) {
 
 // --- The page for the setup: the only large window, and one click back to the pill ---
 
+// On a Mac, the app from before has to get the keyboard back. macOS likes to give it to the Finder.
+async function textEdit() {
+  if (!mac) return
+  const note = join(work, 'behind.txt')
+  // A busy Mac can show TextEdit's menu long before its window, and FreeDive looks for windows.
+  const script = `ObjC.import("AppKit"); ObjC.import("CoreGraphics")
+    const front = $.NSWorkspace.sharedWorkspace.frontmostApplication
+    const windows = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(17, 0)))
+    const open = windows.some((w) => w.kCGWindowOwnerPID === front.processIdentifier && w.kCGWindowLayer === 0)
+    ObjC.unwrap(front.bundleIdentifier) + (open ? "" : " without a window")`
+  const ask = () => exec('osascript', ['-l', 'JavaScript', '-e', script], { timeout: 20_000 })
+  const inFront = async () => (await ask()).stdout.trim() === 'com.apple.TextEdit'
+  writeFileSync(note, 'Behind the page for the setup\n')
+  try {
+    await exec('open', ['-a', 'TextEdit', note], { timeout: 60_000 })
+    await until('TextEdit', inFront, 30_000)
+    return inFront
+  } catch (error) {
+    say(`TextEdit has not opened on this Mac: ${error.message}`) // No fault of FreeDive.
+    await endTextEdit()
+  }
+}
+const endTextEdit = () => exec('pkill', ['-x', 'TextEdit']).catch(() => {})
+
 async function setupPage(program) {
-  const { page, seen, press, close } = await open(program, join(work, 'setup'))
+  const before = await textEdit()
+  const { page, seen, press, inDock, close } = await open(program, join(work, 'setup'))
   await page.waitForSelector('body.desktop #hub:not([hidden])')
   await seen('#hub', '#hubTitle')
   assert.deepEqual(await page.locator('.hubFoot button').allInnerTexts(), ['All settings', 'Quit FreeDive'])
@@ -322,13 +355,20 @@ async function setupPage(program) {
   }
   for (const stays of ['#launchStart', '#launchAgents'])
     assert(await page.locator(stays).evaluate(seenAt), stays + ' is not in view')
+  await inDock(true)
   await picture('setup-page')
   await press('#quit')
   await page.waitForSelector('body.desktop')
   await pause(800)
+  await inDock(false)
   await picture('back-to-the-pill')
   say('the page for the setup has no practice in it, and closing it brings the pill back')
+  if (before) {
+    await until('the keyboard for the app from before', before, 5000)
+    say('the app from before has the keyboard again')
+  }
   await close()
+  if (before) await endTextEdit()
 }
 
 // --- An AI app opens it and the user says no ---

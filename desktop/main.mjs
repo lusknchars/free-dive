@@ -26,6 +26,7 @@ import { watchPlanning } from './planning-watch.mjs'
 import { VoiceFlow, literalClicks } from './voice-flow.mjs'
 import { cancelled, unfinished, voiceLabel } from './voice-intent.mjs'
 import { Control } from './control.mjs'
+import { giveBack } from './macos.mjs'
 import { Pill } from './pill.mjs'
 import { createMenuCard } from './menu-card.mjs'
 import { AccessibilityTree, confirmControl, pickControl } from './accessibility.mjs'
@@ -1001,7 +1002,7 @@ const host = {
     mark({ name: 'clearPreview' })
     send('cancel')
   },
-  exit: closeSession,
+  exit: leave,
 }
 
 let asking = false // The pill has a card open: a question or a break.
@@ -1309,6 +1310,18 @@ function closeSession() {
   if (pillFirst) send('veil') // Out of sight the page draws nothing. The pill comes next.
 }
 
+// macOS shows the pill above full-screen apps only while FreeDive has no symbol in the Dock, and
+// a symbol that has just come cannot go again within a second. So it comes only when it is of use:
+// with the page for the setup, and when the user has hidden FreeDive.
+function inDock() {
+  if (pillFirst && process.platform === 'darwin' && !control && !app.dock.isVisible()) app.dock.show()
+}
+// The user hides FreeDive. A click on its symbol in the Dock brings it back.
+function leave() {
+  closeSession()
+  setTimeout(inDock, 300) // First the app before gets the keyboard back.
+}
+
 function fault(reason) {
   stopMic()
   session.stop(reason)
@@ -1411,6 +1424,8 @@ function makePanel() {
   // On Windows, a floating window is above the others only as long as the taskbar is.
   win.setAlwaysOnTop(true, process.platform === 'win32' ? 'pop-up-menu' : 'floating')
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+  // That takes the symbol out of the Dock, but not when it has come less than a second ago.
+  if (process.platform === 'darwin') setTimeout(() => control && app.dock.isVisible() && app.dock.hide(), 1100)
   pill.open()
   inked.preview = inked.lasting = 0
   overlay = new BrowserWindow({
@@ -1438,7 +1453,7 @@ function makeStudio() {
   const height = Math.min(pillFirst ? 920 : 820, area.height)
   pill.close()
   win.setAlwaysOnTop(false)
-  win.setVisibleOnAllWorkspaces(false)
+  win.setVisibleOnAllWorkspaces(false, { skipTransformProcessType: pillFirst })
   win.setResizable(true)
   win.setMinimumSize(Math.min(680, width), Math.min(620, height))
   win.setBounds({
@@ -1453,12 +1468,13 @@ function makeStudio() {
 
 function hideAll() {
   win.hide()
-  // This also gives the keyboard back to the app before.
+  // From the pill, this also gives the keyboard back to the app before.
   if (process.platform === 'darwin') app.hide()
 }
 
 // Put the app before in front again, so FreeDive knows where to click and type.
 async function stepBack() {
+  if (process.platform === 'darwin') await giveBack(electron).catch(() => {}) // Then macOS chooses.
   hideAll()
   await new Promise((resolve) => setTimeout(resolve, 80))
 }
@@ -1489,6 +1505,7 @@ async function openPill(notify = true) {
 }
 
 function showProblem(e) {
+  inDock()
   win.show()
   send('error', e.message)
 }
@@ -1535,7 +1552,7 @@ function comeBack(ms = 900) {
   clearTimeout(comeback)
   comeback = setTimeout(() => {
     away = ''
-    if (!control && !win.isVisible()) openPill().catch(() => {})
+    if (!control && !win.isVisible()) openPill().catch(inDock)
   }, ms)
 }
 
@@ -1607,7 +1624,7 @@ async function answer(id, yes) {
   if (!ask || id !== ask.id) return session.review(id, yes)
   if (yes) return answerAsk(true)
   // Agents may still be allowed from before. Without the pill they can do nothing.
-  if (bridge) return closeSession()
+  if (bridge) return leave()
   await answerAsk(false)
   session.update('idle', '')
 }
@@ -1617,7 +1634,7 @@ const callAgent = (name) => (name === 'An AI app' && pageLang === 'zh' ? 'AI 应
 // While the pill is on the screen macOS shows no Dock icon. This one stays.
 const trayActions = {
   show: () => wake(),
-  hide: () => (control ? closeSession() : hideAll()),
+  hide: () => (control ? leave() : stepBack()),
   settings: () => once(() => send('hub')),
   quit: () => app.quit(),
 }
@@ -1736,6 +1753,7 @@ async function configure(options, notify = true) {
     session.config = { ...defaults }
     send('configured', session.config)
     expectPage()
+    if (win.isVisible()) inDock()
     throw e
   }
   if (notify) send('configured', settings)
@@ -2156,6 +2174,7 @@ function register() {
             if (!control) await openPill()
             unlockSaved()
           } catch (e) {
+            inDock()
             win.show()
             throw e
           } finally {
@@ -2165,6 +2184,7 @@ function register() {
           return capabilities()
         case 'openWindow':
           if (control) await configure({ ...defaults }, false)
+          inDock()
           win.show()
           win.focus()
           return capabilities()
@@ -2200,7 +2220,7 @@ function register() {
           }
           break
         case 'exit':
-          closeSession()
+          leave()
           break
         case 'mic':
           if (data === 'free' && !handsFree()) return
@@ -2286,7 +2306,7 @@ app.whenReady().then(async () => {
     if (pillFirst) {
       if (selecting) return
       if (control) return summon()
-      if (win.isVisible()) return hideAll()
+      if (win.isVisible()) return stepBack()
       wanted = () => summon(true)
       return wake()
     }

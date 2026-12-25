@@ -2,7 +2,7 @@
 // including on macOS. No test reads the real keyboard, moves a cursor or opens a window.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { openMac } from '../desktop/macos.mjs'
+import { giveBack, openMac } from '../desktop/macos.mjs'
 import { keys } from '../src/actions.mjs'
 
 function fixture() {
@@ -118,6 +118,63 @@ test('macOS checks process ownership before restoring focus and rejects its own 
   assert.throws(() => driver.key('primary+a'), /取消输入/)
   await assert.rejects(driver.type('sample', new AbortController().signal), /取消输入/)
   assert.deepEqual(env.events, [])
+})
+
+test('macOS gives the keyboard to the app behind FreeDive before FreeDive hides', async () => {
+  const own = process.pid
+  const [behind, further, small] = [own + 1, own + 2, own + 3]
+  const window = (app, change) => ({ app, layer: 0, alpha: 1, width: 800, height: 600, ...change })
+  const start = (windows) => {
+    const { env, api } = fixture()
+    env.active = own
+    env.alive.add(small)
+    return { env, api: { ...api, windows: () => windows, regular: (id) => id !== small } }
+  }
+
+  // From front to back: the menu bar, a floating window, FreeDive itself, and things nobody works in.
+  const skipped = [
+    window(further, { layer: 25 }),
+    window(further, { layer: 3 }),
+    window(own),
+    window(further, { alpha: 0 }),
+    window(further, { width: 20, height: 20 }),
+    window(further, { layer: NaN }),
+    window(small),
+  ]
+  const one = start([...skipped, window(behind), window(further)])
+  await giveBack({}, one.api)
+  assert.equal(one.env.active, behind)
+  assert.equal(one.env.closed, 1)
+
+  // Nothing is behind FreeDive, or another app is in front already: nothing changes.
+  const alone = start(skipped)
+  await giveBack({}, alone.api)
+  assert.equal(alone.env.active, own)
+  assert.equal(alone.env.closed, 1)
+  const away = start([window(behind)])
+  away.env.active = further
+  await giveBack({}, away.api)
+  assert.equal(away.env.active, further)
+  assert.equal(away.env.closed, 1)
+
+  // macOS needs a moment, and it may refuse. FreeDive waits, but not for ever.
+  const slow = start([window(behind)])
+  slow.api.activate = (id) => setTimeout(() => (slow.env.active = id), 40)
+  await giveBack({}, slow.api)
+  assert.equal(slow.env.active, behind)
+  const refused = start([window(behind)])
+  refused.api.activate = () => true
+  await giveBack({}, refused.api)
+  assert.equal(refused.env.active, own)
+  assert.equal(refused.env.closed, 1)
+
+  // A list that macOS does not give is an error for the caller, and nothing stays open.
+  const broken = start([])
+  broken.api.windows = () => {
+    throw Error('No list')
+  }
+  await assert.rejects(giveBack({}, broken.api), /No list/)
+  assert.equal(broken.env.closed, 1)
 })
 
 test('macOS asks for the permission only when FreeDive wants to click or type', () => {

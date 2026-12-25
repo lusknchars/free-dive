@@ -70,6 +70,7 @@ function macApi({ systemPreferences }) {
   const lookup = objc.func('objc_msgSend', 'void *', ['void *', 'void *', 'int'])
   const activate = objc.func('objc_msgSend', 'bool', ['void *', 'void *', 'unsigned long'])
   const windowAt = objc.func('objc_msgSend', 'long', ['void *', 'void *', point, 'long'])
+  const policy = objc.func('objc_msgSend', 'long', ['void *', 'void *'])
   const workspace = object(cls('NSWorkspace'), sel('sharedWorkspace'))
   const runningApp = cls('NSRunningApplication')
   const frontSel = sel('frontmostApplication')
@@ -77,6 +78,7 @@ function macApi({ systemPreferences }) {
   const terminatedSel = sel('isTerminated')
   const lookupSel = sel('runningApplicationWithProcessIdentifier:')
   const activateSel = sel('activateWithOptions:')
+  const policySel = sel('activationPolicy')
   const windows = cls('NSWindow')
   const windowAtSel = sel('windowNumberAtPoint:belowWindowWithWindowNumber:')
   const keyFor = layoutLookup(koffi, cf, release)
@@ -114,6 +116,12 @@ function macApi({ systemPreferences }) {
       const target = runningApp && lookup(runningApp, lookupSel, id)
       return Boolean(target && !boolMsg(target, terminatedSel) && activate(target, activateSel, 2))
     },
+    /** An app with a symbol in the Dock and a menu bar of its own. */
+    regular(id) {
+      const target = runningApp && lookup(runningApp, lookupSel, id)
+      return Boolean(target && policy(target, policySel) === 0)
+    },
+    windows: () => windowList(koffi, cg, cf, release),
     windowAt: (pos) => windowAt(windows, windowAtSel, pos, 0),
     // Read physical key downs from HID, independently of the private event source above.
     counter: () => counter(1, 10),
@@ -137,6 +145,56 @@ function macApi({ systemPreferences }) {
         unicode(e, length, utf16)
       })
     },
+  }
+}
+
+// The windows on the screen from front to back: whose each one is, its layer and its size.
+// Without their names, so macOS asks for no permission.
+function windowList(koffi, cg, cf, release) {
+  const copyList = cg.func('void *CGWindowListCopyWindowInfo(uint32_t, uint32_t)')
+  const toRect = cg.func('bool CGRectMakeWithDictionaryRepresentation(void *, void *)')
+  const count = cf.func('long CFArrayGetCount(void *)')
+  const item = cf.func('void *CFArrayGetValueAtIndex(void *, long)')
+  const entry = cf.func('void *CFDictionaryGetValue(void *, void *)')
+  const toNumber = cf.func('bool CFNumberGetValue(void *, long, void *)')
+  const [owner, layer, alpha, bounds] = ['OwnerPID', 'Layer', 'Alpha', 'Bounds'].map((name) =>
+    koffi.decode(cg.symbol('kCGWindow' + name), 'void *'),
+  )
+  const data = Buffer.alloc(32)
+  const number = (window, key) => {
+    const value = entry(window, key)
+    return value && toNumber(value, 13, data) ? data.readDoubleLE() : NaN // 13 is a double.
+  }
+  const list = copyList(1 | 16, 0) // Only what is on the screen, without the desktop.
+  if (!list) return []
+  try {
+    return Array.from({ length: Number(count(list)) }, (_, i) => {
+      const window = item(list, i)
+      const rect = entry(window, bounds)
+      const known = rect && toRect(rect, data)
+      const [width, height] = known ? [data.readDoubleLE(16), data.readDoubleLE(24)] : [0, 0]
+      return { app: number(window, owner), layer: number(window, layer), alpha: number(window, alpha), width, height }
+    })
+  } finally {
+    release(list)
+  }
+}
+
+/**
+ * Gives the keyboard to the app right behind FreeDive. macOS lets only the app in front do that,
+ * so it must happen before FreeDive hides. After that, the Finder may get the keyboard.
+ */
+export async function giveBack(platform, api = macApi(platform)) {
+  const inFront = () => api.foreground() === process.pid
+  // Not a menu, a widget, a see-through helper or the window of a small app in the menu bar.
+  const normal = (w) => w.layer === 0 && w.alpha > 0 && w.width >= 50 && w.height >= 50 && api.regular(w.app)
+  try {
+    if (!inFront()) return
+    const behind = api.windows().find((w) => w.app !== process.pid && normal(w))
+    if (!behind || !api.activate(behind.app)) return
+    for (let i = 0; i < 30 && inFront(); i++) await new Promise((resolve) => setTimeout(resolve, 10))
+  } finally {
+    api.close()
   }
 }
 
