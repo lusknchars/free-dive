@@ -134,7 +134,7 @@ Skydive is OpenAI's tool for using a computer by voice, inside the ChatGPT app. 
 
 **What to know about FreeDive.** Long requests need [an AI model that you add](docs/getting-started.md#model), online or on your own computer. Speech needs one download of 134 MB and works in English and Mandarin. Control on Mac and Windows is still experimental, so check each step, and use the new switches for work that you can undo. Linux needs X11.
 
-**Not checked.** We did not try the two side by side, so this page does not say which one is faster or makes fewer mistakes. OpenAI's pages do not say which languages Skydive understands. We tested hands-free with computer voices, not yet with people talking into a real microphone. On a test Mac with macOS 15 and an Intel chip, FreeDive clicked, typed and saved in another app. We have not tried that on macOS 15 with an Apple chip.
+**Not checked.** We did not try the two side by side, so this page does not say which one is faster or makes fewer mistakes. OpenAI's pages do not say which languages Skydive understands. We tested hands-free with computer voices, not yet with people talking into a real microphone.
 
 Checked on December 24, 2026, on OpenAI's public pages. A dash means no, or not described there. FreeDive is not affiliated with OpenAI.
 
