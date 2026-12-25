@@ -178,9 +178,9 @@ try {
   }
   // A click means the button it hits, also right after the pointer has come.
   // The pill alone, with a main process that only writes down what it is asked.
-  const openPill = async (lang = 'en', { stored, ...more } = {}) => {
+  const openPill = async (lang = 'en', { stored, forcedColors = 'none', ...more } = {}) => {
     const viewport = { width: 448, height: 700 }
-    const page = await browser.newPage({ viewport, reducedMotion: 'reduce' })
+    const page = await browser.newPage({ viewport, reducedMotion: 'reduce', forcedColors })
     page.on('pageerror', (e) => failures.push(e.message))
     // No check opens a real microphone.
     await page.route('**/ui/media.mjs', (route) =>
@@ -652,6 +652,37 @@ try {
     console.log('hands-free OK')
     await page.close()
   }
+  // With the high contrast colours of the system, a switch is a plain box with a tick.
+  const checkContrast = async () => {
+    const { page, view, emit } = await openPill('en', { forcedColors: 'active', voice: true })
+    const shot = async (name) => {
+      if (!process.env.FREEDIVE_SCREENSHOTS) return
+      await page.waitForTimeout(300)
+      await page.screenshot({ path: process.env.FREEDIVE_SCREENSHOTS + '/contrast-' + name + '.png' })
+    }
+    const look = (selector) =>
+      page.locator(selector).evaluate((box) => {
+        const { width, height } = getComputedStyle(box)
+        return [width, height, getComputedStyle(box, '::before').display]
+      })
+    await emit('hub')
+    for (const on of [false, true]) {
+      await page.locator('#hubAlone').setChecked(on)
+      assert.deepEqual(await look('#hubAlone'), ['22px', '22px', 'none'])
+      await shot(on ? 'on' : 'off')
+    }
+    await page.locator('#hubMore').click()
+    await page.locator('#advanced summary').click()
+    assert.deepEqual(await look('#onlyRisky'), ['22px', '22px', 'none'])
+    await page.locator('#aloneBox').scrollIntoViewIfNeeded()
+    await shot('settings')
+    await page.keyboard.press('Escape')
+    await emit('state', { phase: 'review', id: 5, text: '点击 “Send”', review: '可能会发送内容', agent: 'Claude' })
+    await view('review')
+    await shot('question')
+    console.log('high contrast OK')
+    await page.close()
+  }
   // Each check has a page of its own, so several can run side by side. Half of
   // the processor stays free, because the pages wait for real animations.
   const checks = [
@@ -668,6 +699,7 @@ try {
     () => checkHandsFree('en'),
     () => checkHandsFree('zh'),
     checkFreeSwitch,
+    checkContrast,
     () => checkIncrementalUI(browser, origin, 'en'),
     () => checkIncrementalUI(browser, origin, 'zh'),
   ]
