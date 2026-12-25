@@ -15,6 +15,7 @@ test('the desktop package includes all local imports of the app, its MCP server 
       'desktop/mcp.mjs',
       'desktop/speech-worker.mjs',
       'desktop/accessibility-helper.mjs',
+      'desktop/system-ocr-helper.mjs',
       'tools/voice-install.mjs',
     ],
     platform: 'node',

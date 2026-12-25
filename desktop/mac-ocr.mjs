@@ -178,5 +178,6 @@ export function openMacOcr() {
     })
   }
 
-  return { read, supported, warm: () => void read(sample) }
+  const reads = (language) => !!languageCodes(language, supported)
+  return { read, reads, supported, warm: () => void read(sample) }
 }

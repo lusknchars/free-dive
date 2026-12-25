@@ -204,6 +204,10 @@ test('a name that only the other reader has seen is confirmed too', async () => 
   // No Tesseract on this Mac: what the first reader has seen counts.
   const none = async () => Promise.reject(Error('no Tesseract'))
   assert.deepEqual(await find('Title', { more: none }), await find('Title'))
+  taken()
+  // Windows has several more looks. The next one is only taken when the name is still missing.
+  assert.equal((await find('Title', { more: [none, more, more] })).length, 2)
+  assert.deepEqual(taken(), ['other one'])
   const stop = new AbortController()
   const stopped = async () => (stop.abort(), Promise.reject(Error('killed')))
   await assert.rejects(labelsFor('Title', 'one', stop.signal, 'eng', { ocr, more: stopped }), { name: 'AbortError' })

@@ -326,8 +326,8 @@ export const TOOLS = [
         include_ocr: {
           type: 'boolean',
           description:
-            'Also list the words on the screen with their positions. Works at once on a Mac, needs Tesseract on ' +
-            'Windows and Linux.',
+            'Also list the words on the screen with their positions. Works at once on a Mac and on Windows, needs ' +
+            'Tesseract on Linux.',
         },
         ocr_lang: { type: 'string', description: 'Language of the words, such as eng or eng+chi_sim.' },
         ...image,
@@ -684,7 +684,7 @@ export function createMcpServer({
     if (name === 'freedive_observe') {
       const status = ownImage ? null : await needScreen(signal, notify)
       const lang = args.ocr_lang || env.FREEDIVE_OCR_LANG || 'eng'
-      // FreeDive reads the text itself: a Mac needs nothing installed for that.
+      // FreeDive reads the text itself: a Mac or Windows needs nothing installed for that.
       const seen = args.include_ocr && !ownImage && bridge?.read ? await bridge.read(lang, signal) : {}
       const dataUrl = seen.image ?? (await getImage(args, signal))
       signal.throwIfAborted()

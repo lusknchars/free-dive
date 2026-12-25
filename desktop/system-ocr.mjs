@@ -1,6 +1,6 @@
 // The text recognition that comes with the computer, used before Tesseract.
-// Only Macs have one that FreeDive can call today (mac-ocr.mjs). It runs in a
-// helper process of its own. Whenever it cannot answer, Tesseract does the
+// Macs have one (mac-ocr.mjs), and so has Windows (windows-ocr.mjs). It runs in
+// a helper process of its own. Whenever it cannot answer, Tesseract does the
 // work as before.
 import { nearZoom, readBoxes, readStrip, recognize } from './ocr.mjs'
 
@@ -201,6 +201,15 @@ export class SystemOcr {
   }
 
   read(bytes, signal, language) {
+    return this.ask({ type: 'read', bytes, language }, signal)
+  }
+
+  // Does this computer know the language? Windows only has those of its user.
+  async reads(language) {
+    return !!(await this.ask({ type: 'reads', language }))
+  }
+
+  ask(question, signal) {
     if (signal?.aborted || !this.usable()) return Promise.resolve(null)
     const child = this.helper()
     if (!child) return Promise.resolve(null)
@@ -223,7 +232,7 @@ export class SystemOcr {
       signal?.addEventListener('abort', abort, { once: true })
       this.pending.set(id, finish)
       try {
-        child.postMessage({ type: 'read', id, bytes, language })
+        child.postMessage({ ...question, id })
       } catch {
         finish(null)
       }
@@ -251,8 +260,11 @@ export class SystemOcr {
 // The two reads FreeDive needs: a whole screen, and the narrow strip that is
 // checked again right before a click. The system's reader goes first. An Intel
 // Mac has no fast chip for it and can take seconds. There it goes `last`, for
-// people without Tesseract.
-export function textReaders(system, { full = recognize, narrow = readStrip, last = false } = {}) {
+// people without Tesseract. Windows gets the pixels of the screen as they are
+// `shown`, and not the smaller picture for the AI models.
+export function textReaders(system, { full = recognize, narrow = readStrip, last = false, shown = null } = {}) {
+  const forSystem = (image, scale) =>
+    shown ? { ...shown(image), ...(scale && { scale }) } : Buffer.from(image.slice(image.indexOf(',') + 1), 'base64')
   let own = !!system && !last // The system's reader has done the latest work.
   async function bySystem(bytes, signal, language) {
     const table = await system?.read(bytes, signal, language)
@@ -281,8 +293,8 @@ export function textReaders(system, { full = recognize, narrow = readStrip, last
     get own() {
       return own
     },
-    // Measured on 200 labels: enlarging the strip twice is best for the Mac's
-    // reader. More takes longer and finds no more. Tesseract likes three.
+    // Measured on 200 labels for the Mac's reader and on 540 for that of Windows:
+    // enlarging the strip twice is best. More finds no more. Tesseract likes three.
     get zoom() {
       return own ? 2 : nearZoom
     },
@@ -291,9 +303,13 @@ export function textReaders(system, { full = recognize, narrow = readStrip, last
       return own && last
     },
     screen: (image, signal, language, scale) =>
-      read(Buffer.from(image.slice(image.indexOf(',') + 1), 'base64'), signal, language, readBoxes, () =>
-        full(image, signal, language, scale),
-      ),
+      read(forSystem(image, scale), signal, language, readBoxes, () => full(image, signal, language, scale)),
+    // Another look of Windows, for a name that its first one has missed.
+    again: async (image, signal, language) => {
+      const table = await bySystem({ ...forSystem(image), again: true }, signal, language)
+      if (!table) throw Error('The system cannot read this picture')
+      return readBoxes(table)
+    },
     strip: (png, signal, language) =>
       read(png, signal, language, (table) => [table], () => narrow(png, signal, language)),
   }

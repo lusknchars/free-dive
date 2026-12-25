@@ -1,4 +1,4 @@
-// The picture for Tesseract. It reads small letters far better when the screen is not made
+// The picture for Tesseract, and for a second look of Windows. Both read small letters far better when the screen is not made
 // smaller first, and when all letters are dark on white. Light letters on a blue button or
 // a dark window beside a light one are often lost otherwise.
 import { promisify } from 'node:util'
@@ -46,12 +46,18 @@ function paperIn(gray, width, scale) {
   return paper
 }
 
+// The plain average of the three colors.
+export function grayOf(pixels) {
+  const gray = new Uint8Array(pixels.length / 4)
+  for (let i = 0, p = 0; i < gray.length; i++, p += 4) gray[i] = (pixels[p] + pixels[p + 1] + pixels[p + 2] + 1) / 3
+  return gray
+}
+
 // Paper gets white. Whatever differs from the paper on its left and on its right gets dark,
 // no matter in which direction. The middle of a photo has only the paper above it. `scale`
 // is how many pixels a point of the screen has.
 export function darkOnWhite({ pixels, width, height, scale = 1 }) {
-  const gray = new Uint8Array(width * height)
-  for (let i = 0, p = 0; i < gray.length; i++, p += 4) gray[i] = (pixels[p] + pixels[p + 1] + pixels[p + 2] + 1) / 3
+  const gray = grayOf(pixels)
   const paper = paperIn(gray, width, scale)
   const far = reach * scale
   const ink = (v, on) => {
@@ -200,7 +206,7 @@ export const clearImages = (nativeImage, shown) => ({
 })
 
 // Beyond this, a picture that is twice as large takes too long.
-const roomToDouble = 2560 * 1600
+export const roomToDouble = 2560 * 1600
 
 // Reads a whole screen. `shown` gives the pixels of a picture, as sharp as they are there.
 // With `larger`, small letters are read that the first look has missed, in about twice the time.

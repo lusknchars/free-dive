@@ -9,6 +9,7 @@ const port = process.parentPort ?? {
 let reader
 async function open() {
   if (process.platform === 'darwin') return (await import('./mac-ocr.mjs')).openMacOcr()
+  if (process.platform === 'win32') return (await import('./windows-ocr.mjs')).openWindowsOcr()
   throw Error('No text reader for ' + process.platform)
 }
 
@@ -28,8 +29,9 @@ async function handle({ type, id, bytes, language } = {}) {
       reader.warm()
       return port.postMessage({ ready: true })
     }
+    if (type === 'reads') return port.postMessage({ id, table: reader.reads(language) })
     if (type !== 'read' || !waiting.delete(id)) return
-    port.postMessage({ id, table: reader.read(Buffer.from(bytes), language) })
+    port.postMessage({ id, table: await reader.read(bytes.pixels ? bytes : Buffer.from(bytes), language) })
   } catch (error) {
     // A missing library will not appear while FreeDive is open.
     port.postMessage({ id, unavailable: !reader, error: String(error?.message ?? error) })

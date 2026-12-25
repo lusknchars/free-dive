@@ -118,24 +118,8 @@ jobs:
           picom --backend xrender > picom.log 2>&1 &
           sleep 1
           xsetroot -solid '#3b6ea5'
-      # The other Windows machine and the Intel Mac show what FreeDive does without it. On Linux it
-      # comes with FreeDive.
-      - name: Install Tesseract
-        if: matrix.target == 'win32-x64'
-        continue-on-error: true
-        run: |
-          $file = "$env:RUNNER_TEMP\tesseract.exe"
-          curl.exe -fsSL --retry 6 --retry-all-errors --retry-delay 5 -o $file https://github.com/tesseract-ocr/tesseract/releases/download/5.5.6/tesseract-ocr-w64-setup-5.5.6.20261219.exe
-          if ((Get-FileHash $file).Hash -ne '094084a2c183be3b2d834ae5e15a942ebb85695ea164b1364e50d650c931d7e8') { throw 'This is not the file we know' }
-          # The installer gets the English data from the internet, and that can fail.
-          foreach ($try in 1..4) {
-            Start-Process $file /S -Wait
-            $langs = & "$env:ProgramFiles\Tesseract-OCR\tesseract.exe" --list-langs
-            if ($langs -contains 'eng') { break }
-            Start-Sleep 15
-          }
-          $langs
-      # FreeDive needs none there. The check itself looks for words with it.
+      # FreeDive needs none there. The check itself looks for words with it. On Linux it comes with
+      # FreeDive, Windows reads by itself, and the Intel Mac shows what FreeDive does without it.
       - name: Install Tesseract on a Mac
         if: matrix.target == 'darwin-arm64'
         run: brew install tesseract

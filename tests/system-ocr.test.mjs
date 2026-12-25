@@ -128,6 +128,24 @@ test('the helper starts once, warms up and answers each picture by its number', 
   assert.equal(children.length, 1)
 })
 
+test('the helper says whether the computer knows a language', async () => {
+  const { children, start } = helper()
+  const ocr = new SystemOcr(start)
+  const known = ocr.reads('eng')
+  const unknown = ocr.reads('hin')
+  assert.deepEqual(children[0].sent, [
+    { type: 'reads', language: 'eng', id: 1 },
+    { type: 'reads', language: 'hin', id: 2 },
+  ])
+  children[0].emit('message', { id: 1, table: true })
+  children[0].emit('message', { id: 2, table: false })
+  assert.deepEqual([await known, await unknown], [true, false])
+  const lost = ocr.reads('eng')
+  children[0].emit('message', { id: 3, unavailable: true })
+  assert.equal(await lost, false)
+  assert.equal(await ocr.reads('eng'), false)
+})
+
 test('a picture nobody waits for any more is taken back', async () => {
   const { children, start } = helper()
   const ocr = new SystemOcr(start)
@@ -237,6 +255,26 @@ test('the screen and the strip are read by the system, and by Tesseract when it 
   await assert.rejects(stopped.screen(image, stop.signal, 'eng'), /abort/i)
 })
 
+test('Windows gets the pixels of the screen, and looks a second time in another way', async () => {
+  const table = toTsv([[word('Save', 100, 40)]], 400, 40)
+  const asked = []
+  let answer = table
+  const system = { read: async (picture) => (asked.push(picture), answer) }
+  const shown = (image) => ({ pixels: 'of ' + image, width: 400, height: 40, scale: 1.5 })
+  const readers = textReaders(system, { full: async () => 'by Tesseract', shown })
+  assert.deepEqual(await readers.screen('screen', signal, 'eng'), readBoxes(table))
+  await readers.screen('a part', signal, 'eng', 2)
+  assert.deepEqual(await readers.again('screen', signal, 'eng'), readBoxes(table))
+  assert.deepEqual(asked, [
+    { pixels: 'of screen', width: 400, height: 40, scale: 1.5 },
+    { pixels: 'of a part', width: 400, height: 40, scale: 2 },
+    { pixels: 'of screen', width: 400, height: 40, scale: 1.5, again: true },
+  ])
+  answer = null
+  assert.equal(await readers.screen('screen', signal, 'eng'), 'by Tesseract')
+  await assert.rejects(readers.again('screen', signal, 'eng'), /cannot read/)
+})
+
 test('on an Intel Mac Tesseract goes first, and the slow built-in reader stands in for it', async () => {
   const image = 'data:image/jpeg;base64,' + Buffer.from('screen').toString('base64')
   const strip = Buffer.from('strip')
@@ -282,15 +320,40 @@ test('on an Intel Mac Tesseract goes first, and the slow built-in reader stands 
   assert.deepEqual(state(), [nearZoom, false, []])
 })
 
+// The real helper process, with the reader of this computer.
+const start = () => {
+  const child = fork(fileURLToPath(new URL('../desktop/system-ocr-helper.mjs', import.meta.url)), [], {
+    serialization: 'advanced',
+    stdio: 'ignore',
+  })
+  child.postMessage = (message) => child.connected && child.send(message)
+  return child
+}
+
+test('Windows reads a real picture with nothing installed', { skip: process.platform !== 'win32' }, async (t) => {
+  const ocr = new SystemOcr(start, { timeout: 30000 })
+  t.after(() => ocr.close())
+  ocr.warm()
+  assert.equal(await ocr.reads('eng'), true)
+  assert.equal(await ocr.reads('hin'), false)
+  const picture = readFileSync(new URL('./note.jpg', import.meta.url))
+  const labels = readBoxes(await ocr.read(picture, signal, 'eng'))
+  assert.equal(matchingLabels('Save note', labels).length, 1, JSON.stringify(labels))
+  assert.equal(await ocr.read(picture, signal, 'hin'), null)
+
+  // The app sends the pixels of its screen. Here is a white one without a word.
+  const [width, height] = [400, 200]
+  const empty = { pixels: Buffer.alloc(width * height * 4, 255), width, height, scale: 1 }
+  for (const again of [false, true])
+    assert.deepEqual(readBoxes(await ocr.read({ ...empty, again }, signal, 'eng')), [])
+
+  // A broken picture is no reason to stop.
+  assert.equal(await ocr.read(Buffer.from('no picture'), signal, 'eng'), null)
+  assert.equal(ocr.usable(), true)
+  assert.notEqual(await ocr.read(picture, signal, 'eng'), null)
+})
+
 test('a Mac reads a real picture with nothing installed', { skip: process.platform !== 'darwin' }, async (t) => {
-  const start = () => {
-    const child = fork(fileURLToPath(new URL('../desktop/system-ocr-helper.mjs', import.meta.url)), [], {
-      serialization: 'advanced',
-      stdio: 'ignore',
-    })
-    child.postMessage = (message) => child.connected && child.send(message)
-    return child
-  }
   const ocr = new SystemOcr(start, { timeout: 30000 })
   t.after(() => ocr.close())
   ocr.warm()

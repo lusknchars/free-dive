@@ -494,11 +494,12 @@ async function allow(place) {
   assert.equal(await leave(), 0)
 }
 
-// --- A Mac reads the text on the screen by itself, without another program ---
+// --- Macs and Windows read the text on the screen by themselves, without another program ---
 
-async function readText(program) {
-  const helper = join(program, '..', '..', 'Resources', 'app', 'desktop', 'system-ocr-helper.mjs')
-  const reader = new SystemOcr(
+function ownReader(program) {
+  const app = mac ? join(program, '..', '..', 'Resources', 'app') : join(program, '..', 'resources', 'app')
+  const helper = join(app, 'desktop', 'system-ocr-helper.mjs')
+  return new SystemOcr(
     () => {
       const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
       const child = fork(helper, [], { execPath: program, env })
@@ -507,6 +508,10 @@ async function readText(program) {
     },
     { timeout: 60_000, firstTimeout: 60_000 },
   )
+}
+
+async function readText(program) {
+  const reader = ownReader(program)
   try {
     const picture = readFileSync(new URL('../tests/note.jpg', import.meta.url))
     const times = []
@@ -515,7 +520,7 @@ async function readText(program) {
       const start = performance.now()
       table = await reader.read(picture, undefined, 'eng')
       // These Macs are virtual and can lack the chip that this needs.
-      if (!table) return say('this virtual Mac cannot read text')
+      if (mac && !table) return say('this virtual Mac cannot read text')
       times.push(Math.round(performance.now() - start))
     }
     assert.equal(matchingLabels('Save note', readBoxes(table)).length, 1, table)
@@ -535,6 +540,17 @@ async function letIn(program, folder) {
   await app.press('#allow')
   await until('the yes', () => existsSync(bridgeFile(folder)))
   return { ...app, ...(await connect({ FREEDIVE_BRIDGE_FILE: bridgeFile(folder) })) }
+}
+
+// The words in a picture, for the check itself. Only Windows needs no Tesseract for that.
+async function wordsIn(program, url) {
+  if (!windows) return recognize(url, AbortSignal.timeout(30_000))
+  const reader = ownReader(program)
+  try {
+    return readBoxes(await reader.read(Buffer.from(url.split(',')[1], 'base64'), undefined, 'eng'))
+  } finally {
+    reader.close()
+  }
 }
 
 // Larger letters are for Tesseract: it misses words in the small ones that editors start with.
@@ -672,8 +688,8 @@ async function turnOn(program, folder, reads) {
 
 async function fewerQuestions(program) {
   const folder = join(work, 'fewer')
-  // Only a Mac with Apple silicon needs no Tesseract for this.
-  const reads = (mac && process.arch === 'arm64') || (await tesseractLanguages().catch(() => [])).includes('eng')
+  // Windows and a Mac with Apple silicon need no Tesseract for this.
+  const reads = windows || (mac && process.arch === 'arm64') || (await tesseractLanguages().catch(() => [])).includes('eng')
   await turnOn(program, folder, reads)
 
   // The switch for lists stays on after a restart.
@@ -684,7 +700,7 @@ async function fewerQuestions(program) {
   const names = ['Preview', 'Rename', 'Send']
   const text = names.map((name) => `\n    ${name}\n`).join('\n').replaceAll('\n', windows ? '\r\n' : '\n')
   writeFileSync(file, text)
-  const editor = await edit(file, 1.6)
+  const editor = await edit(file, windows ? 1 : 1.6)
   let ended
   function act(goal, actions) {
     ended = null
@@ -706,7 +722,7 @@ async function fewerQuestions(program) {
     return at
   }
   const again = async () => (await page.locator('#steps li').allInnerTexts()).map((line) => line.includes('asks again'))
-  // FreeDive first asks Tesseract what it can read.
+  // FreeDive first asks its reader what it can read.
   const told = (words) =>
     until('the note for the AI app', async () => words.test((await call('freedive_status')).data.note))
   async function eachAsks() {
@@ -722,7 +738,7 @@ async function fewerQuestions(program) {
     await told(reads ? /approves a whole list of steps at once/ : /approves each click/)
     if (reads) {
       const large = await page.evaluate(enlarge, (await call('freedive_observe')).image)
-      const [preview, rename, send] = placesOf(names, await recognize(large, AbortSignal.timeout(30_000)))
+      const [preview, rename, send] = placesOf(names, await wordsIn(program, large))
       const keys = [{ name: 'type', text: typed }, { name: 'key', key: 'primary+s' }]
       const steps = [preview, rename, ...keys, send]
       const result = act('Change the note', steps)
@@ -742,6 +758,17 @@ async function fewerQuestions(program) {
       await press('#deny')
       assert.equal((await result).data?.outcome, 'refused')
       say(`one yes has covered four steps, ${Math.round(next - yes)} ms until the question about "Send"`)
+
+      // Here FreeDive gets only a name. It finds the place itself, and looks again right before the click.
+      ended = null
+      const named = call('freedive_act', { live: true, command: 'click "Rename"' }).then((value) => (ended = value))
+      await until('the question about a name', async () => ended || (await page.locator('#pill[data-view=review]').count()))
+      await pause(900)
+      await picture('a-click-by-name')
+      if (!ended) await press('#allow')
+      const { error, data } = await named
+      if (data?.outcome !== 'done') throw Error(`Click by name: ${error ?? `${data.outcome}, ${data.text}`}`)
+      say('a click by name has found its word on the screen')
 
       // With the other switch there is no list to read, only one yes for the AI app.
       await openCard()
@@ -834,7 +861,7 @@ try {
   await setupPage(program)
   await allow(await refuse(program))
   await quit()
-  if (mac) await readText(program)
+  if (mac || windows) await readText(program)
   // On GitHub's Macs, an app that this script starts may click and see the screen, as the
   // machine's own agent may. One that the system opens, as before, has no permission.
   await write(program)

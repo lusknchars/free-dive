@@ -122,13 +122,13 @@ const accessibility =
         }),
       )
 
-// Macs can read a picture themselves, with nothing to install. Apple's own chips
-// do it about twice as fast as Tesseract. An Intel Mac can take seconds, so there
-// it only stands in for a missing Tesseract. Whoever names a Tesseract in the
-// settings gets that one.
+// Macs and Windows can read a picture themselves, with nothing to install. Apple's own
+// chips do it about twice as fast as Tesseract, and Windows is about as fast. An Intel
+// Mac can take seconds, so there it only stands in for a missing Tesseract. Whoever
+// names a Tesseract in the settings gets that one.
 const intelMac = process.platform === 'darwin' && process.arch === 'x64'
 const systemOcr =
-  process.platform === 'darwin' && !process.env.FREEDIVE_TESSERACT
+  ['darwin', 'win32'].includes(process.platform) && !process.env.FREEDIVE_TESSERACT
     ? new SystemOcr(
         () =>
           electron.utilityProcess.fork(fileURLToPath(new URL('./system-ocr-helper.mjs', import.meta.url)), [], {
@@ -138,17 +138,20 @@ const systemOcr =
         { timeout: intelMac ? 20000 : 4000 },
       )
     : null
-// Tesseract reads the screen as it is, and not the smaller picture for the AI models.
+const windowsOcr = process.platform === 'win32' && systemOcr
+// Tesseract and Windows read the screen as it is, and not the smaller picture for the AI models.
 function shown(frame) {
   const whole = asShown(frame)
   if (whole) return whole
   const picture = nativeImage.createFromDataURL(frame)
   return { pixels: picture.toBitmap({ scaleFactor: 1 }), ...picture.getSize() }
 }
-const readers = textReaders(systemOcr, { full: sharpReader(shown), last: intelMac })
+const readers = textReaders(systemOcr, { full: sharpReader(shown), last: intelMac, shown: windowsOcr && shown })
 // For a name that the first look has missed. On most Macs that is a look with Tesseract,
-// if it is there. Everywhere else Tesseract looks again, twice as close.
-const secondReader = sharpReader(shown, { larger: !systemOcr || intelMac })
+// if it is there. Windows looks again itself before that. Everywhere else Tesseract looks
+// again, twice as close.
+const closer = sharpReader(shown, { larger: !systemOcr || intelMac || !!windowsOcr })
+const secondReader = windowsOcr ? [readers.again, closer] : closer
 const clear = clearImages(nativeImage, shown)
 
 // A spoken control name resolved through the accessibility tree, or null.
@@ -675,7 +678,7 @@ const host = {
         more: secondReader,
         strip: readers.strip,
         zoom: readers.zoom,
-        nativeImage: readers.own ? nativeImage : clear,
+        nativeImage: readers.own && !windowsOcr ? nativeImage : clear,
       })
       timing('locateNear', started)
       return found
@@ -1982,11 +1985,9 @@ function mustStay() {
 // What this computer lacks to read its screen, or ''. The pill may have started while
 // FreeDive looked for Tesseract. With a gap, every step asks as it does without a switch.
 async function lookGap() {
-  const gap = await listGap(
-    app.getPreferredSystemLanguages()[0],
-    config.ocrLang,
-    systemOcr && !intelMac ? null : tesseractLanguages,
-  )
+  const { ocrLang } = config
+  const built = systemOcr && !intelMac && (!windowsOcr || (await windowsOcr.reads(ocrLang)))
+  const gap = await listGap(app.getPreferredSystemLanguages()[0], ocrLang, built ? null : tesseractLanguages)
   listsWork = !gap
   session.setApproveList(lists && listsWork && !!control)
   session.setOnlyRisky(alone && listsWork && !!control)
@@ -2035,6 +2036,7 @@ function register() {
             systemPreferences,
             config,
             settingsFile,
+            reads: () => windowsOcr && windowsOcr.reads(config.ocrLang),
             shortcuts: {
               panel: shortcut,
               voice: voiceShortcut,
