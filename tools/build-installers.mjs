@@ -336,7 +336,7 @@ async function buildLinux(dir) {
       'Depends: libc6, libgtk-3-0t64 | libgtk-3-0, libnss3, libx11-6, libxtst6, libxss1, libgbm1, libasound2t64 | libasound2, libatk-bridge2.0-0t64 | libatk-bridge2.0-0, libdrm2, libxkbcommon0, libxcomposite1, libxdamage1, libxfixes3, libxrandr2, libdbus-1-3, libnspr4',
       'Recommends: tesseract-ocr, tesseract-ocr-eng, curl, bzip2, tar',
       'Description: Desktop control with local voice and optional model assistance',
-      ' FreeDive supports practice, screen annotation, local speech and',
+      ' FreeDive supports screen annotation, local speech and',
       ' reviewed desktop actions. Desktop control on Linux requires X11.',
       '',
     ].join('\n'),

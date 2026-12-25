@@ -1,4 +1,4 @@
-// The small card under the menu bar icon: the same five entries as the system menu, and the
+// The small card under the menu bar icon: the same entries as the system menu, and the
 // same keys. `tray.choose(id)` tells the main process what was chosen, '' closes the card.
 import { t } from './language.mjs'
 import { shore } from './wave.mjs'
@@ -8,7 +8,6 @@ const ENTRIES = [
   ['hide', '隐藏'],
   null,
   ['settings', '设置…'],
-  ['practice', '练习画布'],
   null,
   ['quit', '退出 FreeDive'],
 ]

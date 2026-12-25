@@ -82,17 +82,17 @@ test('settings.env fills FREEDIVE_ settings without beating launch variables', (
     )
     const env = { FREEDIVE_OCR_LANG: 'deu', PATH: '/usr/bin' }
     const used = adoptSettingsFile(file, env)
-    assert.deepEqual(used.sort(), ['FREEDIVE_SHORTCUT', 'FREEDIVE_START', 'FREEDIVE_VOICE_SHORTCUT'])
+    assert.deepEqual(used.sort(), ['FREEDIVE_SHORTCUT', 'FREEDIVE_VOICE_SHORTCUT'])
     assert.equal(env.FREEDIVE_OCR_LANG, 'deu')
     assert.equal(env.PATH, '/usr/bin')
     assert.equal(env.DEEPSEEK_API_KEY, undefined)
     const config = loadConfig(join(dir, 'missing.env'), env)
     assert.deepEqual(config.shortcuts, ['F8'])
     assert.deepEqual(config.voiceShortcuts, ['F9'])
-    assert.equal(config.start, 'window')
-    // Without that line, or with a word FreeDive does not know, the pill opens.
-    for (const word of [undefined, '', 'big']) {
-      assert.equal(loadConfig(join(dir, 'missing.env'), { FREEDIVE_START: word }).start, 'pill')
+    // Only the checks open the practice window, and they set it at launch.
+    assert.equal(config.start, 'pill')
+    for (const [word, start] of [[undefined, 'pill'], ['', 'pill'], ['big', 'pill'], ['window', 'window']]) {
+      assert.equal(loadConfig(join(dir, 'missing.env'), { FREEDIVE_START: word }).start, start)
     }
   } finally {
     rmSync(dir, { recursive: true, force: true })

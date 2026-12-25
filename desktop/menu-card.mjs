@@ -1,6 +1,6 @@
 // The small card under the menu bar icon. It has the entries of the system menu, and what
 // they do comes from there too. Linux tells nobody where its icon is, so it has no card.
-export const CARD = { width: 252, height: 268 }
+export const CARD = { width: 252, height: 232 }
 
 /** Where the card stands: below an icon at the top of the screen, above one at the bottom. */
 export function cardPlace(icon, area, { width, height } = CARD) {
@@ -13,7 +13,7 @@ export function cardPlace(icon, area, { width, height } = CARD) {
   return { x, y, width, height, at: Math.round(middle - x), up }
 }
 
-/** `actions` has one function for each entry: show, hide, settings, practice and quit. */
+/** `actions` has one function for each entry: show, hide, settings and quit. */
 export function createMenuCard({ BrowserWindow, ipcMain, screen, tray, page, webPreferences, restrict, actions }) {
   let card = null
   let ready = null

@@ -66,8 +66,8 @@ const translations = {
   '密钥仅本次运行有效。': 'The key lasts until you quit FreeDive.',
   '已连接。点击小条，说出你想做的事。': 'Connected. Click the pill and say what to do.',
   '点击小条，说出你想做的事，或直接打字。': 'Click the pill and say what to do. Or just type.',
-  'FreeDive 现在就在这个小条里。点击它，然后说话或打字。原来的窗口在“练习画布”里。':
-    'FreeDive now lives in this pill. Click it to talk or type. The big window is still there under Practice canvas.',
+  'FreeDive 现在就在这个小条里。点击它，然后说话或打字。':
+    'FreeDive now lives in this pill. Click it to talk or type.',
   '请提供 1 到 120 个字符的查找内容': 'Enter 1 to 120 characters to find.',
   '文字为空、过长或含有控制字符': 'Text is empty, too long or contains control characters.',
   '尚未执行操作，无法确认结果，请检查屏幕': 'No action was taken. Check the screen to confirm the result.',
@@ -121,8 +121,8 @@ const translations = {
   提前定位屏幕控件: 'Locate screen controls in advance',
   '打开麦克风时，即使还没说话，也会将所选范围的一张截图发给同一模型，可能产生 API 费用。控件位置在本机缓存约 30 秒。这本身不会点击。':
     'Turning on the microphone sends one screenshot of the selected area to the same model, even before you speak. API charges may apply. Control positions are cached locally for about 30 seconds. This alone never clicks.',
-  '用“然后”“接着”或“then”分隔步骤。你还在说时，应用可以先执行明确的画布操作、屏幕标注和滚动指令。桌面上有风险的步骤总会先问你。已执行的操作不会自动撤销。':
-    'Separate steps with “then”. While you speak, the app can carry out clear requests to edit the canvas, mark the screen or scroll. Risky steps on the desktop always ask you first. Completed steps are not undone automatically.',
+  '用“然后”“接着”或“then”分隔步骤。你还在说时，应用可以先执行明确的屏幕标注和滚动指令。桌面上有风险的步骤总会先问你。已执行的操作不会自动撤销。':
+    'Separate steps with “then”. While you speak, the app can carry out clear requests to mark the screen or scroll. Risky steps on the desktop always ask you first. Completed steps are not undone automatically.',
   '试说“点击日落，然后点击收藏”。说后半句时，第一步就可以执行。':
     'Try “Click Sunset, then click Favorite.” The first step can run while you finish speaking.',
   '启用快速 + 边说边规划': 'Enable Fast + planning',
@@ -410,8 +410,8 @@ const translations = {
   '模型连接失败，请检查网络和基础地址': 'Could not connect to the model. Check the endpoint.',
   '请在“隐私与安全性 → 辅助功能”中授权当前应用，然后重试':
     'Grant Accessibility access in Privacy & Security and retry.',
-  '桌面控制需要 X11 会话。请注销，若登录界面有 X11（Xorg）选项请选择它，或改用 Xfce 等桌面。练习画布在这里也能用。':
-    'Desktop control requires an X11 session on Linux. Sign out and pick X11 (Xorg) on the login screen if it is offered, or use a desktop such as Xfce. The practice canvas works here too.',
+  '桌面控制需要 X11 会话。请注销，若登录界面有 X11（Xorg）选项请选择它，或改用 Xfce 等桌面。':
+    'Desktop control requires an X11 session on Linux. Sign out and pick X11 (Xorg) on the login screen if it is offered, or use a desktop such as Xfce.',
   此系统暂不支持控制桌面: 'Desktop control is unavailable on this system.',
   // Launch screen and AI apps panel.
   'FreeDive 用什么来思考？': 'How should FreeDive think?',

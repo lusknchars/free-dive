@@ -139,7 +139,7 @@
         <h2>控制设置</h2>
         <button id="closeSettings" class="icon" title="关闭设置"><i data-icon="close"></i></button>
       </div>
-      <div class="setting"><label for="target">操作范围</label>
+      <div class="setting" id="targetBox"><label for="target">操作范围</label>
         <select id="target"><option value="lab">练习画布</option><option value="desktop">主屏幕</option></select></div>
       <div class="setting" id="regionBox" hidden><span id="regionLabel">整个主屏</span>
         <div class="row"><button id="fullScreen" hidden>清除</button><button id="crop" class="outline">框选工作区</button></div>
@@ -211,7 +211,7 @@
           <p id="incrementalNote"></p>
           <div id="continuousBox" hidden>
             <label class="setting" for="continuous">逐句执行<input type="checkbox" id="continuous" autocomplete="off" aria-describedby="continuousNote"></label>
-            <p id="continuousNote">用“然后”“接着”或“then”分隔步骤。你还在说时，应用可以先执行明确的画布操作、屏幕标注和滚动指令。桌面上有风险的步骤总会先问你。已执行的操作不会自动撤销。</p>
+            <p id="continuousNote">用“然后”“接着”或“then”分隔步骤。你还在说时，应用可以先执行明确的屏幕标注和滚动指令。桌面上有风险的步骤总会先问你。已执行的操作不会自动撤销。</p>
             <div id="prelocateBox" hidden>
               <label class="setting" for="prelocate">提前定位屏幕控件<input type="checkbox" id="prelocate" autocomplete="off" aria-describedby="prelocateNote"></label>
               <p id="prelocateNote">打开麦克风时，即使还没说话，也会将所选范围的一张截图发给同一模型，可能产生 API 费用。控件位置在本机缓存约 30 秒。这本身不会点击。</p>
@@ -315,7 +315,7 @@
       </section>
       </div>
       <div class="hubFoot">
-        <button id="hubMore">全部设置</button><button id="hubPractice">练习画布</button><button id="hubQuit">退出 FreeDive</button>
+        <button id="hubMore">全部设置</button><button id="hubQuit">退出 FreeDive</button>
       </div>
       <span class="shore" aria-hidden="true"></span>
     </aside>

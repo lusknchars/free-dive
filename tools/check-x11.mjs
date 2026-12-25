@@ -189,10 +189,17 @@ try {
       document.addEventListener('click', (e) => window.clicked.push(e.target.textContent))
     })
     await page.locator('#allow').click()
-    await wait('error')
-    assert.match(await page.locator('#status').innerText(), /moved|已移动/i)
+    // It looks again and asks again at the new place. A plain wait for a question would see the old one.
+    await page.waitForFunction(
+      () => /place has changed|位置已经变了/.test(document.querySelector('#why').textContent),
+      null,
+      { timeout: 8000 },
+    )
+    await wait('review')
     assert.deepEqual(await notes.evaluate(() => window.clicked), [])
-    console.log('Target moved after review started. No native click delivered')
+    console.log('Target moved after review started. No native click delivered, and a new question came')
+    await page.locator('#deny').click()
+    await wait('idle')
     await notes.evaluate(() => {
       document.querySelector('#decoy').remove()
       document.querySelector('main button').removeAttribute('style')

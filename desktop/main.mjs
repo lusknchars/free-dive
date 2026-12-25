@@ -95,9 +95,8 @@ if (!app.requestSingleInstanceLock({ agent: agentName(process.argv) })) {
 const settingsFile = join(app.getPath('userData'), 'settings.env')
 adoptSettingsFile(settingsFile)
 const base = loadConfig(join(root, '.env'))
-// FreeDive lives in its floating pill. Checks, and people who prefer the big
-// window, can start with that one instead.
-const pillFirst = base.start !== 'window' && !process.argv.includes('--window')
+// FreeDive lives in its floating pill. Only the checks start with the practice window.
+const pillFirst = base.start !== 'window'
 const development = await developmentDecisions(base, app.isPackaged)
 const goalVerifier = createGoalVerifier(base, development)
 const fastProvider = decisionProvider(base, development)
@@ -1493,6 +1492,18 @@ function showProblem(e) {
   send('error', e.message)
 }
 
+// What stops control is said in the pill. If it stops again right after that, the pill
+// cannot work here, and the page for the setup says so.
+let faultAt = -Infinity
+function recover(reason) {
+  const again = performance.now() - faultAt < 10000
+  faultAt = performance.now()
+  closeSession()
+  if (!pillFirst) return send('error', reason)
+  if (again) return showProblem(Error(reason))
+  openPill().then(() => send('error', reason), showProblem)
+}
+
 // The Dock, the menu bar and a second start all bring FreeDive back.
 function wake() {
   clearTimeout(comeback)
@@ -1607,7 +1618,6 @@ const trayActions = {
   show: () => wake(),
   hide: () => (control ? closeSession() : hideAll()),
   settings: () => once(() => send('hub')),
-  practice: () => (win.isVisible() && !control ? win.focus() : send('practice')),
   quit: () => app.quit(),
 }
 // Does it at once when FreeDive is on the screen, else as soon as it is.
@@ -1656,7 +1666,6 @@ function labelTray() {
     { label: zh ? '隐藏' : 'Hide', click: trayActions.hide },
     { type: 'separator' },
     { label: zh ? '设置…' : 'Settings…', click: trayActions.settings },
-    { label: zh ? '练习画布' : 'Practice canvas', click: trayActions.practice },
     { type: 'separator' },
     { label: zh ? '退出 FreeDive' : 'Quit FreeDive', click: trayActions.quit },
   ])
@@ -1714,12 +1723,7 @@ async function configure(options, notify = true) {
             session.takeOver()
           }
         },
-        fault: (reason) => {
-          closeSession()
-          // The big window has room to say what happened.
-          if (pillFirst) win.show()
-          send('error', reason)
-        },
+        fault: recover,
       })
       makePanel()
     } else if (wasDesktop) makeStudio()
@@ -2168,7 +2172,8 @@ function register() {
           try {
             await configure(data)
           } catch (e) {
-            if (pillFirst && !control) win.show() // The page has room to say what is wrong.
+            // The page has room to say what is wrong. It hears it after the new settings.
+            if (pillFirst && !control) showProblem(e)
             throw e
           }
           break
@@ -2228,7 +2233,7 @@ function register() {
           session.forget()
           break
         case 'quit':
-          // Closing the practice window leads back to the pill.
+          // Closing the page for the setup leads back to the pill.
           if (pillFirst && data !== true && !control) await openPill().catch(() => app.quit())
           else app.quit()
           break

@@ -49,6 +49,10 @@ const ordinals =
   'zero first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth'.split(
     ' ',
   )
+const numbers =
+  'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(
+    ' ',
+  )
 function dayNumber(word) {
   if (/^\d+$/.test(word)) return +word
   if (/^[零〇一二两三四五六七八九十]+$/.test(word)) {
@@ -60,19 +64,25 @@ function dayNumber(word) {
     const [tens, ones, ...extra] = digits.split('十')
     return extra.length ? NaN : Number(tens || 1) * 10 + Number(ones || 0)
   }
-  if (word === 'thirtieth') return 30
-  const [base, suffix] = word.split(/[- ]/)
-  if (!suffix) return ordinals.indexOf(base)
-  const digit = ordinals.indexOf(suffix)
+  if (word === 'thirtieth' || word === 'thirty') return 30
+  // "twenty-fourth", and "twenty four" as people say it.
+  const unit = (part) => Math.max(ordinals.indexOf(part), numbers.indexOf(part))
+  const [base, suffix] = word.split(/[- ]+/)
+  if (!suffix) return unit(base)
+  const digit = unit(suffix)
   return digit > 0 && digit < 10 ? ({ twenty: 20, thirty: 30 }[base] ?? NaN) + digit : NaN
 }
+
+// The names of the days, so that "August twenty and" ends after the twenty.
+const units = [...ordinals.slice(1, 10), ...numbers.slice(1, 10)].join('|')
+const days = [...ordinals.slice(1), 'thirtieth', ...numbers.slice(1), 'thirty'].join('|')
 
 // Use the last date in "from 06.14 to 08.24". Validate before applying any of the edit.
 function posterDate(text) {
   const monthPattern = new RegExp(
     '\\b(' +
       months.map((m) => m.slice(0, 3) + '(?:' + m.slice(3) + ')?').join('|') +
-      ')\\.?\\s+(?:the\\s+)?(\\d{1,2}(?:st|nd|rd|th)?|(?:twenty[- ]|thirty[- ])?[a-z]+)\\b',
+      `)\\.?\\s+(?:the\\s+)?(\\d{1,2}(?:st|nd|rd|th)?|(?:twenty|thirty)[- ]+(?:${units})|${days})\\b`,
     'g',
   )
   const normalized = text
@@ -381,10 +391,13 @@ export function installStudio({ onChange = () => {} } = {}) {
       const { chosen } = data.seats
       for (const b of seats) b.setAttribute('aria-pressed', String(chosen.includes(b.dataset.seat)))
       el('studioChosen').textContent = chosen.join('  ') || tr('待选座', 'No seats')
-      el('studioTotal').textContent = '¥ ' + (380 * chosen.length).toLocaleString('en-US')
+      el('studioTotal').textContent = tr(
+        '¥ ' + (380 * chosen.length).toLocaleString('en-US'),
+        '$' + 50 * chosen.length,
+      )
       el('studioClear').disabled = !chosen.length
       status(
-        tr('已选 ' + chosen.length + ' 席 · 模拟票价 ¥380 / 席', chosen.length + ' selected · ¥380 per seat'),
+        tr('已选 ' + chosen.length + ' 席 · 模拟票价 ¥380 / 席', chosen.length + ' selected · $50 per seat'),
       )
     }
   }

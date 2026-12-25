@@ -53,7 +53,7 @@ Install the new version over the old one. Your model connection, settings file a
 | Debian or Ubuntu | Quit FreeDive and install the new `.deb`. |
 | Portable Linux | Quit FreeDive and extract the new archive into a new folder. |
 
-- **FreeDive now starts as the pill.** The big window is one click away: click the logo, then **Practice canvas**. To open it at every start, add `FREEDIVE_START=window` to your [settings file](#settings-file).
+- **FreeDive now starts as the pill.** The big window with the practice canvas is no longer in the app. Its exercises are on the [practice page](https://lusknchars.github.io/free-dive/free-dive.html), which runs in any browser.
 - **You still approve every click** and everything FreeDive types, until you turn on [one yes for a whole list](getting-started.md#lists), [Ask only before risky steps](getting-started.md#alone) or [hands-free](getting-started.md#hands-free). **Control+Space** now puts the cursor into the pill, and **Esc** twice puts the pill away.
 - **On a Mac, permissions may need a new switch.** They belong to one exact copy of the app. If FreeDive asks for Accessibility or Screen Recording although it is already on, turn it off and on again in **System Settings → Privacy & Security**. If that does not help, remove FreeDive from that list with the minus button and let it ask again. macOS may also ask for your login password once, so that the new version can read your saved model key.
 - **AI apps need a restart** to get the new tools. A setup with `FREEDIVE_MCP_PORT` and `FREEDIVE_MCP_TOKEN` keeps working, and the names of the old tools are the same. New setups need only [one line](mcp.md#one-line).
@@ -147,8 +147,6 @@ Installed copies of FreeDive read optional settings from `settings.env` in the a
 Write one setting per line and restart FreeDive afterwards. Only `FREEDIVE_` settings are read from this file. Add model keys in the app instead (click the logo, then **Add**), where system encryption can protect them. A variable set when the app is launched takes priority over the file.
 
 ```sh
-# Open the big practice window at start instead of the pill.
-FREEDIVE_START=window
 # Use Ctrl+Shift+K (Command+Shift+K on a Mac) to put the cursor into the pill.
 FREEDIVE_SHORTCUT=CommandOrControl+Shift+K
 # Turn off the voice shortcut.
@@ -170,11 +168,11 @@ The **System & permission check** shows which shortcuts are active, or says when
 
 ## Linux on Wayland
 
-FreeDive controls Linux desktops through X11. Wayland, the default on most new distributions, does not let one app move the pointer or press keys in other apps' windows. FreeDive therefore refuses to control a Wayland desktop instead of sending input that would only reach some windows. The practice window opens there instead of the pill and says why, and AI apps get the same answer. The practice canvas and offline speech still work.
+FreeDive controls Linux desktops through X11. Wayland, the default on most new distributions, does not let one app move the pointer or press keys in other apps' windows. FreeDive therefore refuses to control a Wayland desktop instead of sending input that would only reach some windows. A window opens there instead of the pill and says why, and AI apps get the same answer.
 
 To check your session, run `echo $XDG_SESSION_TYPE` in a terminal. It prints `x11` or `wayland`.
 
-To control the desktop, sign out and pick an X11 session on the login screen if one is offered. It is usually listed as **Xorg** or **X11**, for example **Plasma (X11)**. Recent GNOME releases no longer include an X11 session. On those systems, use the practice canvas, or a desktop that runs on X11, such as Xfce, MATE or Cinnamon.
+To control the desktop, sign out and pick an X11 session on the login screen if one is offered. It is usually listed as **Xorg** or **X11**, for example **Plasma (X11)**. Recent GNOME releases no longer include an X11 session. On those systems, use a desktop that runs on X11, such as Xfce, MATE or Cinnamon.
 
 ## Optional speech pack
 

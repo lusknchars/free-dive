@@ -16,7 +16,7 @@ Before a release, the [release workflow](../.github/workflows/release.yml) runs 
 | --- | --- |
 | `npm test` | Validation, cancellation, replay protection, provider isolation, OCR, incremental speech and visual checks |
 | `npm run build:demo` | Rebuilds the standalone HTML under out/. Add `-- --docs` to refresh the three README downloads. |
-| `npx playwright-core install chromium` and `npm run test:ui` | English and Chinese, desktop and narrow screens, the dark look on a computer set to light, the pill and its card, hands-free, guide mode and takeover |
+| `npx playwright-core install chromium` and `npm run test:ui` | English and Chinese, desktop and narrow screens, the dark look on a computer set to light, the pill and its card, the page for the setup, hands-free, guide mode and takeover |
 | `node tools/build-mcp.mjs` | Builds the two [MCP](mcp.md) packages under out/ and starts the finished server once, away from the checkout. |
 | `npm run test:moon` | With commands in Mandarin and in English, apply all three poster edits with one command, reset the scene, change seats and check music and session isolation. |
 | `FREEDIVE_POSTER_WAV=/path/to/poster.wav npm run test:moon` | With the local pack installed, play a 16 kHz mono WAV through a virtual microphone. Start with 1.25 seconds of silence, say “把海报底色换成奶油黄，日期改到八月二十四日，把贴纸贴到唱片上”, then leave 3 seconds of silence. Check the resulting date, sticker and color. |
@@ -30,7 +30,7 @@ Before a release, the [release workflow](../.github/workflows/release.yml) runs 
 | `FREEDIVE_TEST_MODEL=1 npm run test:desktop` | Add a billable model decision and verification using the canvas. |
 | `FREEDIVE_TEST_MODEL=1 node tools/benchmark.mjs 5` | Run the two-provider [latency test](benchmark.md). |
 
-The Mac UI checks use a temporary profile and the test Keychain flag. A separate unit test verifies zero Keychain probes on normal startup, on initial inspection of a locked record and when applying temporary settings. System Keychain persistence and real microphone capture require separate manual checks. The macOS tests use the practice canvas only.
+The Mac UI checks use a temporary profile and the test Keychain flag. A separate unit test verifies zero Keychain probes on normal startup, on initial inspection of a locked record and when applying temporary settings. System Keychain persistence and real microphone capture require separate manual checks. The macOS tests use the practice canvas only. The app does not show this canvas to people. The tests get it by starting FreeDive with `FREEDIVE_START=window`.
 
 For the native test, install Xvfb, xauth, xdotool, libXtst and a compositor. Use a dedicated empty display. Never run this against a person's desktop. It moves the actual pointer, writes into a test window and exercises the clipboard.
 
@@ -44,7 +44,7 @@ Enabling `FREEDIVE_TEST_MODEL=1` for that test additionally sends the **entire v
 
 ## Try the installers
 
-[tools/check-installed.mjs](../tools/check-installed.mjs) installs a finished build the way a person does and then uses it with real mouse clicks. It closes the first card, starts the MCP server with the one line from the README and clicks **Not now** and **Allow** when FreeDive asks about the AI app. On Windows and Linux the AI app then writes a note in a text editor and saves it. After that, with [one yes for a whole list](getting-started.md#lists) turned on, it sends five steps at once: four of them run after one click on **Approve all**, and the click on “Send” still has to ask. Then it turns on [Ask only before risky steps](getting-started.md#alone) and sends the steps one by one: only the first one and “Send” may ask. One of the two Windows machines has no Tesseract, and there every step has to ask with either switch. On Windows the installer also has to replace a FreeDive that is still open. On Linux the check also makes sure that a Wayland session gets a clear answer, and on a Mac that a missing permission does.
+[tools/check-installed.mjs](../tools/check-installed.mjs) installs a finished build the way a person does and then uses it with real mouse clicks. It closes the first card, opens the page for the setup and goes back to the pill, starts the MCP server with the one line from the README and clicks **Not now** and **Allow** when FreeDive asks about the AI app. On Windows and Linux the AI app then writes a note in a text editor and saves it. After that, with [one yes for a whole list](getting-started.md#lists) turned on, it sends five steps at once: four of them run after one click on **Approve all**, and the click on “Send” still has to ask. Then it turns on [Ask only before risky steps](getting-started.md#alone) and sends the steps one by one: only the first one and “Send” may ask. One of the two Windows machines has no Tesseract, and there every step has to ask with either switch. On Windows the installer also has to replace a FreeDive that is still open. On Linux the check also makes sure that a Wayland session gets a clear answer, and on a Mac that a missing permission does.
 
 **Never run it on a computer that someone uses.** It installs FreeDive, moves the real pointer and types, so it only starts with `CI=1`. The release workflow runs it on machines that are thrown away afterwards. Start that by hand to try a branch without publishing anything:
 

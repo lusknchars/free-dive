@@ -204,6 +204,7 @@ try {
           if (op === 'openPill' || op === 'openWindow') window.before = getComputedStyle(document.body).opacity
           if (op === 'openPill') window.receive('configured', { ...settings, desktop: true })
           if (op === 'openWindow') return caps
+          if (op === 'configure' && window.broken) throw Error(window.broken)
           if (op === 'approveList' || op === 'onlyRisky') return data ? window.lacks : ''
           if (op === 'mic') return data ? 16000 : window.receive('endMic')
           if (op === 'installVoice') return { voice: window.download }
@@ -251,6 +252,49 @@ try {
     await page.locator('#launch').waitFor()
     assert.deepEqual(await both(), ['0', '1'], 'nothing before the large window')
     console.log('nothing squeezed OK')
+    await page.close()
+  }
+  // The large window of the app has the page for the setup, and nothing to practise on.
+  const checkSetup = async () => {
+    const { page, emit } = await openPill()
+    const $ = (selector) => page.locator(selector)
+    const take = async (name) => {
+      const folder = process.env.FREEDIVE_SCREENSHOTS
+      if (folder) await page.screenshot({ path: folder + '/' + name + '.png' })
+    }
+    const inView = (e) => {
+      const { x, y, width, height } = e.getBoundingClientRect()
+      return document.elementFromPoint(x + width / 2, y + height / 2) === e
+    }
+    await emit('hub')
+    await $('#hub').waitFor()
+    assert.deepEqual(await $('.hubFoot button').allInnerTexts(), ['All settings', 'Quit FreeDive'])
+    await take('setup-card')
+    await $('#hubUse').click()
+    await $('#hubOther').click()
+    await page.setViewportSize({ width: 1120, height: 820 })
+    await $('#launch').waitFor()
+    for (const gone of ['.poster', '#launchPractice', '#home', '#hub'])
+      assert.equal(await $(gone).isVisible(), false, gone)
+    await take('setup-page')
+    // What goes wrong is said here, in view.
+    const reason = $('#launchError')
+    await emit('error', '无法监测本机输入，已停止控制')
+    await reason.waitFor()
+    assert.equal(await reason.innerText(), 'Could not watch local input. Desktop control stopped.')
+    assert(await reason.evaluate(inView), 'The problem is not in view')
+    await take('setup-problem')
+    await $('#launchSettings').click()
+    await $('#settings').waitFor()
+    assert.equal(await $('#targetBox').isVisible(), false)
+    assert.equal(await $('#target').inputValue(), 'desktop')
+    await take('setup-settings')
+    await page.evaluate(() => (window.broken = '无法连接 X11 显示器'))
+    await $('#apply').click()
+    await $('#settings').waitFor({ state: 'hidden' })
+    assert.equal(await reason.innerText(), 'Could not connect to the X11 display.')
+    assert(await reason.evaluate(inView), 'The problem is not in view')
+    console.log('setup OK')
     await page.close()
   }
   const checkClicks = async () => {
@@ -730,6 +774,7 @@ try {
     checkDark,
     checkReason,
     checkBlank,
+    checkSetup,
     checkClicks,
     checkList,
     () => checkAlone('en'),

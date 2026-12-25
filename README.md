@@ -156,10 +156,7 @@ Checked on December 23, 2026, on OpenAI's public pages. A dash means no, or not 
 FreeDive started from version 0.4.0. Open Skydive has published newer versions since then.
 
 - **A pill instead of windows.** FreeDive sits at the bottom of the screen and grows only while you use it. It shows your voice, each step and the question before a click. The first start needs no choices.
-- **Dark look.** The pill, its card and the practice window are always dark, whatever your computer is set to. The pill stands out on any wallpaper.
-
-  <img src="docs/media/dark.jpg" width="720" alt="The practice window of FreeDive with a picture made of small coloured squares">
-
+- **Dark look.** The pill and its card are always dark, whatever your computer is set to. The pill stands out on any wallpaper.
 - **Smoother voice control of everyday apps.** Found while recording the Writer demo:
   - **Menu items under the pointer.** Hovering a menu item changes its colors, and the OCR check before the click could no longer read it. FreeDive now re-reads that one spot, enlarged and in grayscale.
   - **Shortcuts that open a window.** In “press control S, then type rooftop party”, the typing was refused because the Save dialog took focus. FreeDive now waits for focus to settle after a shortcut and types into the new dialog.
@@ -207,7 +204,7 @@ Get the file for your computer from the [Releases page](https://github.com/luskn
 | Linux · x64 | `free-dive_<version>_amd64.deb` or `free-dive-linux-x64.tar.gz` | Debian and Ubuntu package, or portable archive for other distributions. |
 | Linux · Arm64 | `free-dive_<version>_arm64.deb` or `free-dive-linux-arm64.tar.gz` | Same, for Raspberry Pi 5 and Arm laptops. |
 
-Desktop control needs X11 on Linux. On Wayland, use the practice canvas or [switch to an X11 session](docs/packaging.md#linux-on-wayland). Shortcuts, OCR language and other options go in an optional [settings file](docs/packaging.md#settings-file). Control on macOS and Windows is still experimental, so check each step before you approve it. **Guide only** in the settings draws on the screen and never clicks. [Installation, updates, checksums and what we tested](docs/packaging.md)
+Desktop control needs X11 on Linux. On Wayland, [switch to an X11 session](docs/packaging.md#linux-on-wayland). Shortcuts, OCR language and other options go in an optional [settings file](docs/packaging.md#settings-file). Control on macOS and Windows is still experimental, so check each step before you approve it. **Guide only** in the settings draws on the screen and never clicks. [Installation, updates, checksums and what we tested](docs/packaging.md)
 
 <a id="local"></a>
 

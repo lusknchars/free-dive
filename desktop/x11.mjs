@@ -53,7 +53,7 @@ const SLOW_PASTE = 600
 
 function x11Api() {
   if (!process.env.DISPLAY || process.env.XDG_SESSION_TYPE === 'wayland')
-    throw Error('桌面控制需要 X11 会话。请注销，若登录界面有 X11（Xorg）选项请选择它，或改用 Xfce 等桌面。练习画布在这里也能用。')
+    throw Error('桌面控制需要 X11 会话。请注销，若登录界面有 X11（Xorg）选项请选择它，或改用 Xfce 等桌面。')
   const koffi = createRequire(import.meta.url)('koffi')
   const x = koffi.load('libX11.so.6')
   const test = koffi.load('libXtst.so.6')

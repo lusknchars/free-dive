@@ -64,13 +64,13 @@ function say(id, text, error = false) {
 }
 
 export function createHub(options) {
-  const { call, state, changed, connected, install, settings, practice, approveLists, workAlone, handsFree } = options
+  const { call, state, changed, connected, install, settings, setup, approveLists, workAlone, handsFree } = options
   const card = $('hub')
   let agents = null // What the main process knows about the AI apps.
   let editing = false // The field for a key is open.
   let busy = false
   let usesLists = false
-  // Someone who knows the big window should hear where it went.
+  // Someone who knows the large window of older versions hears that this is all.
   let moved = false
 
   // --- Speech ---
@@ -259,7 +259,7 @@ export function createHub(options) {
     if (card.hidden) return
     const now = state()
     $('hubHint').textContent = moved
-      ? t('FreeDive 现在就在这个小条里。点击它，然后说话或打字。原来的窗口在“练习画布”里。')
+      ? t('FreeDive 现在就在这个小条里。点击它，然后说话或打字。')
       : t(now.free ? '说“FreeDive，向下滚动”。随时可以说“停”。' : '点击小条，说出你想做的事，或直接打字。')
     showVoice(now)
     showModel(now)
@@ -315,8 +315,7 @@ export function createHub(options) {
   for (const id of ['hubAloneHelp', 'hubListHelp'])
     $(id).onclick = () => call('openHelp', en ? 'lists' : 'listsZh').catch(() => {})
   $('hubMore').onclick = () => settings()
-  $('hubPractice').onclick = () => practice(false)
-  $('hubOther').onclick = () => practice(true)
+  $('hubOther').onclick = () => setup()
   $('hubQuit').onclick = () => call('quit', true)
   return {
     get shown() {

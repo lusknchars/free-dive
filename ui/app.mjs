@@ -492,7 +492,9 @@ function configure(settings) {
   closeSettings()
   if (!cfg.desktop) hub?.close()
   render({ phase: 'idle' })
-  if (cfg.desktop || leaving) launch?.show(leaving && desktopFromLaunch && cfg.mode === 'local')
+  // With the pill first, the window has only the page for the setup.
+  if (cfg.desktop || leaving)
+    launch?.show(leaving && (!!caps.pillFirst || (desktopFromLaunch && cfg.mode === 'local')))
   // The floating pill rests until somebody needs it.
   if ($('launch').hidden && !cfg.desktop) field.focus({ preventScroll: true })
   pill.sync()
@@ -655,7 +657,7 @@ function notice() {
   if (desktop && mode === 'local' && $('guide').checked) $('apply').textContent = t('启用桌面标注')
 }
 
-function showSettings(desktop = cfg.desktop) {
+function showSettings(desktop = cfg.desktop || !!caps.pillFirst) {
   if (settingsOpen) return closeSettings()
   hub?.close()
   call('pause')
@@ -666,6 +668,7 @@ function showSettings(desktop = cfg.desktop) {
   $('advanced').open = $('launch').hidden && !cfg.desktop
   $('settings').hidden = false
   $('target').value = desktop ? 'desktop' : 'lab'
+  $('targetBox').hidden = !!caps.pillFirst
   region = cfg.region ?? null
   $('mode').value = modeChoice(cfg)
   const profile = visionProfile($('mode').value)
@@ -851,9 +854,6 @@ function event(op, data) {
         hub.open()
       }
       break
-    case 'practice':
-      openWindow().catch(report)
-      break
     case 'error':
       blank(false)
       // What fails at once is not tried again and again.
@@ -948,12 +948,13 @@ const toPill = () =>
     brain: preferredBrain(),
     vision: localStorage.getItem('brain') !== null && localStorage.getItem('launchPath') !== 'none',
   })
-async function openWindow(home = false) {
+// The page for the setup. The pill is not on the screen meanwhile.
+async function openWindow() {
   blank(true)
   try {
     caps = await call('openWindow')
     configure(caps.settings)
-    launch?.show(home)
+    launch?.show(true)
   } finally {
     blank(false)
   }
@@ -963,6 +964,7 @@ function launchProblem(message) {
   blank(false)
   $('launchError').textContent = connectionMessage(message)
   $('launchError').hidden = false
+  $('launchError').scrollIntoView({ block: 'nearest' })
 }
 
 // Two frames later the page is on the screen. A hidden window has no frames.
@@ -1277,7 +1279,7 @@ if (native) {
     connected,
     install: installVoice,
     settings: () => showSettings(),
-    practice: (home) => openWindow(home).catch(report),
+    setup: () => openWindow().catch(report),
     approveLists,
     workAlone,
     handsFree,
@@ -1290,7 +1292,7 @@ if (native) {
 }
 refreshModels()
 if (native) {
-  launch.show(!caps.settings.desktop && caps.start !== 'pill')
+  launch.show(!caps.settings.desktop)
   if (caps.settings.mode !== 'local' || caps.settings.desktop) configure(caps.settings)
   $('provider').onchange = () => {
     const provider = $('provider').value
@@ -1582,14 +1584,11 @@ $('apply').onclick = async () => {
       verifyGoal,
       incremental: !verifyGoal && !$('incrementalBox').hidden && $('incremental').checked,
     })
-    if (!$('launch').hidden && !cfg.desktop) launch.show(false)
+    if (!$('launch').hidden && !cfg.desktop && !caps.pillFirst) launch.show(false)
   } catch (e) {
     closeSettings()
     if ($('launch').hidden) report(e)
-    else {
-      $('launchError').textContent = t(e.message)
-      $('launchError').hidden = false
-    }
+    else launchProblem(e.message)
   } finally {
     $('apply').disabled = false
   }

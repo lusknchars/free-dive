@@ -108,9 +108,9 @@ Read the list, then click **Approve all** or **Cancel**. Such a list comes from 
 - If your computer is set to a language with letters of its own, such as Chinese, Russian or Arabic, name that language in the [settings file](packaging.md#settings-file) with `FREEDIVE_OCR_LANG`, for example `FREEDIVE_OCR_LANG=eng+rus`. Until then, FreeDive asks before each step.
 - Your own AI model looks at the screen again after a step or two, so it still asks more often. For that, there is [Ask only before risky steps](#alone). While that one is on, this option is hidden, because it is not needed.
 
-## 2. Edit a poster offline
+## 2. Edit a poster in your browser
 
-**No account, key, speech pack or desktop permissions needed.** Click the logo, then **Practice canvas**. The [standalone HTML](free-dive.html?raw=true) has the same exercises for a browser.
+**No account, key, speech pack or desktop permissions needed.** Open the [practice page](https://lusknchars.github.io/free-dive/free-dive.html) in your browser. There is nothing to install. You can also [download it as one file](free-dive.html?raw=true).
 
 Open **♫ Moon Beat → Poster**, paste this command and press Enter.
 
@@ -118,7 +118,7 @@ Open **♫ Moon Beat → Poster**, paste this command and press Enter.
 Make the poster butter yellow, move the date to August 24, and put the sticker on the record
 ```
 
-Check the yellow background, **08.24** and the sticker. **Export** saves an editable `.excalidraw` file. Click **×** to return to the canvas, and close the window to get back to the pill. This exercise uses local rules. [Three more things to try](moon-beat/README.md)
+Check the yellow background, **08.24** and the sticker. **Export** saves an editable `.excalidraw` file. Click **×** to return to the canvas. This exercise uses local rules. [Three more things to try](moon-beat/README.md)
 
 ## 3. Find a departure time without an API key
 
@@ -151,7 +151,7 @@ During a task, say “Revise: keep the title but use the evening slot.” A reco
 <details>
 <summary>Optional goal checks for DeepSeek Flash text mode</summary>
 
-When goal checks are enabled, the app can verify favorite, unfavorite and reset actions locally on the practice canvas. For other tasks the verifier evaluates the goal against current OCR text or canvas state while the planner prepares the next step. The planner continues on timeout or insufficient evidence. Checks are off by default. Enabling them uses Valen unless you configure `FREEDIVE_GOAL_DECIDER=jev` and `TYPESAFE_API_KEY`. In the practice window, start a correction with `Revise:` while a task is active or paused.
+When goal checks are enabled, the verifier evaluates the goal against current OCR text while the planner prepares the next step. The planner continues on timeout or insufficient evidence. Checks are off by default. Enabling them uses Valen unless you configure `FREEDIVE_GOAL_DECIDER=jev` and `TYPESAFE_API_KEY`.
 
 </details>
 
@@ -190,7 +190,7 @@ With a model connected, scrolling can start while you are still finishing “Scr
 
 ## Troubleshooting
 
-- **A window won't respond.** macOS requires Accessibility and Screen Recording under Privacy & Security. Use a non-elevated window on Windows. Linux needs an X11 session, libX11 and libXtst. On Wayland, use the practice canvas or [switch to X11](packaging.md#linux-on-wayland).
+- **A window won't respond.** macOS requires Accessibility and Screen Recording under Privacy & Security. Use a non-elevated window on Windows. Linux needs an X11 session, libX11 and libXtst. On Wayland, [switch to X11](packaging.md#linux-on-wayland).
 - **On Linux, FreeDive says that typing would lose what you copied.** It types through the clipboard there and puts copied text back afterwards. A picture, files or part of a document would be lost, so it stops first. Copy some plain text, then try again.
 - **A shortcut does nothing.** Another app or input method may own it. Click the logo, then **All settings → System & permission check** to see the active keys, and [choose your own](packaging.md#shortcuts).
 - **The connection fails.** Check network access, key, quota and model permissions. A successful test only verifies a text response.

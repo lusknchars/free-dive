@@ -147,7 +147,7 @@ function checkPlatformPermissions(platform, env, systemPreferences) {
             : wayland
               ? 'Wayland only (no X11 DISPLAY)'
               : 'no DISPLAY set',
-        fix: ok ? '' : 'Desktop control requires an X11 session; practice canvas works on Wayland.',
+        fix: ok ? '' : 'Desktop control requires an X11 session.',
       },
     ]
   }

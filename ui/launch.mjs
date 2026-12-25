@@ -274,6 +274,7 @@ export function createLaunch({ call, connected, settings, practice, agents, only
     ])
       $(id).disabled = busy
     $('launchChange').textContent = editing ? t('取消') : t('换一个')
+    $('launchPractice').hidden = !!caps.pillFirst
     if (!voiceState) return
     const loading = voiceState === 'loading'
     const failed = voiceState === 'failed'

@@ -50,7 +50,7 @@ function setup() {
     destroy = () => (this.gone = true)
   }
   const actions = {}
-  for (const id of ['show', 'hide', 'settings', 'practice', 'quit']) actions[id] = () => done.push(id)
+  for (const id of ['show', 'hide', 'settings', 'quit']) actions[id] = () => done.push(id)
   const card = createMenuCard({
     BrowserWindow,
     ipcMain,
@@ -111,7 +111,7 @@ test('the card has the same entries as the system menu', () => {
   const page = readFileSync(new URL('../ui/menu.mjs', import.meta.url), 'utf8')
   const main = readFileSync(new URL('../desktop/main.mjs', import.meta.url), 'utf8')
   const entries = [...page.matchAll(/^  \['(\w+)', '([^']+)'\]/gm)].map((m) => [m[1], m[2]])
-  assert.equal(entries.length, 5)
+  assert.equal(entries.length, 4)
   const system = [...main.matchAll(/label: zh \? '([^']+)' : '[^']+', click: trayActions\.(\w+)/g)].map((m) => [m[2], m[1]])
   assert.deepEqual(entries, system)
 })

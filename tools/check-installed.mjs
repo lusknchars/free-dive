@@ -139,30 +139,43 @@ async function open(program, folder, args = [], more = {}) {
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   scale = await app.evaluate(({ screen }) => screen.getPrimaryDisplay().scaleFactor)
-  const place = async (selector, inset) => {
+  // Where something of the page is on the screen.
+  const area = async (selector) => {
     const box = await page.locator(selector).boundingBox()
     const { x, y } = await (await app.browserWindow(page)).evaluate((win) => win.getBounds())
-    return { x: Math.round(x + box.x + (inset ?? box.width / 2)), y: Math.round(y + box.y + box.height / 2) }
+    return { ...box, x: x + box.x, y: y + box.y }
   }
-  // The page can be ahead of the screen, above all at the first start. People click what they
-  // see, so this waits until the free edge of a card has its grey on the screen.
-  const seen = async (selector) => {
+  const place = async (selector, inset) => {
+    const { x, y, width, height } = await area(selector)
+    return { x: Math.round(x + (inset ?? width / 2)), y: Math.round(y + height / 2) }
+  }
+  // The page can be ahead of the screen, above all at the first start. People click what they see,
+  // so this waits until a card has its grey at the free edge and its title in light letters.
+  const seen = async (card, title) => {
     const from = performance.now()
-    const at = { ...(await place(selector, 10)), path: join(work, 'now.png') }
-    const colour = ({ nativeImage, screen }, { path, x, y }) => {
+    const look = ({ nativeImage, screen }, { path, edge, title }) => {
       const image = nativeImage.createFromPath(path)
       const { width } = image.getSize()
+      const pixels = image.toBitmap()
       const factor = width / screen.getPrimaryDisplay().bounds.width
-      const start = (Math.round(y * factor) * width + Math.round(x * factor)) * 4
-      return [...image.toBitmap().subarray(start, start + 3)]
+      const colour = (x, y) => {
+        const start = (Math.round(y * factor) * width + Math.round(x * factor)) * 4
+        return [0, 1, 2].map((i) => pixels[start + i] ?? 0)
+      }
+      let lightest = 0
+      for (let y = title.y; y < title.y + title.height; y++)
+        for (let x = title.x; x < title.x + title.width; x++)
+          lightest = Math.max(lightest, Math.min(...colour(x, y)))
+      return { edge: colour(edge.x, edge.y), lightest }
     }
-    const grey = async () => {
+    const drawn = async () => {
+      const at = { path: join(work, 'now.png'), edge: await place(card, 10), title: await area(title) }
       await shoot(at.path)
-      const found = await app.evaluate(colour, at)
-      return found.length === 3 && found.every((value) => Math.abs(value - 0x1c) < 10)
+      const { edge, lightest } = await app.evaluate(look, at)
+      return edge.every((value) => Math.abs(value - 0x1c) < 10) && lightest > 0xa0
     }
-    await until(selector + ' on the screen', grey, 30_000)
-    say(`${selector} is on the screen, ${Math.round(performance.now() - from)} ms after the page has opened it`)
+    await until(card + ' on the screen', drawn, 30_000)
+    say(`${card} is on the screen, ${Math.round(performance.now() - from)} ms after the page has opened it`)
   }
   const press = async (selector) => {
     await page.locator(selector).scrollIntoViewIfNeeded()
@@ -274,7 +287,7 @@ async function firstStart(program) {
   const { page, place, seen, middle, close } = await open(program, join(work, 'first'))
   await page.waitForSelector('body.desktop #hub:not([hidden])')
   await point(middle)
-  await seen('#hub')
+  await seen('#hub', '#hubTitle')
   await picture('first-start')
   await point(await place('#hubClose'), true)
   await page.waitForSelector('#hub', { state: 'hidden' })
@@ -285,6 +298,29 @@ async function firstStart(program) {
   await point(await place('#config'))
   await pause(800)
   await picture('pill-under-the-pointer')
+  await close()
+}
+
+// --- The page for the setup: the only large window, and one click back to the pill ---
+
+async function setupPage(program) {
+  const { page, seen, press, close } = await open(program, join(work, 'setup'))
+  await page.waitForSelector('body.desktop #hub:not([hidden])')
+  await seen('#hub', '#hubTitle')
+  assert.deepEqual(await page.locator('.hubFoot button').allInnerTexts(), ['All settings', 'Quit FreeDive'])
+  await press('#hubUse')
+  await pause(300)
+  await press('#hubOther')
+  await page.waitForSelector('#launch:not([hidden])')
+  await seen('#launch', '#launchTitle')
+  await pause(800)
+  for (const gone of ['.poster', '#launchPractice']) assert.equal(await page.locator(gone).isVisible(), false, gone)
+  await picture('setup-page')
+  await press('#quit')
+  await page.waitForSelector('body.desktop')
+  await pause(800)
+  await picture('back-to-the-pill')
+  say('the page for the setup has no practice in it, and closing it brings the pill back')
   await close()
 }
 
@@ -728,6 +764,7 @@ try {
   const program = await install()
   await publish()
   await firstStart(program)
+  await setupPage(program)
   await allow(await refuse(program))
   await quit()
   // Only a person can turn on Accessibility on a Mac.

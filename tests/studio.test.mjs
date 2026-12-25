@@ -35,9 +35,16 @@ test('Moon Beat poster applies a whole utterance and understands dates in both l
     '海报换成奶油黄，日期从六月十四日换到八月二十四号，贴上贴纸',
     'Make the poster butter yellow, change the date from 06.14 to 08.24 and put the sticker on the record',
     'Move the poster date to August twenty-fourth, use butter yellow and add the sticker',
+    'Make the poster butter yellow. Change the date to August twenty four, and put the sticker on the record',
   ])
     assert.deepEqual(studioPlan('music', text), target)
   assert.equal(studioPlan('poster', 'Change the date to December 17th').patch.date, '12.17')
+  const spoken = (day) => studioPlan('poster', `Change the date to ${day} and put the sticker on`)?.patch.date
+  assert.deepEqual(
+    ['August twenty', 'August the twenty fourth', 'June four', 'December thirty one', 'May third'].map(spoken),
+    ['08.20', '08.24', '06.04', '12.31', '05.03'],
+  )
+  assert.equal(spoken('February thirty'), undefined)
   assert.equal(studioPlan('poster', '改到十一月二十八号').patch.date, '11.28')
   assert.equal(studioPlan('poster', '海报改成粉色，日期改到2月30日'), null)
   assert.equal(studioPlan('poster', '<script>alert(1)</script>'), null)
