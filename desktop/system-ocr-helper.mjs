@@ -26,14 +26,22 @@ async function handle({ type, id, bytes, language } = {}) {
   try {
     reader ??= await open()
     if (type === 'warm') {
-      reader.warm()
+      await reader.warm()
       return port.postMessage({ ready: true })
     }
     if (type === 'reads') return port.postMessage({ id, table: reader.reads(language) })
-    if (type !== 'read' || !waiting.delete(id)) return
-    port.postMessage({ id, table: await reader.read(bytes.pixels ? bytes : Buffer.from(bytes), language) })
+    if (type !== 'read' || !waiting.has(id)) return
+    // A slow Mac needs seconds for a screen. Nobody shall wait for one that is out of date.
+    const wanted = () => {
+      if (waiting.has(id)) port.postMessage({ id, busy: true })
+      return waiting.has(id)
+    }
+    const table = await reader.read(bytes.pixels ? bytes : Buffer.from(bytes), language, wanted)
+    if (waiting.has(id)) port.postMessage({ id, table })
   } catch (error) {
     // A missing library will not appear while FreeDive is open.
     port.postMessage({ id, unavailable: !reader, error: String(error?.message ?? error) })
+  } finally {
+    waiting.delete(id)
   }
 }

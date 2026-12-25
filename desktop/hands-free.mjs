@@ -210,10 +210,11 @@ export class HandsFree {
     // nothing else is going on. A pause can have cut them: "press control … S".
     const { start } = phrase
     const whole = start ? rejoin(start.text, said) : said
-    const next = whole.replace(/^(?:(?:and )?then\b[,.]?\s*|然后[，,]?|接着[，,]?)/i, '')
+    // "Then" is often heard as "than".
+    const next = whole.replace(/^(?:(?:(?:and|so) )?th[ae]n\b[,.]?\s*|然后[，,]?|接着[，,]?)/i, '')
     // "Then press enter" goes on from what came before. If that was dropped or has failed,
     // nobody knows what Enter would do now.
-    const torn = /^(?:(?:and|then)\b|然后|接着)/i.test(said) && phrase.at - this.lost < PAUSE
+    const torn = /^(?:(?:and|th[ae]n|so th[ae]n)\b|然后|接着)/i.test(said) && phrase.at - this.lost < PAUSE
     const free = (start ? start.free : phrase.awake && !torn) && (!this.host.busy() || this.host.quick())
     // "Then tight …" is how "then type …" can be heard. Without "then" it is only talk.
     const talk = next === whole ? /^(?:type,? of|typed|types|tight)\b/i : /^type,? of\b/i

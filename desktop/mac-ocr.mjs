@@ -187,26 +187,29 @@ export function openMacOcr() {
     }
   }
 
-  function read(given, language = 'eng') {
+  // `wanted` is asked after each part. Without it the rest of a picture is left out.
+  async function read(given, language = 'eng', wanted = () => true) {
     const codes = languageCodes(language, supported)
     if (!codes) return null
-    return pooled(() => {
-      const picture = open(given)
-      const { width, height, image } = picture
-      try {
-        const read = partsOf(width, height).map((part) => ({ part, lines: linesIn(image, part, codes) }))
-        const lines = joinParts(read, width, height)
-        return toTsv(
-          lines.flatMap((words) => separateWords(words, picture)),
-          width,
-          height,
-        )
-      } finally {
-        picture.done()
+    const picture = pooled(() => open(given))
+    const { width, height, image } = picture
+    try {
+      const read = []
+      for (const part of partsOf(width, height)) {
+        read.push({ part, lines: pooled(() => linesIn(image, part, codes)) })
+        await new Promise(setImmediate) // Lets a message come through.
+        if (!wanted()) return null
       }
-    })
+      return toTsv(
+        joinParts(read, width, height).flatMap((words) => separateWords(words, picture)),
+        width,
+        height,
+      )
+    } finally {
+      picture.done()
+    }
   }
 
   const reads = (language) => !!languageCodes(language, supported)
-  return { read, reads, supported, warm: () => void read(sample) }
+  return { read, reads, supported, warm: () => read(sample) }
 }

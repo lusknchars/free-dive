@@ -263,6 +263,39 @@ test('a helper that fails gets a successor, and a minute of rest when that fails
   assert.equal(await broken.read(Buffer.from('e'), signal, 'eng'), null)
 })
 
+test('a slow Mac has all the time it needs, as long as its reader gives a sign of life', async (t) => {
+  const pass = clock(t)
+  const { children, start } = helper()
+  const ocr = new SystemOcr(start)
+  const answers = []
+  const read = (name) => ocr.read(Buffer.from(name), signal, 'eng').then((table) => answers.push(table))
+  read('a')
+  read('b')
+  for (let part = 0; part < 6; part++) {
+    await pass(3900)
+    children[0].emit('message', { id: 1, busy: true })
+  }
+  await pass(3900)
+  assert.deepEqual(answers, [])
+  // The time for the next picture begins when the one before it is done.
+  children[0].emit('message', { id: 1, table: 'a' })
+  await pass(3900)
+  assert.deepEqual(answers, ['a'])
+  children[0].emit('message', { id: 2, table: 'b' })
+  await pass(10000)
+  assert.deepEqual(answers, ['a', 'b'])
+  assert.equal(children.length, 1)
+  assert.equal(children[0].killed, undefined)
+
+  // One that has gone silent gets no more time, whoever else asks it.
+  read('c')
+  await pass(3000)
+  read('d')
+  await pass(1000)
+  assert.deepEqual(answers.slice(2), [null, null])
+  assert.equal(children[0].killed, true)
+})
+
 test('the screen and the strip are read by the system, and by Tesseract when it cannot', async () => {
   const image = 'data:image/jpeg;base64,' + Buffer.from('screen').toString('base64')
   const table = toTsv([[word('Save', 100, 40)]], 400, 40)
@@ -429,4 +462,11 @@ test('a Mac reads a real picture with nothing installed', { skip: process.platfo
   assert.deepEqual(readBoxes(await ocr.read({ pixels, width, height }, signal, 'eng')), [])
   assert.equal(await ocr.read({ pixels, width, height: 300 }, signal, 'eng'), null)
   assert.equal(ocr.usable(), true)
+
+  // A look that nobody needs any more ends after the part that is being read.
+  const { openMacOcr } = await import('../desktop/mac-ocr.mjs')
+  let asked = 0
+  const screen = readFileSync(new URL('./buttons.png', import.meta.url))
+  assert.equal(await openMacOcr().read(screen, 'eng', () => ++asked < 2), null)
+  assert.equal(asked, 2)
 })

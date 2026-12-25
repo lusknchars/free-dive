@@ -258,12 +258,23 @@ export class SystemOcr {
       if (data?.unavailable) return this.fail(true)
       this.ready = true
       this.failures = 0
-      this.pending.get(data?.id)?.(data.table)
+      if (!data?.busy) this.pending.get(data?.id)?.(data.table)
+      this.watch()
     })
     child.on('exit', () => {
       if (this.child === child) this.fail()
     })
     return (this.child = child)
+  }
+
+  // A Mac reads a screen in parts and gives a sign of life after each one. Together they
+  // can take many seconds on an old one. Only a helper that has gone silent has failed.
+  watch() {
+    clearTimeout(this.timer)
+    // For its first picture macOS has to prepare its reader. That can take
+    // many seconds on an older Mac, and only once after an update.
+    const wait = this.ready ? this.timeout : this.firstTimeout
+    this.timer = this.pending.size ? setTimeout(() => this.fail(), wait) : null
   }
 
   read(bytes, signal, language) {
@@ -283,7 +294,7 @@ export class SystemOcr {
     return new Promise((resolve) => {
       const finish = (table) => {
         if (!this.pending.delete(id)) return
-        clearTimeout(timer)
+        if (!this.pending.size) this.watch()
         signal?.removeEventListener('abort', abort)
         resolve(table || null)
       }
@@ -292,11 +303,9 @@ export class SystemOcr {
         if (this.child === child) child.postMessage({ type: 'cancel', id })
         finish(null)
       }
-      // For its first picture macOS has to prepare its reader. That can take
-      // many seconds on an older Mac, and only once after an update.
-      const timer = setTimeout(() => this.fail(), this.ready ? this.timeout : this.firstTimeout)
       signal?.addEventListener('abort', abort, { once: true })
       this.pending.set(id, finish)
+      if (!this.timer) this.watch()
       try {
         child.postMessage({ ...question, id })
       } catch {
