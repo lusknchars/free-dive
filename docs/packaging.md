@@ -128,7 +128,7 @@ sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox
 
 Tesseract is a free program that reads text on the screen, on your computer. With it, “click Save” finds the button by its name on Windows and Linux, and you can get [fewer questions](mcp.md#fewer-questions) there and on Intel Macs. You install it once. Macs with Apple silicon do not need it.
 
-- **Windows:** open [Tesseract's releases](https://github.com/tesseract-ocr/tesseract/releases) and get the newest file that starts with `tesseract-ocr-w64-setup`, under **Assets**. Keep the folder that the installer suggests.
+- **Windows:** open [Tesseract's releases](https://github.com/tesseract-ocr/tesseract/releases) and get the newest file that starts with `tesseract-ocr-w64-setup`, under **Assets**. Keep the folder that the installer suggests, and stay online: it gets the English data from the internet. If FreeDive says that it cannot read the language of this computer, run the installer again.
 - **Debian and Ubuntu:** it normally comes with the FreeDive package. If it is missing, run `sudo apt install tesseract-ocr` in a terminal.
 - **Mac with an Intel chip:** run `brew install tesseract` in a terminal, with [Homebrew](https://brew.sh). Homebrew [no longer makes ready packages for Intel Macs](https://docs.brew.sh/Support-Tiers) and builds it on your computer, which can take long.
 - **More languages:** English comes with it. The Windows installer has a list with others, on Debian and Ubuntu each one is a package, such as `tesseract-ocr-chi-sim`, and on a Mac `brew install tesseract-lang` adds them all. FreeDive uses them once you name them in [your settings file](#settings-file).
