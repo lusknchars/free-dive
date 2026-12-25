@@ -74,6 +74,12 @@ test('spoken commands tolerate sentence punctuation without changing dictated te
   assert.equal(planLocal('Type until then, press enter')[0].text, 'until then, press enter')
   assert.equal(spoken('Type until then, press enter').text, 'until then, press enter')
   assert.equal(spoken('Type "until then, press enter"').text, 'until then, press enter')
+  // Days and months get their capital letter in a dictated text, names of files do not.
+  assert.equal(spoken('type june twentieth, or on fridays').text, 'June twentieth, or on Fridays')
+  assert.equal(spoken('Type maybe in march or may').text, 'maybe in march or may')
+  assert.equal(spoken('Type friday.txt for sunday@example.com').text, 'friday.txt for sunday@example.com')
+  assert.equal(spoken('Type "monday"').text, 'monday')
+  assert.equal(planLocal('type monday')[0].text, 'monday')
   assert.equal(spoken('Press Page Up.').key, 'pageup')
   assert.equal(spoken('Press control S.').key, 'primary+s')
   assert.equal(spoken('Click Run Selected Cell.').label, 'Run Selected Cell')

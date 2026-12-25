@@ -203,6 +203,12 @@ const lead = /^\s*(?:(?:and|now|then|please)[, ]+)+(?=\S)/i
 const tight = /^(?:type[,.:]|(?:typed|types|tight)[,.:]?(?! +of\b)) +(?=\S)/i
 export const heard = (text) => text.trim().replace(lead, '').replace(tight, 'type ')
 
+// Speech recognition writes a day or a month with a small letter now and then. "May" and
+// "march" can be other words, and "friday.txt" or "monday.com" stay as they are.
+const dates =
+  /(?<![\w@./-])(?:(?:mon|tues|wednes|thurs|fri|satur|sun)days?|january|february|april|june|july|august|september|october|november|december)(?![\w@/-]|\.\w)/g
+const dated = (text) => text.replace(dates, (name) => name[0].toUpperCase() + name.slice(1))
+
 // After these words a pause is not the end of a step: "click on … Save".
 const begun =
   /^(?:(?:(?:double|right)[ -]?)?click|press|hit|tap|circle|mark|highlight|point to)(?:,? on)?(?:,? the)?$/i
@@ -239,10 +245,12 @@ function single(text, anchors, voice) {
   const color = annotationColor(s)
   if (/^clear$/i.test(s)) return [{ name: 'clear' }]
   if (/^(输入|type )/i.test(s)) {
-    const value = unquote(text.trim().replace(/^(输入|type )\s*/i, ''))
+    const said = text.trim().replace(/^(输入|type )\s*/i, '')
+    const value = unquote(said)
     const number = voice && value.replace(/[.。!！]$/, '').trim()
     const digits = number && spokenDigits(number)
-    return [{ name: 'type', text: digits && /^\d+$/.test(digits) ? digits : value }]
+    const written = voice && value === said ? dated(value) : value
+    return [{ name: 'type', text: digits && /^\d+$/.test(digits) ? digits : written }]
   }
   if (/^(按下|按|key |press )/i.test(s)) {
     return [{ name: 'key', key: keyName(s.replace(/^(按下|按|key |press )\s*/i, '')) }]
