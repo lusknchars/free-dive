@@ -256,16 +256,17 @@ try {
   }
   // The large window of the app has the page for the setup, and nothing to practise on.
   const checkSetup = async () => {
-    const { page, emit } = await openPill()
+    const { page, emit } = await openPill('en', { connection: { source: 'default', canPersist: true } })
     const $ = (selector) => page.locator(selector)
     const take = async (name) => {
       const folder = process.env.FREEDIVE_SCREENSHOTS
       if (folder) await page.screenshot({ path: folder + '/' + name + '.png' })
     }
-    const inView = (e) => {
-      const { x, y, width, height } = e.getBoundingClientRect()
-      return document.elementFromPoint(x + width / 2, y + height / 2) === e
-    }
+    const seen = (selector) =>
+      $(selector).evaluate((e) => {
+        const { x, y, width, height } = e.getBoundingClientRect()
+        return e.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+      })
     await emit('hub')
     await $('#hub').waitFor()
     assert.deepEqual(await $('.hubFoot button').allInnerTexts(), ['All settings', 'Quit FreeDive'])
@@ -277,32 +278,57 @@ try {
     await emit('hub')
     await $('#hubUse').click()
     await $('#hubOther').click()
-    await page.setViewportSize({ width: 1120, height: 820 })
+    // The app gives the page a window of this size.
+    await page.setViewportSize({ width: 680, height: 920 })
     await emit('configured', { mode: 'local', desktop: false, speed: 'normal' })
     await $('#launch').waitFor()
     for (const gone of ['.poster', '#launchPractice', '#home', '#hub'])
       assert.equal(await $(gone).isVisible(), false, gone)
     await take('setup-page')
-    // Its foot ends at the edge of the window, so no cut line of text shows below the button.
-    // At the end of the page there is the link for AI apps.
-    for (const height of [700, 620]) {
-      await page.setViewportSize({ width: 1024, height })
-      const gap = await $('#launch').evaluate((e) => {
-        e.scrollTop = 0
-        return innerHeight - document.querySelector('.launchAction').getBoundingClientRect().bottom
+    // How much of the page is out of view, and how far its foot is from the text and from the edge.
+    const room = () =>
+      $('#launch').evaluate((e) => {
+        const box = (selector) => document.querySelector(selector).getBoundingClientRect()
+        const foot = box('.launchAction')
+        return {
+          hidden: e.scrollHeight - e.clientHeight,
+          text: foot.top - box('#launchDisclosure').bottom,
+          edge: innerHeight - foot.bottom,
+        }
       })
-      assert(Math.abs(gap) < 1, `The foot ends ${gap} px above the edge, ${height} px high`)
-      if (height === 700) await take('setup-small')
-      await $('#launch').evaluate((e) => (e.scrollTop = e.scrollHeight))
-      assert(await $('#launchAgents').evaluate(inView), 'The link at the end is not in view')
+    // The whole page fits, also with a service that needs a key and the name of a model.
+    for (const service of ['openai', 'deepseek']) {
+      await $('#launchProvider').selectOption(service)
+      const { hidden, text } = await room()
+      assert.equal(hidden, 0, `${service}: ${hidden} px of the page are out of view`)
+      assert(text > 21, `${service}: the soft edge of the foot lies over the text`)
     }
-    await page.setViewportSize({ width: 1120, height: 820 })
+    // In a small window the text scrolls. The button and the way for AI apps stay, and no cut
+    // line of text shows below them.
+    for (const height of [700, 620]) {
+      await page.setViewportSize({ width: 680, height })
+      for (const end of [false, true]) {
+        await $('#launch').evaluate((e, end) => (e.scrollTop = end ? e.scrollHeight : 0), end)
+        const { text, edge } = await room()
+        assert(edge >= 0 && edge < 2, `The foot ends ${edge} px above the edge, ${height} px high`)
+        assert(!end || text > 21, `The end of the text is ${text} px above the foot, ${height} px high`)
+        for (const stays of ['#launchStart', '#launchAgents']) assert(await seen(stays), `${stays} is not in view`)
+        if (!end) await take('setup-' + height)
+      }
+      // The keyboard brings out what lies behind the foot.
+      await $('#launchPrelocate').blur()
+      await $('#launch').evaluate((e) => (e.scrollTop = 0))
+      assert.equal(await seen('#launchPrelocate'), false)
+      await $('#launchPrelocate').focus()
+      assert(await seen('#launchPrelocate'), `The switch stays behind the foot, ${height} px high`)
+    }
+    await page.setViewportSize({ width: 680, height: 920 })
     // What goes wrong is said here, in view.
     const reason = $('#launchError')
     await emit('error', '无法监测本机输入，已停止控制')
     await reason.waitFor()
     assert.equal(await reason.innerText(), 'Could not watch local input. Desktop control stopped.')
-    assert(await reason.evaluate(inView), 'The problem is not in view')
+    assert(await seen('#launchError'), 'The problem is not in view')
     await take('setup-problem')
     await $('#launchSettings').click()
     await $('#settings').waitFor()
@@ -314,7 +340,7 @@ try {
     await $('#apply').click()
     await $('#settings').waitFor({ state: 'hidden' })
     assert.equal(await reason.innerText(), 'Could not connect to the X11 display.')
-    assert(await reason.evaluate(inView), 'The problem is not in view')
+    assert(await seen('#launchError'), 'The problem is not in view')
     console.log('setup OK')
     await page.close()
   }

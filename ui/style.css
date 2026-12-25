@@ -1204,11 +1204,12 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
   overflow: auto;
   display: flex;
   flex-direction: column;
-  padding: 8px 22px 0;
+  padding: 0 22px;
+  /* What the keyboard reaches does not stay behind the foot. */
+  scroll-padding-bottom: 120px;
 }
 .launchContent {
   margin: auto;
-  padding-bottom: 40px;
   width: min(100%, 440px);
   font-size: 14px;
   line-height: 1.5;
@@ -1350,6 +1351,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
   overflow-wrap: anywhere;
 }
 #launchError {
+  margin: 0 0 12px;
   font-size: 13px;
   line-height: 1.5;
   color: var(--light-red);
@@ -1359,20 +1361,20 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
 }
 #launchStart {
   width: 100%;
-  margin-top: 14px;
   min-height: 46px;
   font-size: 15px;
   white-space: normal;
 }
-/* Keep the main action and its problems in view when the form is taller than the window. */
+/* Keep the main action, its problems and the way for AI apps in view when the form is taller than the window. */
 .launchAction {
   position: sticky;
   bottom: 0;
   z-index: 2;
   background: var(--card);
+  margin-top: 22px;
   padding-bottom: 20px;
 }
-/* A soft edge says that there is more to read below. */
+/* A soft edge says that there is more to read. At the end of the text it lies in the gap. */
 .launchAction::before {
   content: '';
   position: absolute;
@@ -1384,7 +1386,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
 #launchPractice {
   display: flex;
   width: 100%;
-  margin: 0 auto 10px;
+  margin: 10px auto 0;
   min-height: 40px;
   font-size: 14px;
   color: var(--text);
@@ -1398,7 +1400,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
 }
 #launchAgents {
   display: flex;
-  margin: 2px auto 0;
+  margin: 12px auto 0;
   font-size: 13px;
   white-space: normal;
   text-align: center;
@@ -1648,11 +1650,8 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
   padding-left: 18px;
 }
 @media (max-height: 740px) {
-  #launch {
-    padding-top: 0;
-  }
-  .launchContent {
-    padding-bottom: 10px;
+  .launchAction {
+    padding-bottom: 14px;
   }
   .launchBrand {
     margin-bottom: 14px;
@@ -1662,8 +1661,7 @@ body:not(.desktop) #dock:has(#feedback:not([hidden]) #activity[open]:not([hidden
     margin-top: 2px;
   }
   #brainHint,
-  .launchModes,
-  #launchStart {
+  .launchModes {
     margin-block: 9px;
   }
 }

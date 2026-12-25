@@ -1433,8 +1433,9 @@ function makePanel() {
 
 function makeStudio() {
   const area = screen.getPrimaryDisplay().workArea
-  const width = Math.min(1120, area.width)
-  const height = Math.min(820, area.height)
+  // The page for the setup is one column. Only the practice canvas needs a wide window.
+  const width = Math.min(pillFirst ? 680 : 1120, area.width)
+  const height = Math.min(pillFirst ? 920 : 820, area.height)
   pill.close()
   win.setAlwaysOnTop(false)
   win.setVisibleOnAllWorkspaces(false)

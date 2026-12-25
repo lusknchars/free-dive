@@ -315,6 +315,13 @@ async function setupPage(program) {
   await seen('#launch', '#launchTitle')
   await pause(800)
   for (const gone of ['.poster', '#launchPractice']) assert.equal(await page.locator(gone).isVisible(), false, gone)
+  // The button and the way for AI apps stay in view, also on a small screen.
+  const seenAt = (e) => {
+    const { x, y, width, height } = e.getBoundingClientRect()
+    return e.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+  }
+  for (const stays of ['#launchStart', '#launchAgents'])
+    assert(await page.locator(stays).evaluate(seenAt), stays + ' is not in view')
   await picture('setup-page')
   await press('#quit')
   await page.waitForSelector('body.desktop')

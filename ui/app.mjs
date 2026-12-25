@@ -964,7 +964,6 @@ function launchProblem(message) {
   blank(false)
   $('launchError').textContent = connectionMessage(message)
   $('launchError').hidden = false
-  $('launchError').scrollIntoView({ block: 'nearest' })
 }
 
 // Two frames later the page is on the screen. A hidden window has no frames.
