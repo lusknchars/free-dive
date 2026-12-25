@@ -217,3 +217,17 @@ test('with a model, spoken typing and keys still run on this computer', async (t
   assert.equal(plans, 3)
 })
 
+test('with the free AI of this computer, only a wish in free words asks for each step', async (t) => {
+  const steps = [{ name: 'click', x: 1, y: 1 }, { name: 'type', text: 'milk' }, { name: 'key', key: 'enter' }]
+  const plan = async ({ observe, rounds }) => {
+    observe({ hash: 'screen ' + rounds })
+    return [steps[rounds - 1] ?? { name: 'done', text: 'ok' }]
+  }
+  const { world, say } = start(t, { config: { mode: 'vision', modelSlot: 'own' }, plan })
+  assert.deepEqual(await say('click Save'), { phase: 'done', done: ['点击 (5, 5)'], asked: [] })
+  assert.deepEqual((await say('click Send')).asked, [reasons.send])
+  assert.equal((await say('put milk on my list')).done.length, 3)
+  // A yes is enough for the usual steps. An Enter could send something and needs the word too.
+  assert.deepEqual(world.asked.map((o) => !!o.risky), [false, false, true])
+})
+

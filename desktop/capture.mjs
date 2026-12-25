@@ -92,7 +92,9 @@ function targetArea({ width, height }, action) {
 
 // Reject blank or obscured targets even when both frames are identical.
 // This is a local stability check, not a replacement for OCR or approval.
-export function inspectTarget(before, after, click) {
+// `blank` is for a place that a person has just said yes to: the empty page of
+// a document has nothing on it, and still that is where the text belongs.
+export function inspectTarget(before, after, click, { blank = false } = {}) {
   if (!comparable(before, after)) return false
   const area = targetArea(before, click)
   if (!area) return false
@@ -108,7 +110,34 @@ export function inspectTarget(before, after, click) {
       if (y > area.top && distance(a[i], a[i - before.width]) >= 48) vertical++
     }
   }
-  return horizontal >= 4 && vertical >= 4
+  return blank || (horizontal >= 4 && vertical >= 4)
+}
+
+// How much of the screen's height looks different now, in thousandths. A row counts
+// when a piece of it as wide as a short word has changed. The thin frame around a
+// field that is active now is no such piece. With a place, only the rows count that
+// hang together there: a window that is active again also gets another title and menu.
+export function changedRows(before, after, place) {
+  if (!comparable(before, after)) return null
+  const a = features.get(before),
+    b = features.get(after)
+  const { width, height } = before
+  const changed = Array.from({ length: height }, (_, y) => {
+    let wide = 0
+    for (let i = y * width; i < (y + 1) * width; i++)
+      if (a[i] !== masked && b[i] !== masked && distance(a[i], b[i]) >= 32) wide++
+    return wide >= 8
+  })
+  let rows = changed.filter(Boolean).length
+  if (place !== undefined) {
+    const middle = Math.round((place * (height - 1)) / 1000)
+    const start = [0, -1, 1, -2, 2].map((d) => middle + d).find((y) => changed[y])
+    let [top, bottom] = [start, start]
+    while (changed[top - 1]) top--
+    while (changed[bottom + 1]) bottom++
+    rows = start === undefined ? 0 : bottom - top + 1
+  }
+  return Math.round((rows * 1000) / height)
 }
 
 // A repaint at a target or a distributed content change can justify a new

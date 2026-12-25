@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readBoxes, matchingLabels, mergeBoxes, resolveLabel } from '../desktop/ocr.mjs'
+import { readBoxes, matchingLabels, mergeBoxes, resolveLabel, wordPlaces } from '../desktop/ocr.mjs'
 import { screenRows, resolveTextActions, textPlan } from '../desktop/text-model.mjs'
 import { caution } from '../src/actions.mjs'
 
@@ -82,6 +82,16 @@ test('a word of a longer name is never taken for a name', () => {
   never('of', ['one', 5, 66, 36, 11], ['loaf', 58, 61, 48, 16], ['of', 122, 61, 23, 16], ['bread', 162, 61, 61, 16])
   // Without a high letter there is no telling.
   never('no', ['no', 100, 40, 18, 9], ['moon', 136, 40, 50, 9])
+})
+test('the place of each word is known here, but it is no part of the label', () => {
+  const [label] = readBoxes(sample)
+  assert.deepEqual(wordPlaces(label), [{ text: 'Save', left: 210, right: 258.75 }, { text: 'note', left: 267.5, right: 308.75 }])
+  assert.deepEqual(Reflect.ownKeys(label), ['text', 'x', 'y', 'width', 'height'])
+  assert.deepEqual(wordPlaces({ ...label }), [])
+  // Also in a line that may be a menu bar, and for each of its names.
+  const [bar] = readBoxes(oneLine(['File', 11, 28, 33, 16], ['Edit', 63, 28, 39, 16]))
+  assert.deepEqual(wordPlaces(bar).map((o) => o.text), ['File', 'Edit'])
+  assert.deepEqual(wordPlaces(matchingLabels('Edit', [bar])[0]).map((o) => o.text), ['Edit'])
 })
 test('resolved references stay bound to the observed controls', () => {
   const targets = { t0: readBoxes(sample)[0] }

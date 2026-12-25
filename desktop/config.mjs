@@ -202,6 +202,8 @@ export function selectModel(config, slot = 'primary') {
       textOnly: false,
       deepseekKey: config.deepseekKey,
     }
+  // Only while its files are on this computer. It needs no key and no network.
+  if (slot === 'own' && config.own) return { model: config.own.model, textOnly: false, own: config.own }
   throw Error('所选模型未配置，请检查设置')
 }
 
@@ -228,6 +230,7 @@ export function modelMenu(config) {
     ...(config.deepseekKey && {
       deepseek: { ...describe(selectModel(config, 'deepseek')), endpoint: 'https://api.deepseek.com' },
     }),
+    ...(config.own && { own: { ...describe(selectModel(config, 'own')), endpoint: '', local: true } }),
     endpoint: config.responses.origin,
   }
 }

@@ -152,6 +152,7 @@
           <option value="vision">视觉模型</option>
           <option value="anthropic" disabled hidden>Anthropic Claude</option>
           <option value="chat" disabled hidden>兼容视觉模型</option>
+          <option value="own" disabled hidden>本机免费 AI</option>
         </select></div>
       <div class="setting" id="brainBox" hidden><label for="brain">执行模式</label>
         <select id="brain"><option value="single">单脑</option><option value="dual">双脑</option></select>
@@ -288,6 +289,14 @@
         <p id="hubAppsRule">它可以使用这台电脑，操作前会先问你。</p>
         <div class="hubChips"><span id="hubApps"></span><button id="hubCopy"><i data-icon="plug"></i>其他应用</button></div>
         <p id="hubAppNote" role="status" hidden></p>
+      </section>
+      <section id="hubOwn" hidden>
+        <div class="hubRow"><h3>本机免费 AI</h3><button id="hubOwnGet" class="hubGo"></button></div>
+        <div id="hubOwnLoad" class="hubRow" hidden><progress id="hubOwnBar" aria-label="下载进度"></progress><span id="hubOwnDone"></span></div>
+        <p id="hubOwnNote" role="status"></p>
+        <p id="hubOwnError" role="status" hidden></p>
+        <button id="hubOwnHelp" class="hubLink" hidden>怎么设置</button>
+        <button id="hubOwnRemove" class="hubLink" hidden></button>
       </section>
       <section>
         <div class="hubRow"><h3 id="hubKeyTitle"></h3><button id="hubUse" class="hubGo"></button></div>

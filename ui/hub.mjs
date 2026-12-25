@@ -1,4 +1,5 @@
-// The small card above the pill: speech, AI apps and one field for a key.
+// The small card above the pill: speech, AI apps, the free AI of this computer
+// and one field for a key.
 // Nothing in it has to be filled in, and it always says what would leave the
 // computer before a button makes that happen.
 import { en, t, connectionMessage } from './language.mjs'
@@ -57,6 +58,25 @@ export function agentMessage(app, code) {
   }
 }
 
+// Why this computer cannot run the free AI, and what can go wrong with it.
+const OWN_NOTES = {
+  intelMac: '需要 Apple 芯片的 Mac 和 Apple 芯片版 FreeDive。',
+  oldMac: '需要 macOS 13.3 或更高版本。',
+  system: '这台电脑还没有可用的版本。',
+  memory: '需要约 12 GB 内存。',
+  network: '下载中断，请检查网络。可以从中断处继续。',
+  damaged: '有一个文件已损坏，已将其删除。请重新下载。',
+  runtime: 'Windows 需要先安装 Microsoft Visual C++ 运行库。',
+  start: '它无法在这台电脑上启动。',
+  slow: '这台电脑没有它能使用的显卡，运行会太慢。',
+}
+const gigabytes = (bytes) => (bytes / 1e9).toFixed(1)
+// The graphics chip looks at the pictures. Every Mac with an Apple chip has a fast one.
+export const lookTime = ({ platform }) =>
+  platform === 'darwin' ? '每看一次屏幕需要几秒钟。' : '没有较强的显卡时，每看一次屏幕需要一分钟或更久。'
+// A service on the internet, or a server of the user's own. The free AI is neither.
+const connectedTo = (cfg) => cfg.mode === 'vision' && cfg.modelSlot !== 'own'
+
 function say(id, text, error = false) {
   $(id).textContent = text
   $(id).hidden = !text
@@ -70,6 +90,7 @@ export function createHub(options) {
   let editing = false // The field for a key is open.
   let busy = false
   let usesLists = false
+  let sure = false // The first click on “Remove” only asks.
   // Someone who knows the large window of older versions hears that this is all.
   let moved = false
 
@@ -133,6 +154,73 @@ export function createHub(options) {
     }
   }
 
+  // --- The free AI of this computer ---
+
+  function showOwn({ caps, cfg }) {
+    const own = caps.ownAi
+    $('hubOwn').hidden = !own
+    if (!own) return
+    const { done, total, ready, gap, loading, checking, problem } = own
+    const never = !!gap && gap !== 'disk'
+    const on = cfg.mode === 'vision' && !connectedTo(cfg)
+    const part = !ready && done > 0
+    const get = $('hubOwnGet')
+    get.hidden = never
+    get.disabled = busy
+    get.classList.toggle('calm', on || loading)
+    get.textContent = on
+      ? t('停用')
+      : ready
+        ? t('使用')
+        : loading
+          ? t('停止下载')
+          : part
+            ? t('继续下载')
+            : (en ? 'Download' : '下载') + ` · ${gigabytes(total)} GB`
+    $('hubOwnLoad').hidden = never || !(loading || part)
+    $('hubOwnBar').value = total ? done / total : 0
+    $('hubOwnDone').textContent = checking ? t('正在校验…') : `${gigabytes(done)} / ${gigabytes(total)} GB`
+    const room = gigabytes(total - done + 2 ** 30)
+    const lines = on
+      ? ['已启用。', lookTime(caps), '它可能出错，请检查结果。', '所有内容都留在本机。']
+      : ['听懂你自己的说法，一步步完成。', '免费、无需账号、可离线。', '所有内容都留在本机。', lookTime(caps)]
+    const note = never
+      ? t(OWN_NOTES[gap])
+      : loading
+        ? t('准备好后会自动启用。你可以继续使用 FreeDive。')
+        : gap || problem === 'disk'
+          ? en
+            ? `Needs ${room} GB of free space on the disk.`
+            : `磁盘需要 ${room} GB 可用空间。`
+          : problem
+            ? t(OWN_NOTES[problem])
+            : lines.map(t).join(en ? ' ' : '')
+    say('hubOwnNote', note, !loading && !never && !!problem)
+    $('hubOwnHelp').hidden = loading || problem !== 'runtime'
+    $('hubOwnRemove').hidden = loading || !done
+    $('hubOwnRemove').disabled = busy
+    $('hubOwnRemove').textContent = sure
+      ? t('再次点击即可删除')
+      : en
+        ? `Remove it (frees ${gigabytes(done)} GB)`
+        : `删除（释放 ${gigabytes(done)} GB）`
+  }
+  const useOwn = (on) => work(() => call('useOwn', on), on)
+  $('hubOwnGet').onclick = () => {
+    const { caps, cfg } = state()
+    const { ready, loading } = caps.ownAi
+    sure = false
+    if (ready) return useOwn(cfg.mode !== 'vision' || connectedTo(cfg))
+    say('hubOwnError', '')
+    call(loading ? 'stopOwn' : 'installOwn').catch((e) => say('hubOwnError', t(e.message), true))
+  }
+  $('hubOwnRemove').onclick = () => {
+    sure = !sure
+    if (sure) return refresh()
+    work(() => call('removeOwn'), false)
+  }
+  $('hubOwnHelp').onclick = () => call('openHelp', 'runtime').catch(() => {})
+
   // --- The model ---
 
   // Who gets the words and pictures: the service in use, the saved one, or
@@ -142,7 +230,7 @@ export function createHub(options) {
       const service = serviceOf($('hubKey').value) ?? $('hubService').value
       return { to: NAMES[service] }
     }
-    const slot = cfg.mode === 'vision' ? cfg.modelSlot : caps.defaultVisionSlot
+    const slot = connectedTo(cfg) ? cfg.modelSlot : caps.defaultVisionSlot
     const profile = slot === 'primary' ? caps : caps[slot]
     const endpoint = slot === 'alternate' ? caps.endpoint : profile?.endpoint
     return {
@@ -161,7 +249,7 @@ export function createHub(options) {
     ]
     if (who.plain) parts.push(t('当前连接使用明文 HTTP。'))
     if (editing) parts.push(t(caps.connection.canPersist ? '密钥加密保存在本机。' : '密钥仅本次运行有效。'))
-    if ((cfg.mode === 'vision' && !editing ? cfg.brain : preferredBrain()) === 'dual')
+    if ((connectedTo(cfg) && !editing ? cfg.brain : preferredBrain()) === 'dual')
       parts.push(dualDisclosure(caps.fastDecider))
     return parts.join(' ')
   }
@@ -170,7 +258,7 @@ export function createHub(options) {
     const { source, unreadable } = caps.connection
     const locked = source === 'locked'
     if (locked) editing = false
-    const using = cfg.mode === 'vision'
+    const using = connectedTo(cfg)
     const saved = !locked && !unreadable && (using || !!caps.defaultVisionSlot)
     const known = serviceOf($('hubKey').value)
     const who = recipient(now)
@@ -187,19 +275,27 @@ export function createHub(options) {
     say('hubConsent', (editing || saved) && who.to ? consent(now, who) : '')
   }
 
-  async function work(task) {
+  // `own` says that the free AI was switched on or off. Without it, somebody
+  // has started a service of their own.
+  async function work(task, own) {
     if (busy) return
+    const note = own === undefined ? 'hubKeyNote' : 'hubOwnError'
     busy = true
-    say('hubKeyNote', '')
+    say(note, '')
     refresh()
     try {
       const next = await task()
       if (!next) return
       editing = false
-      localStorage.removeItem('launchPath')
+      // The pill reads this at the next start. A service from before the free
+      // AI only comes back when somebody starts it again.
+      if (own) localStorage.setItem('own', 'yes')
+      else localStorage.removeItem('own')
+      if (own) localStorage.setItem('launchPath', 'none')
+      else if (own === undefined) localStorage.removeItem('launchPath')
       connected(next)
     } catch (e) {
-      say('hubKeyNote', connectionMessage(e.message), true)
+      say(note, connectionMessage(e.message), true)
     } finally {
       busy = false
       refresh()
@@ -217,7 +313,7 @@ export function createHub(options) {
     const { caps, cfg } = state()
     if (caps.connection.source === 'locked')
       return work(() => call('unlockConnection', { start: true, brain: preferredBrain() }))
-    if (cfg.mode !== 'vision' && caps.defaultVisionSlot && !editing)
+    if (!connectedTo(cfg) && caps.defaultVisionSlot && !editing)
       return work(() => call('useModel', { brain: preferredBrain() }))
     edit(!editing)
   }
@@ -262,6 +358,7 @@ export function createHub(options) {
       ? t('FreeDive 现在就在这个小条里。点击它，然后说话或打字。')
       : t(now.free ? '说“FreeDive，向下滚动”。随时可以说“停”。' : '点击小条，说出你想做的事，或直接打字。')
     showVoice(now)
+    showOwn(now)
     showModel(now)
     $('hubFree').checked = now.free
     $('hubFreeNote').textContent = t(
@@ -291,6 +388,7 @@ export function createHub(options) {
       card.querySelector('.scroll').scrollTop = 0
       say('hubAppNote', '')
       say('hubKeyNote', '')
+      say('hubOwnError', '')
       loadApps()
       // What was missing may be there by now.
       if (state().alone) workAlone(true)
@@ -298,12 +396,16 @@ export function createHub(options) {
     }
     refresh()
     if (part === 'voice') $('hubVoice').scrollIntoView({ block: 'nearest' })
-    if (part === 'model' && !state().caps.defaultVisionSlot && state().caps.connection.source !== 'locked') edit(true)
+    if (part !== 'model') return
+    const { ownAi, defaultVisionSlot, connection } = state().caps
+    // The free AI needs no key and no account, so it comes first.
+    if (ownAi && (!ownAi.gap || ownAi.ready)) $('hubOwn').scrollIntoView({ block: 'nearest' })
+    else if (!defaultVisionSlot && connection.source !== 'locked') edit(true)
   }
   function close() {
     if (card.hidden) return
     card.hidden = true
-    moved = editing = usesLists = false
+    moved = editing = usesLists = sure = false
     $('hubKey').value = ''
     changed()
   }
@@ -330,5 +432,6 @@ export function createHub(options) {
     close,
     toggle: () => (card.hidden ? open() : close()),
     refresh,
+    useOwn,
   }
 }

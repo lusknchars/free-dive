@@ -67,6 +67,10 @@ function parts(words, wide) {
   return runs
 }
 
+// Where each word of a label begins and ends. It stays in this process: AI apps get
+// the labels only.
+const places = new WeakMap()
+export const wordPlaces = (label) => places.get(label) ?? []
 // Enough for a large screen full of small text.
 const mostLabels = 400
 
@@ -106,7 +110,7 @@ export function readBoxes(tsv) {
       top = Math.min(...words.map((o) => o.y))
     const right = Math.max(...words.map((o) => o.x + o.w)),
       bottom = Math.max(...words.map((o) => o.y + o.h))
-    return {
+    const label = {
       text: words
         .map((o) => o.text)
         .join(' ')
@@ -116,6 +120,9 @@ export function readBoxes(tsv) {
       width: Math.round(((right - left) * 1000) / width),
       height: Math.round(((bottom - top) * 1000) / height),
     }
+    const at = (x) => (x * 1000) / width
+    places.set(label, words.map((o) => ({ text: o.text, left: at(o.x), right: at(o.x + o.w) })))
+    return label
   }
   // The names in a menu bar can stand so close together that they look like one label.
   function label(words) {
@@ -307,6 +314,64 @@ export function grayscale(pixels) {
 export const readStrip = (png, signal, language) =>
   Promise.all(['7', '6'].map((mode) => readTsv(png, signal, language, mode)))
 
+// A part of a picture, enlarged and in gray.
+function enlarge(source, rect, zoom) {
+  const zoomed = source.crop(rect).resize({
+    width: rect.width * zoom,
+    height: rect.height * zoom,
+    quality: 'best',
+  })
+  const size = zoomed.getSize()
+  const pixels = grayscale(zoomed.toBitmap({ scaleFactor: 1 }))
+  return pixels.length === size.width * size.height * 4 ? { size, pixels } : null
+}
+
+// Dark letters on white paper are read best. The most common gray around a place is
+// its paper: it becomes white, and so does everything that is even less like a letter.
+export function whitePaper(pixels, { width, height }, { x, y }) {
+  const seen = new Uint32Array(32)
+  for (let row = Math.max(0, y - 60); row < Math.min(height, y + 60); row++)
+    for (let col = Math.max(0, x - 180); col < Math.min(width, x + 180); col++)
+      seen[pixels[(row * width + col) * 4] >> 3]++
+  const paper = seen.indexOf(Math.max(...seen)) * 8 + 4
+  const dark = paper < 128
+  const brighter = 255 / (dark ? 255 - paper : paper)
+  for (let i = 0; i < pixels.length; i += 4) {
+    const v = Math.min(255, Math.round((dark ? 255 - pixels[i] : pixels[i]) * brighter))
+    pixels[i] = pixels[i + 1] = pixels[i + 2] = v
+  }
+  return pixels
+}
+
+// Tesseract misses many small letters when it reads a whole screen. So it reads the rows
+// around one place of this frame once more, enlarged and by themselves. What it finds
+// there takes the place of the labels from the first time.
+const readBlock = (png, signal, language) =>
+  Promise.all(['6', '11'].map((mode) => readTsv(png, signal, language, mode)))
+export async function readRows(frame, near, labels, signal, language, nativeImage, read = readBlock) {
+  signal.throwIfAborted()
+  const source = nativeImage.createFromDataURL(frame)
+  const { width, height } = source.getSize()
+  if (!width || !height || ![near?.x, near?.y].every((n) => n >= 0 && n <= 1000)) return labels
+  const rows = Math.min(height, 260)
+  const y = (near.y * height) / 1000
+  const top = Math.round(Math.min(Math.max(y - rows / 2, 0), height - rows))
+  const part = enlarge(source, { x: 0, y: top, width, height: rows }, nearZoom)
+  if (!part) return labels
+  const place = { x: Math.round((near.x * part.size.width) / 1000), y: Math.round((y - top) * nearZoom) }
+  const pixels = whitePaper(part.pixels, part.size, place)
+  const tables = await read(nativeImage.createFromBitmap(pixels, part.size).toPNG(), signal, language)
+  signal.throwIfAborted()
+  // The edge of this part can cut through a row. Then its letters are not readable.
+  const uncut = (o) => o.y * 2 - o.height > 10 && o.y * 2 + o.height < 1990
+  const found = tables.map((tsv) => readBoxes(tsv).filter(uncut)).reduce(mergeBoxes)
+  for (const box of found.flatMap((label) => [label, ...(label.names ?? [])])) {
+    box.y = Math.round((top * 1000 + box.y * rows) / height)
+    box.height = Math.round((box.height * rows) / height)
+  }
+  return mergeBoxes(found, labels)
+}
+
 // Re-read one approved label in place, in a new frame, right before the click.
 // This strip takes a fraction of the time of a full-frame pass. Returns the
 // approved point, never another one, and only when exactly one run of the
@@ -318,15 +383,10 @@ export async function readNear(frame, label, near, signal, language, nativeImage
   const { width, height } = source.getSize()
   if (!width || !height) return null
   const rect = nearRect(near, label, width, height)
-  const zoomed = source.crop(rect).resize({
-    width: rect.width * zoom,
-    height: rect.height * zoom,
-    quality: 'best',
-  })
-  const size = zoomed.getSize()
-  const pixels = grayscale(zoomed.toBitmap({ scaleFactor: 1 }))
-  if (pixels.length !== size.width * size.height * 4) return null
-  const png = nativeImage.createFromBitmap(pixels, size).toPNG()
+  const strip = enlarge(source, rect, zoom)
+  if (!strip) return null
+  const { size } = strip
+  const png = nativeImage.createFromBitmap(strip.pixels, size).toPNG()
   const sx = size.width / rect.width,
     sy = size.height / rect.height
   const across = (n) => ((rect.x + n / sx) * 1000) / width

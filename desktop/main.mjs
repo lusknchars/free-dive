@@ -20,7 +20,7 @@ import { Session, defaults } from '../src/session.mjs'
 import { StalePlan } from '../src/planning-turn.mjs'
 import { planLocal } from '../src/local.mjs'
 import { ownRisk } from '../src/risk.mjs'
-import { asShown, closeUps, snapshot, visualEvidence, compareEvidence, inspectTarget, selectionPanels, revalidateAction } from './capture.mjs'
+import { asShown, changedRows, closeUps, snapshot, visualEvidence, compareEvidence, inspectTarget, selectionPanels, revalidateAction } from './capture.mjs'
 import { VisualStream } from './visual-stream.mjs'
 import { watchPlanning } from './planning-watch.mjs'
 import { VoiceFlow, literalClicks } from './voice-flow.mjs'
@@ -37,6 +37,7 @@ import {
   findTesseract,
   labelsFor,
   matchingLabels,
+  readRows,
   resolveLabel,
 } from './ocr.mjs'
 import { clearImages, sharpReader } from './sharp.mjs'
@@ -52,6 +53,8 @@ import { createGoalVerifier, nativeGoalVerifier, planWithGoalCheck, requiresSave
 import { MAC_SETTINGS_URLS, runDoctor, tesseractLanguages } from './doctor.mjs'
 import { modelFiles } from './speech.mjs'
 import { startBridge } from './bridge.mjs'
+import { OwnAi } from './own-ai.mjs'
+import { ownName } from './own-model.mjs'
 import { sameWindowUrl } from './window-policy.mjs'
 import { createJobs } from './jobs.mjs'
 import {
@@ -106,6 +109,13 @@ const fastGoalVerifier = fastProvider && nativeGoalVerifier(fastProvider)
 let config = base,
   setup,
   installing = false
+// The free AI of this computer, once the user has downloaded it.
+const ownAi = new OwnAi({ changed: () => send('own', ownAi.status()) })
+// Every change of the connection brings a new config. The own AI is not a part of it.
+function adoptSetup() {
+  const address = (signal) => ownAi.address(signal)
+  config = { ...setup.config, own: ownAi.ready ? { model: ownName, address } : undefined }
+}
 // Named controls come from the accessibility tree when the platform has a
 // reader; OCR stays the fallback everywhere. On by default on Linux (AT-SPI).
 // The macOS reader (AX) is opt-in with FREEDIVE_ACCESSIBILITY=1 until it has
@@ -196,7 +206,7 @@ let selecting = null
 // language, stays what it was.
 let startAs = pillFirst ? 'pill' : 'window'
 let opened = !pillFirst // The first try to open the pill is over.
-let choice = { brain: 'single', vision: false } // What the user has agreed to.
+let choice = { brain: 'single', vision: false, own: false } // What the user has agreed to.
 let pillSettings = null // The last settings of the pill, for the next time.
 let away = '' // The pill left by itself: 'sleep', 'lock' or 'display'.
 let wanted = null // What to do as soon as the pill can be seen.
@@ -303,7 +313,9 @@ async function observeFrame(task, signal, compact) {
     relevant = !checking
   const frame = await task.observeAfterInput(
     async () => {
-      const frame = await recentImage(signal, compact, after)
+      const frame = task.config.modelSlot === 'own' && task.inputAt != null
+        ? await restingImage(signal, compact, task.inputAt)
+        : await recentImage(signal, compact, after)
       // An unchanged retry may bypass sufficient(). Do not attribute a
       // transient pressed-state frame to a later, reverted observation.
       evidence = undefined
@@ -391,6 +403,21 @@ function recentImage(signal, compact = false, after = -Infinity) {
   return stream.active
     ? stream.read(signal, { after, maxAge: after === -Infinity ? 110 : 360, slowMaxAge: 3000 })
     : image(signal, compact)
+}
+// The AI of this computer thinks for seconds, and a page that still moves would make
+// its answer useless. So its picture waits until two looks after an input are alike.
+async function restingImage(signal, compact, since) {
+  const left = since + 400 - performance.now()
+  if (left > 0) await delay(left, signal)
+  for (let before; ; ) {
+    const frame = await image(signal, compact)
+    const now = targets.describeFrame(frame)
+    const alike = before && now && before.sourceWidth === now.sourceWidth && before.sourceHeight === now.sourceHeight &&
+      !compareEvidence(before, now, undefined, { bodyFraction: 0.03 }).body
+    if (alike || performance.now() > since + 2500) return frame
+    before = now
+    await delay(250, signal)
+  }
 }
 function startStream(turn) {
   if (control && session.config.continuous) stream.start(turn, !session.config.localOcr)
@@ -701,20 +728,22 @@ const host = {
   clearPreview() {
     mark({ name: 'clearPreview' })
   },
-  async recheck(before, a, signal, compact) {
+  async recheck(before, a, signal, compact, asked = false) {
     mark({ name: 'clearPreview' })
     // Approval may have been open for minutes. Clear the overlay, acquire
     // a fresh frame after approval, and fail closed if the target moved.
     // Do not start a new video stream underneath the approval marker.
     // A cached compositor frame may still contain our own overlay.
     session.update('thinking', '正在核对目标…', { checkingTarget: true })
+    // A person's yes to this step counts for a place with nothing on it too.
+    const seen = { blank: asked }
     for (const ms of [36, 115, 160]) {
       await new Promise((resolve) => setTimeout(resolve, ms))
       signal.throwIfAborted()
       const frame = await image(signal, compact)
       signal.throwIfAborted()
       const current = visualEvidence(electron.nativeImage, frame)
-      if (inspectTarget(before, current, a)) return
+      if (inspectTarget(before, current, a, seen)) return
       if (process.env.FREEDIVE_TIMINGS === '1') {
         const beforeOk = inspectTarget(before, before, a),
           afterOk = inspectTarget(current, current, a)
@@ -950,7 +979,17 @@ const host = {
         requestSignal,
         !!scene && executedActions.has(task.activity),
       )
-    const view = { ...task, controls: control ? undefined : (scene?.controls ?? geometry) }
+    const view = {
+      ...task,
+      controls: control ? undefined : (scene?.controls ?? geometry),
+      // For the free AI: the words around a place, and how much its last step has changed.
+      words: async (near) => {
+        const labels = await ocr.scan(frame, signal, config.ocrLang)
+        if (readers.own) return labels
+        return readRows(frame, near, labels, signal, config.ocrLang, nativeImage).catch(() => labels)
+      },
+      changedRows: (place) => changedRows(task.priorEvidence, targets.describeFrame(frame), place),
+    }
     const actions = scene
       ? await planNativeDual(view, scene, plan, signal)
       : await plan(view, frame, signal)
@@ -1486,6 +1525,8 @@ async function stepBack() {
 function pillOptions() {
   if (pillSettings) return pillSettings
   const common = { desktop: true, region: null, speed: 'fast', quick: true, guide: false }
+  // Without its files the built-in commands take over, never a service on the internet.
+  if (choice.own && config.own) return { ...common, mode: 'vision', modelSlot: 'own', brain: 'single' }
   const modelSlot = choice.vision && defaultVisionSlot(config)
   if (!modelSlot) return { ...common, mode: 'local', localOcr: true }
   return { ...common, mode: 'vision', modelSlot, brain: choice.brain, incremental: true, continuous: true, prelocate: false }
@@ -1505,6 +1546,17 @@ async function openPill(notify = true) {
     choice = { ...choice, brain: 'single' }
     await configure(pillOptions(), notify)
   }
+}
+
+// Without the own AI the pill goes back to the built-in commands. A service on
+// the internet only comes in when the user starts it.
+async function useOwn(on) {
+  adoptSetup()
+  pillSettings = null
+  choice = { brain: 'single', vision: false, own: on }
+  if (control) await openPill(false)
+  // It needs some seconds to load, so it does that before the first request.
+  if (on && control) ownAi.address().catch(() => {})
 }
 
 function showProblem(e) {
@@ -1575,7 +1627,7 @@ function unlockSaved() {
     } catch {
       return // The card offers it again.
     }
-    config = setup.config
+    adoptSetup()
     pillSettings = null
     await configure(pillOptions(), false).catch(() => {})
     send('connection', capabilities())
@@ -1727,6 +1779,8 @@ async function configure(options, notify = true) {
   }
   const wasDesktop = !!control
   dispose()
+  // The model takes much memory. It only stays there while it is in use.
+  if (settings.mode !== 'vision' || settings.modelSlot !== 'own') ownAi.stop()
   try {
     if (settings.desktop !== wasDesktop) veil(notify)
     if (settings.desktop) {
@@ -1744,7 +1798,7 @@ async function configure(options, notify = true) {
           }
         },
         user: ({ onPanel, changedFocus }) => {
-          if (session.state.phase !== 'review' || changedFocus) {
+          if ((session.state.phase !== 'review' && !session.looking) || changedFocus) {
             if (!onPanel && (changedFocus || turns.acoustic || (turns.current && !turns.current.committed))) supersedeSpeech()
             session.takeOver()
           }
@@ -1834,6 +1888,7 @@ function capabilities() {
     mode: session.config.mode,
     settings: session.config,
     ...modelMenu(config),
+    ownAi: ownAi.status(),
     fastDecider: fastProvider ? { name: fastProvider.name, model: fastProvider.model, endpoint: fastProvider.endpoint } : null,
     goalVerifier: goalVerifier ? { name: goalVerifier.name, endpoint: goalVerifier.endpoint } : null,
     defaultVisionSlot: defaultVisionSlot(config),
@@ -1954,6 +2009,7 @@ const HELP_PAGES = {
   lmstudio: 'https://lmstudio.ai',
   lists: 'https://github.com/lusknchars/free-dive/blob/main/docs/getting-started.md#lists',
   listsZh: 'https://github.com/lusknchars/free-dive/blob/main/docs/getting-started.zh-CN.md#lists',
+  runtime: 'https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist',
 }
 
 const agentServer = () => serverCommand({ execPath: process.execPath, root, file: agentFile })
@@ -2131,18 +2187,37 @@ function register() {
           if (op === 'saveConnection') setup.save(data)
           else if (op === 'unlockConnection') setup.unlock()
           else setup.clear()
-          config = setup.config
+          adoptSetup()
           pillSettings = null
           // The card says who gets the pictures before its button starts the
           // model. The full settings ask in a second step.
-          choice = { brain: data?.brain === 'dual' ? 'dual' : 'single', vision: data?.start === true }
+          choice = {
+            brain: data?.brain === 'dual' ? 'dual' : 'single',
+            vision: data?.start === true,
+            own: choice.own && data?.start !== true,
+          }
           if (control) await openPill(false)
           else await configure({ ...defaults }, false)
           return capabilities()
         case 'useModel':
           pillSettings = null
-          choice = { brain: data?.brain === 'dual' ? 'dual' : 'single', vision: true }
+          choice = { brain: data?.brain === 'dual' ? 'dual' : 'single', vision: true, own: false }
           if (control) await openPill(false)
+          return capabilities()
+        case 'installOwn':
+          ownAi.install().then(adoptSetup, () => {})
+          return capabilities()
+        case 'stopOwn':
+          ownAi.pause()
+          return capabilities()
+        case 'useOwn':
+          if (data === true && !ownAi.ready) throw Error('本机 AI 的文件不完整，请重新下载')
+          await useOwn(data === true)
+          return capabilities()
+        case 'removeOwn':
+          if (choice.own) await useOwn(false)
+          await ownAi.remove()
+          adoptSetup()
           return capabilities()
         case 'installVoice':
           if (selecting || installing || config.voicePath) throw Error('请检查语音包路径')
@@ -2177,7 +2252,11 @@ function register() {
           geometry = data
           break
         case 'openPill':
-          choice = { brain: data?.brain === 'dual' ? 'dual' : 'single', vision: data?.vision === true }
+          choice = {
+            brain: data?.brain === 'dual' ? 'dual' : 'single',
+            vision: data?.own !== true && data?.vision === true,
+            own: data?.own === true,
+          }
           try {
             if (!control) await openPill()
             unlockSaved()
@@ -2287,7 +2366,7 @@ app.whenReady().then(async () => {
     directory: app.getPath('userData'),
     base,
   })
-  config = setup.config
+  adoptSetup()
   Menu.setApplicationMenu(
     process.platform === 'darwin'
       ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }])
@@ -2420,6 +2499,7 @@ const opener = agentName(process.argv)
 if (pillFirst && opener) app.whenReady().then(() => askAgent(opener))
 app.on('window-all-closed', () => app.quit())
 app.on('will-quit', () => {
+  ownAi.close()
   accessibility?.close()
   systemOcr?.close()
   bridge?.close()

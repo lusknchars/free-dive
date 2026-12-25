@@ -4,6 +4,7 @@ import { planValen } from './valen-decision.mjs'
 import { planAnthropic } from './anthropic.mjs'
 import { planChatVision } from './chat-vision.mjs'
 import { planDeepSeek } from './deepseek-vision.mjs'
+import { planOwn } from './own-vision.mjs'
 import { voiceLabel } from './voice-intent.mjs'
 import { supportsFlow } from './voice-flow.mjs'
 
@@ -14,6 +15,7 @@ const planners = new Map([
   ['anthropic', planAnthropic],
   ['chat', planChatVision],
   ['valen', planValen],
+  ['own', planOwn],
 ])
 
 // Every source of a proposal (early, spoken step, typed or follow-up) uses
@@ -37,8 +39,11 @@ export function executionSettings(options, config, textVerifier = false, fastDec
   if (vision && ['primary', 'alternate'].includes(modelSlot) && !provider.token)
     throw Error('所选模型未配置，请检查设置')
   const native = vision && !provider.textOnly
+  // The small AI of this computer takes one step at a time, and each click and
+  // key waits for a yes. It has no second reader and no early start.
+  const own = modelSlot === 'own'
   if (options.brain != null && !['single', 'dual'].includes(options.brain)) throw Error('未知的执行模式')
-  const dual = native && options.brain === 'dual'
+  const dual = native && !own && options.brain === 'dual'
   const fastDecision = dual && fastDecider && modelSlot !== 'valen' && !options.guide
   const desktop = options.desktop === true
   const settings = {
@@ -61,8 +66,8 @@ export function executionSettings(options, config, textVerifier = false, fastDec
     onlyRisky: desktop && options.onlyRisky === true,
     handsFree: desktop && options.handsFree === true,
   }
-  settings.incremental = vision && !settings.verifyGoal && (options.incremental ?? native) === true
-  settings.continuous = native && options.continuous !== false && supportsFlow(settings)
+  settings.incremental = vision && !own && !settings.verifyGoal && (options.incremental ?? native) === true
+  settings.continuous = native && !own && options.continuous !== false && supportsFlow(settings)
   settings.prelocate =
     modelSlot === 'deepseek' &&
     settings.continuous &&
