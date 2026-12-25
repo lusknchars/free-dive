@@ -47,7 +47,10 @@ try {
     w.showInactive()
     return { id: w.getNativeWindowHandle().readUInt32LE(0), bounds }
   })
-  const notes = app.windows().find((w) => w !== page)
+  // Playwright can hear of the new window a moment later.
+  const other = () => app.windows().find((w) => w !== page)
+  for (let i = 0; i < 50 && !other(); i++) await new Promise((done) => setTimeout(done, 100))
+  const notes = other()
   await notes.waitForSelector('input')
   const barId = await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()
