@@ -37,6 +37,14 @@ test('a name is found with every kind of apostrophe', () => {
       assert.equal(matchingLabels(said, [{ text: there, x: 1, y: 1, width: 9, height: 9 }]).length, 1, there)
   assert.equal(matchingLabels('dont save', [{ text: 'Don’t save', x: 1, y: 1, width: 9, height: 9 }]).length, 0)
 })
+test('a name is found with and without its comma', () => {
+  const box = (text, x = 1) => ({ text, x, y: 1, width: 9, height: 9 })
+  assert.equal(matchingLabels('rooftop friday', [box('Rooftop, Friday')]).length, 1)
+  assert.equal(matchingLabels('reply, all', [box('Reply All')]).length, 1)
+  // The very same name comes first. The word before a comma in a sentence is no name.
+  assert.deepEqual(found('reply all', [box('Reply, all', 2), box('Reply all', 3)]), [['Reply all', 3, 1]])
+  assert.equal(matchingLabels('save', [box('Save,')]).length, 0)
+})
 test('a name is found without the dots, the icon and the space that nobody says', () => {
   const at = (text, i) => ({ text, x: 100 * i + 50, y: 500, width: 50, height: 20 })
   const hits = (said, ...there) => matchingLabels(said, there.map(at)).map((b) => b.text)

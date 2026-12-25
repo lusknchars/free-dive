@@ -212,12 +212,12 @@ export function readTsv(bytes, signal, language, mode) {
 // “Don’t save” is written with several signs that look the same.
 const cleanText = (text) => text.replace(/[’‘ʼ`´]/g, "'").normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
 
-// Nobody says the dots of "Save As…", or the icon in front of a name that was read as a
-// sign: "@ Home". And readers lose a space now and then.
+// Nobody says the dots of "Save As…", a comma, or the icon in front of a name that was read
+// as a sign: "@ Home". And readers lose a space now and then.
 const spoken = (text) =>
   cleanText(text)
     .replace(/^(?:[^\p{L}\p{N}\s]{1,3} )+|(?: ?[.:]+| [^\p{L}\p{N}\s]{1,3})+$/gu, '')
-    .replaceAll(' ', '')
+    .replace(/,? /g, '')
 
 // The very same name counts most, and then a whole label more than a part of one.
 export function matchingLabels(label, labels) {

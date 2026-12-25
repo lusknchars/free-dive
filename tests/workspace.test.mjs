@@ -129,6 +129,44 @@ test('spoken "type" also counts when it is heard as "typed" or "tight"', () => {
   assert.throws(() => planLocal('typed hello')) // On the keyboard it is a mistake.
 })
 
+test('a short pause in a spoken command can be heard as a comma', () => {
+  const spoken = (s) =>
+    planLocal(s, undefined, { voice: true })
+      .slice(0, -1)
+      .map((a) => a.text ?? a.key ?? a.label ?? a.dy)
+  for (const [said, ...steps] of [
+    ['Type, bring a snack and a friend', 'bring a snack and a friend'],
+    ['press control, S', 'primary+s'],
+    ['press, the return, key', 'enter'],
+    ['press page, down', 'pagedown'],
+    ['press enter,', 'enter'],
+    ['scroll down, a little', 200],
+    ['copy, that', 'primary+c'],
+    ['click on, save', 'save'],
+    ['click, on the, save button', 'save'],
+    ['click reply, all', 'reply all'],
+    ['click, select all', 'select all'],
+    // A list of steps.
+    ['click file, click save as, type rooftop, press enter.', 'file', 'save as', 'rooftop', 'enter'],
+    ['press enter and, type, hello', 'enter', 'hello'],
+    ['click file, save', 'file save'], // One name, or two. A "wait" is no step here either.
+    ['click save, wait', 'save wait'],
+    // In a dictated text a comma is a comma, unless a key comes next.
+    ['type milk, eggs and bread', 'milk, eggs and bread'],
+    ['type, hello and click save', 'hello and click save'],
+    ['type hello, press the button', 'hello, press the button'],
+    ['type I went home then, typed it up', 'I went home then, typed it up'],
+    ['type until then, press enter', 'until then, press enter'],
+    ['type hello, then, press enter', 'hello', 'enter'],
+    ['type hello and press enter, type world and press control S', 'hello', 'enter', 'world', 'primary+s'],
+  ])
+    assert.deepEqual(spoken(said), steps, said)
+  assert.deepEqual(planLocal('click, 500, 300', undefined, { voice: true })[0], { name: 'click', x: 500, y: 300 })
+  // On the keyboard a comma is meant.
+  assert.equal(planLocal('click reply, all')[0].label, 'reply, all')
+  assert.throws(() => planLocal('type, hello'))
+})
+
 test('design tool shortcuts accept a bare letter or digit and shift+letter, never other modifiers', () => {
   const spoken = (s) => planLocal(s, undefined, { voice: true })
   assert.deepEqual(

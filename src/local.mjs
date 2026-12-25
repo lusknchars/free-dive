@@ -141,6 +141,8 @@ const wordKeys = [
 const modifier = /\b(?:control|ctrl|command|cmd|shift|alt|option|super|meta|f\d+)\b/i
 function plainly(s) {
   if (/["“”「」]/.test(s)) return s
+  // A short pause is often heard as a comma: "press control, S".
+  s = s.replace(/(?<!\d), +|, +(?![\d ])/g, ' ')
   // An accent can turn "scroll down" into "he scrolled down".
   s = s.replace(/^(?:(?:he|she|you|is|to) )?(scroll|click|press|hit|tap)(?:ed|s)? (?=\S)/i, '$1 ').replace(/,? please$/i, '')
   const word = wordKeys.find(([pattern]) => pattern.test(s))
@@ -196,13 +198,33 @@ function annotationColor(text) {
 
 // What a spoken command can begin with.
 const lead = /^\s*(?:(?:and|now|then|please)[, ]+)+(?=\S)/i
+// Speech recognition can hear "type" as "typed" or "tight", and a short pause after it as
+// a comma. "Typed of" is no command.
+const tight = /^(?:type[,.:]|(?:typed|types|tight)[,.:]?(?! +of\b)) +(?=\S)/i
+export const heard = (text) => text.trim().replace(lead, '').replace(tight, 'type ')
+
+// After these words a pause is not the end of a step: "click on … Save".
+const begun =
+  /^(?:(?:(?:double|right)[ -]?)?click|press|hit|tap|circle|mark|highlight|point to)(?:,? on)?(?:,? the)?$/i
+
+const steps = (text, anchors, voice) =>
+  single(text, anchors, voice).map((a) => (a.name === 'locate' ? a : action(a)))
+
+// "Press enter" after a text to type.
+function presses(text) {
+  try {
+    return /^(?:press|hit)\b/i.test(text) && steps(text, undefined, true)[0].name === 'key'
+  } catch {
+    return false
+  }
+}
 
 function single(text, anchors, voice) {
-  if (voice) text = text.replace(lead, '')
+  if (voice) text = heard(text)
   // ASR can add a final period to a key or label. Keep ellipses, quoted
   // labels and the original text used by dictation intact.
   const raw = text.trim().replace(/[。！!]+$/, '')
-  let s = voice ? raw.replace(/(?<!\.)\.$/, '') : raw
+  let s = voice ? raw.replace(/(?<!\.)\.$|,$/, '') : raw
   if (voice && !/^(输入|type )/i.test(s)) {
     const said = spokenDigits(s)
     if ([...said.matchAll(point)].length > [...s.matchAll(point)].length) s = said
@@ -330,38 +352,32 @@ function single(text, anchors, voice) {
   throw Error(anchors ? '本地模式支持换配色、改标题、收藏和标注。试试下方示例。' : NEEDS_MODEL)
 }
 
-// Speech recognition can hear "type" as "typed" or "tight". "Type of" is no command.
-const tight = /((?:^|\bthen\b)[\s,]*(?:(?:and|now|please)[, ]+)*)(?:typed|types|tight) (?! *of\b)/gi
-
 export function planLocal(text, anchors, { voice = false } = {}) {
-  if (voice) text = text.replace(lead, '').replace(tight, '$1type ')
+  if (voice) text = heard(text)
   // Leave separators in quoted field values intact.
   const parts = []
   let start = 0
   const separator = voice
-    ? /"[^"]*"|“[^”]*”|「[^」]*」|\s*[;；]\s*|，?然后|,?\s+(?:and\s+)?then,?\s+|,?\s+(?:and|than)\s+(?=(?:press|hit|click|double[ -]?click|right[ -]?click|type|scroll|save|copy|undo|select all|wait)\b)/gi
+    ? /"[^"]*"|“[^”]*”|「[^」]*」|\s*[;；]\s*|，?然后|,?\s+(?:and\s+)?then,?\s+|,\s+(?=(?:press|hit|(?:(?:double|right)[ -]?)?click|type(?! of)|scroll|select all)\b)|,?\s+(?:and|than),?\s+(?=(?:press|hit|click|double[ -]?click|right[ -]?click|type|scroll|save|copy|undo|select all|wait)\b)/gi
     : /"[^"]*"|“[^”]*”|「[^」]*」|\s*[;；]\s*|，?然后|,?\s+then,?\s+/gi
-  for (const match of text.matchAll(separator)) {
-    if (/^["“「]/.test(match[0])) continue
-    // "and" is an ordinary word in a dictated text, unless a key ends it. "Than" is often
-    // how "then" is heard.
-    if (
-      /\b(?:and|than)\s+$/i.test(match[0]) &&
-      /^\s*(type |输入)/i.test(text.slice(start)) &&
-      !/^(?:press|hit) (?:the )?(?:enter|return|tab|escape|space)(?: key)?[.!]?$/i.test(text.slice(match.index + match[0].length))
-    )
-      continue
-    // A comma after “then” can be ASR punctuation in a key sequence,
-    // but is also ordinary prose in a dictated value.
-    if (/\bthen,/i.test(match[0]) && (!voice || /^\s*(type |输入)/i.test(text.slice(start)))) continue
-    parts.push(text.slice(start, match.index))
-    start = match.index + match[0].length
-  }
+  const cuts = [...text.matchAll(separator)].filter((match) => !/^["“「]/.test(match[0]))
+  cuts.forEach(({ 0: word, index }, i) => {
+    const end = index + word.length
+    const before = text.slice(start, index)
+    // Speech recognition writes a comma for a short pause, and often "than" for "then". But
+    // a comma, "and" and "then," are also ordinary in a dictated text, unless a key follows.
+    const sure = /(?:\bthen\s+|然后|[;；]\s*)$/i.test(word)
+    if (!sure) {
+      if (!voice) return
+      const dictated = /^(type |输入)/i.test(heard(text.slice(start)))
+      if (dictated && (/^\s+then,/i.test(word) || !presses(text.slice(end, cuts[i + 1]?.index)))) return
+      if (/^,\s+$/.test(word) && begun.test(heard(before))) return
+    }
+    parts.push(before)
+    start = end
+  })
   parts.push(text.slice(start))
-  const plan = parts
-    .filter((s) => s.trim())
-    .flatMap((s) => single(s, anchors, voice))
-    .map((a) => (a.name === 'locate' ? a : action(a)))
+  const plan = parts.filter((s) => s.trim()).flatMap((s) => steps(s, anchors, voice))
   if (!plan.length || plan.length > 16) throw Error('本地指令需包含 1 到 16 个动作')
   return [...plan, { name: 'done', text: '已完成' }]
 }

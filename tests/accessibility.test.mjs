@@ -26,6 +26,7 @@ const button = (name, x, y, width = 60, height = 30, role = 'push button') => ({
 test('names compare like OCR text, and a menu ellipsis is not spoken', () => {
   assert.equal(cleanName('  Save  As…'), 'save as')
   assert.equal(cleanName('Export as PDF...'), 'export as pdf')
+  assert.equal(cleanName('Rooftop, Friday'), 'rooftop friday')
   assert.equal(cleanName('ＳＴＹＬＥＳ'), 'styles')
 })
 

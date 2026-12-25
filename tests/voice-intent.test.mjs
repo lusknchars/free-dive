@@ -229,6 +229,7 @@ test('what a pause has cut is one text again', () => {
     ['press control', 'press control S', 'press control S'],
     ['press enter, then type', 'type hello', 'press enter, then type hello'],
     ['then', 'then press enter', 'then press enter'],
+    ['press enter, then type,', 'then type hello', 'press enter, then type hello'],
     // These only sound like it.
     ['type', 'typewriter sale', 'type typewriter sale'],
     ['press control', 'press enter', 'press control press enter'],

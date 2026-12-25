@@ -33,6 +33,8 @@ test('hands-free, spoken words and keys need no model, names and descriptions do
   for (const text of [
     'Click Save',
     'Type a short reply',
+    'Type, a short reply',
+    'Typed a short reply',
     'Type my name',
     'Type hello into the form',
     'Scroll down if there is more',

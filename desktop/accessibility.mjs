@@ -5,13 +5,13 @@
 // or more. When the tree is missing, slow, or not sure, OCR is used as before.
 
 // Same comparison as OCR text, plus a trailing "…" that menus add to items
-// that open a dialog: "Save As…" is spoken as "save as".
+// that open a dialog: "Save As…" is spoken as "save as". Nobody says a comma.
 export const cleanName = (text) =>
   String(text)
     .normalize('NFKC')
     .replace(/(?:\.\.\.|…)\s*$/, '')
     .trim()
-    .replace(/\s+/g, ' ')
+    .replace(/,?\s+/g, ' ')
     .toLowerCase()
 
 // Web apps often name a field after its label and value together ("Font size:

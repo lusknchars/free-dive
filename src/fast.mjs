@@ -1,5 +1,5 @@
 import { action } from './actions.mjs'
-import { planLocal, shortcut } from './local.mjs'
+import { heard, planLocal, shortcut } from './local.mjs'
 
 // Exact shortcuts only. The broad offline grammar must not swallow
 // conditions or negate a user's model request ("scroll down if ...").
@@ -18,7 +18,7 @@ const plain = new Set(['type', 'key', 'scroll', 'wait', 'clear', 'done'])
 const described =
   /^\s*(?:输入\s*(?:[一这那][封个段句条份些]|我的)|type\s+(?:an?|the|my|your|our|his|her|their|this|that|these|it|some\w*|what\w*|in|into)\b)|\b(?:in|into|to|under|next to) (?:the|this|that|my)\b/i
 export function spokenPlan(text, cfg) {
-  if (!cfg.handsFree || !cfg.desktop || cfg.mode !== 'vision' || cfg.quick === false || described.test(text)) return null
+  if (!cfg.handsFree || !cfg.desktop || cfg.mode !== 'vision' || cfg.quick === false || described.test(heard(text))) return null
   try {
     const plan = planLocal(text, undefined, { voice: true })
     return plan.every((a) => plain.has(a.name)) ? plan : null

@@ -132,7 +132,7 @@ test('for a moment after a task a built-in command needs no name', async (t) => 
   await pass(4000)
   assert.deepEqual(say('then scroll up'), ['show scroll up', 'say scroll up'])
   // Only a command from start to end. All else is somebody talking, and so is what goes on from it.
-  for (const text of ['I would scroll down now', 'type of thing', 'typed hello', 'tight schedule today', 'then scroll up'])
+  for (const text of ['I would scroll down now', 'type of thing', 'type, of course', 'typed hello', 'tight schedule today', 'then scroll up'])
     assert.deepEqual(say(text), [], text)
   assert.deepEqual(say('scroll up'), ['show scroll up', 'say scroll up'])
   await pass(8001)
@@ -204,6 +204,12 @@ test('without the name too, a short pause inside a command does no harm', async 
     [['type', 'undo'], 'type undo'],
     [['click', 'save'], 'click save'],
     [['scroll down', 'then', 'press enter'], 'scroll down', 'press enter'],
+    // As it can be heard.
+    [['press enter', 'Then type, bring a snack'], 'press enter', 'type, bring a snack'],
+    [['press enter', 'Then tight bring a snack'], 'press enter', 'tight bring a snack'],
+    [['press enter, then type,', 'hello'], 'press enter, then type, hello'],
+    [['press enter', 'then type of thing'], 'press enter'],
+    [['tight schedule', 'then tight again']],
     // Who begins again.
     [['type', 'type hello'], 'type hello'],
     [['press control', 'press control S'], 'press control S'],

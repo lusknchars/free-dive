@@ -29,7 +29,7 @@ export function rejoin(start, rest) {
   start = start.trim().replace(/[。.!！]$/, '')
   // Who begins again says the last words twice: "then type … type hello".
   for (const { index } of start.matchAll(/\b[a-z]+/gi)) {
-    const words = start.slice(index)
+    const words = start.slice(index).replace(/,$/, '')
     const again = rest.toLowerCase().startsWith(words.toLowerCase()) && !/^[\p{L}\p{N}]/u.test(rest.slice(words.length))
     if (again && unfinished(words)) return start.slice(0, index) + rest
   }
