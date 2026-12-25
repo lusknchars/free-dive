@@ -48,6 +48,11 @@ const stop =
   /^(?:(?:please|no|oh|hey|ok|okay|wait|he|he's|is|i) )*(?:(?:[ie]?st(?:oo?|ar?)[bp]+|(?<=\bis )top+)(?:y|ie?|ing|ed|u)?|halt)(?: (?:it|that|now|please|stop|right now|me))*$|^请?(?:停|停止|停下|停下来|停一下)$/
 const goOn = /^(?:please )?(?:continue|go on|carry on|keep going|resume)(?: please)?$|^请?继续$/
 
+// "Then", as it is often heard as "than". After a pause it is soft and can also become
+// "Ben" or "den". With a comma that is a name: "Ben, press enter" is for somebody else.
+const then = /^(?:(?:(?:and|so) )?th[ae]n\b[,.]?\s*|然后[，,]?|接着[，,]?)/i
+const thenHalf = /^(?:(?:and|so) )?(?:[bdz]en|dan|when|them) /i
+
 /** What was said, as a yes, a no, a stop or a "go on". '' for anything else. */
 export function reply(text) {
   const said = spaced(text).replace(/^(\S+)(?: \1)+$/, '$1') // "No no no."
@@ -210,14 +215,15 @@ export class HandsFree {
     // nothing else is going on. A pause can have cut them: "press control … S".
     const { start } = phrase
     const whole = start ? rejoin(start.text, said) : said
-    // "Then" is often heard as "than".
-    const next = whole.replace(/^(?:(?:(?:and|so) )?th[ae]n\b[,.]?\s*|然后[，,]?|接着[，,]?)/i, '')
+    const clear = then.test(whole)
+    const next = whole.replace(clear ? then : thenHalf, '')
     // "Then press enter" goes on from what came before. If that was dropped or has failed,
     // nobody knows what Enter would do now.
-    const torn = /^(?:(?:and|th[ae]n|so th[ae]n)\b|然后|接着)/i.test(said) && phrase.at - this.lost < PAUSE
+    const goesOn = /^and\b/i.test(said) || then.test(said) || thenHalf.test(said)
+    const torn = goesOn && phrase.at - this.lost < PAUSE
     const free = (start ? start.free : phrase.awake && !torn) && (!this.host.busy() || this.host.quick())
     // "Then tight …" is how "then type …" can be heard. Without "then" it is only talk.
-    const talk = next === whole ? /^(?:type,? of|typed|types|tight)\b/i : /^type,? of\b/i
+    const talk = clear ? /^type,? of\b/i : /^(?:type,? of|typed|types|tight)\b/i
     const counts = free && kind !== 'stop' && !talk.test(next) && this.host.known(next)
     if (counts && final) return this.#command(next, true, phrase)
     // On the pill, "press enter, then type" stays there until the text comes.

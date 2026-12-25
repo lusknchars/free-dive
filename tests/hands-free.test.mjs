@@ -243,12 +243,26 @@ test('what goes on from a step that has failed is not done alone', async (t) => 
   for (const phase of ['error', 'paused']) {
     ears.follow(phase, { voice: true })
     took()
-    for (const text of ['then click Styles', 'and press enter', 'than press enter', 'so then press enter']) assert.deepEqual(commands(say(text)), [], text)
+    for (const text of ['then click Styles', 'and press enter', 'than press enter', 'so then press enter', 'Ben press enter'])
+      assert.deepEqual(commands(say(text)), [], text)
     assert.deepEqual(commands(say('press enter')), ['say press enter'])
   }
   ears.follow('error', { voice: true })
   await pass(5001)
   assert.deepEqual(commands(say('then press enter')), ['say press enter'])
+})
+
+test('"then" after a pause is soft and can be heard as another word', (t) => {
+  const { say } = start(t)
+  for (const word of ['Ben', 'den', 'Than', 'and then', 'when']) {
+    say('FreeDive, type good morning')
+    assert.deepEqual(commands(say(word + ' press control S')), ['say press control S'], word)
+  }
+  // The same word as a name, and words that are no command.
+  for (const text of ['Ben, press control S', 'Ben presses control S', 'Ben typed hello', 'when it is done']) {
+    say('FreeDive, type good morning')
+    assert.deepEqual(commands(say(text)), [], text)
+  }
 })
 
 test('a command that a pause has cut while another one runs', async (t) => {
