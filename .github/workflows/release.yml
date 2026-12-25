@@ -118,7 +118,8 @@ jobs:
           picom --backend xrender > picom.log 2>&1 &
           sleep 1
           xsetroot -solid '#3b6ea5'
-      # The other Windows machine shows what FreeDive does without it. On Linux it comes with FreeDive.
+      # The other Windows machine and the Intel Mac show what FreeDive does without it. On Linux it
+      # comes with FreeDive.
       - name: Install Tesseract
         if: matrix.target == 'win32-x64'
         continue-on-error: true
@@ -134,6 +135,12 @@ jobs:
             Start-Sleep 15
           }
           $langs
+      # FreeDive needs none there. The check itself looks for words with it.
+      - name: Install Tesseract on a Mac
+        if: matrix.target == 'darwin-arm64'
+        run: brew install tesseract
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
       - name: Install FreeDive and use it with real clicks
         run: node tools/check-installed.mjs built pictures
       - name: Set up a model in the installed app
