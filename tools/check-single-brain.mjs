@@ -180,6 +180,8 @@ async function run(options) {
     '--use-fake-device-for-media-stream',
     '--use-fake-ui-for-media-stream',
     '--use-file-for-fake-audio-capture=' + resolve(audio) + '%noloop',
+    // On a Mac, Chromium's sound runs in a sandbox that cannot read the recording.
+    '--disable-features=AudioServiceSandbox',
   ]
   if (process.platform === 'darwin') flags.push('--use-mock-keychain')
   if (process.env.FREEDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')

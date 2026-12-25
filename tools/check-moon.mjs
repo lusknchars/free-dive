@@ -18,7 +18,11 @@ const flags = [
   '--use-fake-ui-for-media-stream',
   '--use-mock-keychain',
 ]
-if (wav) flags.push('--use-file-for-fake-audio-capture=' + resolve(wav) + '%noloop')
+if (wav) {
+  flags.push('--use-file-for-fake-audio-capture=' + resolve(wav) + '%noloop')
+  // On a Mac, Chromium's sound runs in a sandbox that cannot read the recording.
+  flags.push('--disable-features=AudioServiceSandbox')
+}
 if (process.env.FREEDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
 const app = await _electron.launch({
   executablePath: exe || createRequire(import.meta.url)('electron'),
