@@ -84,6 +84,23 @@ test('macOS pointer actions track button state, support right-drag and release o
   assert.throws(() => driver.move({ x: 5, y: 5 }))
 })
 
+test('macOS is asked for the window at a place in its own way of counting, from the bottom', () => {
+  const { monitor, driver, api } = fixture()
+  const asked = []
+  monitor.getPrimaryDisplay = () => ({ bounds: { x: 0, y: 0, width: 1440, height: 900 } })
+  api.windowAt = (pos) => asked.push(pos) && 26
+  assert.equal(driver.windowAt({ x: 700, y: 0, buttons: 0 }), 26)
+  assert.equal(driver.windowAt({ x: 0, y: 899 }), 26)
+  // The middle of that point, so that a window edge next to it plays no part.
+  assert.deepEqual(asked, [
+    { x: 700.5, y: 899.5 },
+    { x: 0.5, y: 0.5 },
+  ])
+  driver.close()
+  assert.equal(driver.windowAt({ x: 700, y: 0 }), 0)
+  assert.equal(asked.length, 2)
+})
+
 test('macOS checks process ownership before restoring focus and rejects its own process', async () => {
   const { env, driver, api } = fixture()
   const target = driver.foreground()

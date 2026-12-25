@@ -31,16 +31,16 @@ export async function openMic(rate, onLevel) {
   await context.audioWorklet.addModule(new URL('./audio-worklet.js', import.meta.url))
   if (run !== deviceRun) return
   const source = context.createMediaStreamSource(stream)
+  // Nothing goes on to the speakers, not even silence. After 30 seconds of silence Chromium would
+  // turn them off and go on with a timer, and on a busy computer that loses a part of the sound.
   const processor = new AudioWorkletNode(context, 'microphone', { numberOfOutputs: 1, channelCount: 1 })
-  const silent = context.createGain()
-  silent.gain.value = 0
   processor.port.onmessage = ({ data }) => {
     if (run !== deviceRun) return
     window.sky.audio(data)
     onLevel?.(Math.sqrt(data.reduce((sum, v) => sum + v * v, 0) / data.length))
   }
   stream.getAudioTracks()[0].onended = () => window.sky.call('mic', false)
-  source.connect(processor).connect(silent).connect(context.destination)
+  source.connect(processor)
   await context.resume()
   return true
 }
