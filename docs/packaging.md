@@ -59,6 +59,19 @@ Install the new version over the old one. Your model connection, settings file a
 - **On a Mac, permissions may need a new switch.** They belong to one exact copy of the app. If FreeDive asks for Accessibility or Screen Recording although it is already on, turn it off and on again in **System Settings → Privacy & Security**. If that does not help, remove FreeDive from that list with the minus button and let it ask again. macOS may also ask for your login password once, so that the new version can read your saved model key.
 - **AI apps need a restart** to get the new tools. A setup with `FREEDIVE_MCP_PORT` and `FREEDIVE_MCP_TOKEN` keeps working, and the names of the old tools are the same. New setups need only [one line](mcp.md#one-line).
 
+### What we checked for 0.8.0
+
+The same builds as [for 0.6.0](#what-we-checked-for-060), and the same tries with the installed app, now on six fresh machines: Windows Server 2025 on x64, Windows 11 on Arm, macOS 26 on an Apple chip, macOS 15 on an Intel chip, and Ubuntu 24.04 on x64 and Arm64. Nothing was added to Windows and to the Intel Mac: FreeDive reads the screen there by itself.
+
+- **A click by name**, such as “click Rename”, finds its word on the screen, on all six.
+- **Ask only before risky steps** and **Approve a whole list at once** work on Windows without Tesseract now, on x64 and on Arm, and on Ubuntu and the Mac with an Apple chip. The steps in a text editor need one yes, and “Send” still asks. On the Intel Mac, without Tesseract, both switches say what is missing, and FreeDive asks before each step.
+- **A spoken command** with three steps, after a click on the microphone: a click on a button, a text, and Ctrl+S or Command+S. FreeDive did all three, with a yes for each.
+- **Hands-free:** the name and a command were enough for the same three steps, without a click and without a question. The saved text had to be right.
+
+A computer voice spoke into a made-up microphone. On these Macs the script that starts FreeDive has the permissions to click and to see the screen.
+
+**Not checked:** a person's own voice with a real microphone, and a person who turns on the permissions of a Mac in System Settings. Try both with a test document first.
+
 ### What we checked for 0.7.0
 
 The same builds and the same tries on five fresh machines as [for 0.6.1](#what-we-checked-for-061), and the new switch in the installed app:
@@ -94,7 +107,7 @@ Then it [installs five of them](../tools/check-installed.mjs) on fresh machines 
 
 **Known limit:** on a Windows touch screen, use a mouse or a touchpad for **Approve**. FreeDive sometimes takes a tap there for typing, and then stops the step.
 
-**Not checked:** a microphone on Windows. On a Mac, clicking and typing was checked with 0.5.0, in the Figma demo, and then again [for 0.7.0](#what-we-checked-for-070). Treat Mac and Windows control as experimental.
+**Not checked for 0.6.0:** speech on Windows, and clicking and typing on a Mac. We checked the Mac [for 0.7.0](#what-we-checked-for-070), and speech with a computer voice [for 0.8.0](#what-we-checked-for-080).
 
 ## Portable Linux
 
