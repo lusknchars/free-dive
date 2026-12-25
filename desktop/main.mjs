@@ -1316,6 +1316,9 @@ function closeSession() {
 function inDock() {
   if (pillFirst && process.platform === 'darwin' && !control && !app.dock.isVisible()) app.dock.show()
 }
+function outOfDock() {
+  if (process.platform === 'darwin' && control && app.dock.isVisible()) app.dock.hide()
+}
 // The user hides FreeDive. A click on its symbol in the Dock brings it back.
 function leave() {
   closeSession()
@@ -1425,7 +1428,7 @@ function makePanel() {
   win.setAlwaysOnTop(true, process.platform === 'win32' ? 'pop-up-menu' : 'floating')
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
   // That takes the symbol out of the Dock, but not when it has come less than a second ago.
-  if (process.platform === 'darwin') setTimeout(() => control && app.dock.isVisible() && app.dock.hide(), 1100)
+  setTimeout(outOfDock, 1100)
   pill.open()
   inked.preview = inked.lasting = 0
   overlay = new BrowserWindow({
@@ -1531,7 +1534,12 @@ function wake() {
     return win.focus()
   }
   if (!opened || selecting) return
-  if (control) return summon(true)
+  if (control) {
+    // Opened once more, FreeDive gets its symbol back from macOS. If it kept it, the pill would
+    // take the user from an app in full screen to the desktop.
+    outOfDock()
+    return summon(true)
+  }
   if (win.isMinimized()) win.restore()
   if (win.isVisible()) return win.focus()
   openPill().catch(showProblem)

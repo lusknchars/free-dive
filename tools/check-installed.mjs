@@ -306,6 +306,19 @@ async function firstStart(program) {
   await point(await place('#config'))
   await pause(800)
   await picture('pill-under-the-pointer')
+  if (mac) {
+    // Opened once more, as from the Dock or with Spotlight, the pill waits for what the user types,
+    // and the symbol that macOS brings back for that has to go again.
+    await exec('open', [resolve(program, '../../..')], { timeout: 60_000 })
+    await page.waitForSelector('#pill:not([data-view=rest])')
+    await pause(1000)
+    const hand = pointer()
+    await hand.type('hello', AbortSignal.timeout(5000)).finally(() => hand.close())
+    await until('the typed word in the pill', async () => (await page.inputValue('#prompt')) === 'hello')
+    say('opened once more, the pill takes what the user types')
+    await inDock(false)
+    await picture('opened-once-more')
+  }
   await close()
 }
 
