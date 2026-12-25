@@ -37,6 +37,7 @@ import {
   findTesseract,
   labelsFor,
   matchingLabels,
+  mergeBoxes,
   readRows,
   resolveLabel,
 } from './ocr.mjs'
@@ -979,16 +980,23 @@ const host = {
         requestSignal,
         !!scene && executedActions.has(task.activity),
       )
+    let second
     const view = {
       ...task,
       controls: control ? undefined : (scene?.controls ?? geometry),
       // For the free AI: the words around a place, and how much its last step has changed.
-      words: async (near) => {
-        const labels = await ocr.scan(frame, signal, config.ocrLang)
-        if (readers.own) return labels
-        return readRows(frame, near, labels, signal, config.ocrLang, nativeImage).catch(() => labels)
+      // `closer` is a second look, for what the first one has missed.
+      words: async (near, closer) => {
+        let labels = await ocr.scan(frame, signal, config.ocrLang)
+        if (closer) {
+          second ??= [secondReader].flat()[0](frame, signal, config.ocrLang).catch(() => [])
+          labels = mergeBoxes(await second, labels)
+        }
+        const again = readers.own ? null : undefined
+        return readRows(frame, near, labels, signal, config.ocrLang, nativeImage, again).catch(() => labels)
       },
       changedRows: (place) => changedRows(task.priorEvidence, targets.describeFrame(frame), place),
+      screenHeight: control.display.bounds.height,
     }
     const actions = scene
       ? await planNativeDual(view, scene, plan, signal)

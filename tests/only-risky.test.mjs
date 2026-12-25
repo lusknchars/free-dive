@@ -231,6 +231,21 @@ test('switched off, it asks at once. Switched on, it counts from the next task',
   }
 })
 
+test('a click into an empty page works without a question, too', async (t) => {
+  const seen = []
+  const { session, play, questions } = start(t, {
+    async plan(task) {
+      task.observe({ hash: String(task.history.length) })
+      task.recordEvidence(Object.freeze({ width: 64 }))
+      return task.history.length ? [done] : [click(1), type('Hello there')]
+    },
+    recheck: async (...all) => void seen.push(all.at(-1)),
+  })
+  session.submit('Write a greeting')
+  assert.equal((await play()).phase, 'done')
+  assert.deepEqual([seen, questions()], [[true], []])
+})
+
 test('it takes the place of the one question for a list', async (t) => {
   const { session, world, send } = start(t, { config: { approveList: true } })
   session.trust('Claude Code')
@@ -432,6 +447,19 @@ test('text that would replace everything asks first', async (t) => {
   assert.deepEqual(await send([all, key('right'), type('Ann')]), ['done', 3, []])
   assert.deepEqual(await send([all, click(1), type('Ann')]), ['done', 3, []])
   assert.equal(world.asked.length, 0)
+})
+
+test('the free AI asks before it writes over words that it has selected', async (t) => {
+  const drag = { name: 'drag', x: 1, y: 1, x2: 9, y2: 1 }
+  const twice = { ...click(1), name: 'doubleClick' }
+  const rounds = [[twice], [type('Ann')], [drag], [type('Ben')], [click(1), type('Eve')]]
+  const { session, play, questions } = start(t, { ...plans(...rounds), config: { modelSlot: 'own' } })
+  session.submit('Correct the names')
+  assert.equal((await play()).phase, 'done')
+  assert.deepEqual(questions(), [
+    ['输入 “Ann”', reasons.over],
+    ['输入 “Ben”', reasons.over],
+  ])
 })
 
 test('a password field that appears while text is typed stops the typing', async (t) => {

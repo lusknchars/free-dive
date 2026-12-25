@@ -77,6 +77,7 @@ const translations = {
   '本机 AI 没有启动，请重试': 'The free AI did not start. Try again.',
   '本机 AI 5 分钟内没有回答，这台电脑可能太慢': 'The free AI gave no answer for 5 minutes. This computer may be too slow for it.',
   '屏幕上找不到要改的文字，什么都没有改': 'I could not find that text on the screen, so I changed nothing.',
+  '做完了，但屏幕上读不到结果，请检查': 'I did the steps, but I cannot see the result on the screen. Please check it.',
   '本机 AI 已停止，请重试': 'The free AI has stopped. Try again.',
   '本机 AI 没有回答，请重试': 'The free AI gave no answer. Try again.',
   '或使用自己的 AI 模型': 'Or use your own AI model',
@@ -392,9 +393,11 @@ const translations = {
   现在是另一个窗口: 'Another window is in front now.',
   '窗口已经变了，请重新查看屏幕': 'The window has changed. Look at the screen again.',
   这会替换全部文字: 'This replaces all the text.',
+  这会改写那里的文字: 'This can write over text that is there.',
   '同意后，只有有风险的步骤才会再问': 'After your yes, only risky steps ask again.',
   '这个按键可能会发送、删除或确认': 'This key can send, delete or confirm.',
   拖动可能会移动或删除内容: 'Dragging can move or delete something.',
+  删除空行: 'Deletes the empty line.',
   '出现了密码框，已停止输入': 'A password field has appeared. Typing has stopped.',
   '请核对语音指令的点击位置。': 'Check the highlighted target against your spoken request.',
   '输入新的指令以调整…': 'Type to steer…',
@@ -597,6 +600,10 @@ export function english(text) {
   if (checked) return checked[1] + ' checked the screen. Done'
   const risk = /^(.+) · (需确认|风险待确认)$/.exec(text)
   if (risk) return risk[1] + (risk[2] === '需确认' ? ' · please check' : ' · risk not clear')
+  const swaps = /^把“(.+)”改成“(.+)”$/.exec(text)
+  if (swaps) return 'Changes “' + swaps[1] + '” to “' + swaps[2] + '”.'
+  const removes = /^删除“(.+)”$/.exec(text)
+  if (removes) return 'Deletes “' + removes[1] + '”.'
   const jev = /^TypeSafe Jev 请求失败 \(HTTP (\d+)\)/.exec(text)
   if (jev) return 'TypeSafe Jev request failed (HTTP ' + jev[1] + '). Check the key and try again.'
   const verbs = {

@@ -326,20 +326,61 @@ function enlarge(source, rect, zoom) {
   return pixels.length === size.width * size.height * 4 ? { size, pixels } : null
 }
 
-// Dark letters on white paper are read best. The most common gray around a place is
-// its paper: it becomes white, and so does everything that is even less like a letter.
-export function whitePaper(pixels, { width, height }, { x, y }) {
+// The most common gray around a place is the paper that its text stands on.
+function paperAt(pixels, { width, height }, { x, y }) {
   const seen = new Uint32Array(32)
   for (let row = Math.max(0, y - 60); row < Math.min(height, y + 60); row++)
     for (let col = Math.max(0, x - 180); col < Math.min(width, x + 180); col++)
       seen[pixels[(row * width + col) * 4] >> 3]++
-  const paper = seen.indexOf(Math.max(...seen)) * 8 + 4
+  return seen.indexOf(Math.max(...seen)) * 8 + 4
+}
+
+// How far this paper goes: where nothing of it follows for a while, another window can begin.
+// `one` is the size of a pixel of the screen here. A row that is selected is no end.
+export function paperArea(pixels, { width, height }, place, one = 1) {
+  const paper = paperAt(pixels, { width, height }, place)
+  const reach = (length, from, gap, share) => {
+    const shares = Float32Array.from({ length }, (_, i) => share(i))
+    let start = -1
+    shares.forEach((v, i) => {
+      if (v >= 0.5 && (start < 0 || Math.abs(i - from) < Math.abs(start - from))) start = i
+    })
+    if (start < 0) return [0, length]
+    const last = (step) => {
+      let edge = start
+      for (let i = start; i >= 0 && i < length && Math.abs(i - edge) <= gap; i += step)
+        if (shares[i] >= 0.2) edge = i
+      return edge
+    }
+    return [last(-1), last(1) + 1]
+  }
+  const isPaper = (row, col) => Math.abs(pixels[(row * width + col) * 4] - paper) <= 8
+  const [left, right] = reach(width, place.x, 24 * one, (col) => {
+    let sum = 0
+    for (let row = 0; row < height; row += one) sum += isPaper(row, col)
+    return (sum * one) / height
+  })
+  const [top, bottom] = reach(height, place.y, 48 * one, (row) => {
+    let sum = 0
+    for (let col = left; col < right; col += one) sum += isPaper(row, col)
+    return (sum * one) / (right - left)
+  })
+  return { paper, left, right, top, bottom }
+}
+
+// Dark letters on white paper are read best. So the paper becomes white, and so does everything
+// that is even less like a letter. Other windows go away: next to a dark one, Tesseract
+// misses whole rows of a light one.
+export function whitePaper(pixels, size, place, area = { paper: paperAt(pixels, size, place) }) {
+  const { paper, left = 0, right = size.width, top = 0, bottom = size.height } = area
   const dark = paper < 128
   const brighter = 255 / (dark ? 255 - paper : paper)
-  for (let i = 0; i < pixels.length; i += 4) {
-    const v = Math.min(255, Math.round((dark ? 255 - pixels[i] : pixels[i]) * brighter))
-    pixels[i] = pixels[i + 1] = pixels[i + 2] = v
-  }
+  for (let row = 0, i = 0; row < size.height; row++)
+    for (let col = 0; col < size.width; col++, i += 4) {
+      const here = row >= top && row < bottom && col >= left && col < right
+      const v = here ? Math.min(255, Math.round((dark ? 255 - pixels[i] : pixels[i]) * brighter)) : 255
+      pixels[i] = pixels[i + 1] = pixels[i + 2] = v
+    }
   return pixels
 }
 
@@ -348,6 +389,59 @@ export function whitePaper(pixels, { width, height }, { x, y }) {
 // there takes the place of the labels from the first time.
 const readBlock = (png, signal, language) =>
   Promise.all(['6', '11'].map((mode) => readTsv(png, signal, language, mode)))
+
+// Readers like to miss the dash in front of a line of a list. It is a short stroke at half the
+// height of the letters, about a space before them, and nothing stands right in front of it.
+// `row` is where the letters begin, and `tall` how high they are in this text.
+function dashBefore(pixels, { width, height }, row, tall, one) {
+  const from = Math.max(0, Math.round(row.top - tall * 0.2))
+  const to = Math.min(height, Math.round(row.bottom + tall * 0.2))
+  const strokes = []
+  let open = null
+  for (let col = Math.max(0, Math.round(row.left - tall * 4.5)); col < Math.min(width, row.left + tall); col++) {
+    let [top, bottom] = [height, 0]
+    for (let y = from; y < to; y++) if (pixels[(y * width + col) * 4] < 190) (top = Math.min(top, y)), (bottom = y + 1)
+    if (!bottom) open = null
+    else if (!open) strokes.push((open = { left: col, right: col + 1, top, bottom }))
+    else Object.assign(open, { right: col + 1, top: Math.min(open.top, top), bottom: Math.max(open.bottom, bottom) })
+  }
+  const flat = ({ left, right, top, bottom }) => {
+    const middle = ((top + bottom) / 2 - row.top) / (row.bottom - row.top)
+    const thin = bottom - top <= Math.max(3 * one, tall * 0.25) && right - left >= (bottom - top) * 1.5
+    return thin && right - left > tall * 0.2 && right - left < tall * 1.3 && middle > 0.15 && middle < 0.8
+  }
+  // The text cursor is no sign.
+  const signs = strokes.filter((o) => o.right - o.left > 3 * one || o.bottom - o.top < tall * 0.7)
+  const at = signs.findIndex((o) => o.right > row.left && !flat(o))
+  const [former, dash] = [signs[at - 2], signs[at - 1]]
+  if (!dash || !flat(dash) || signs[at].left - dash.right > tall * 2) return null
+  return former && dash.left - former.right < tall ? null : dash
+}
+
+// These rows with the dashes that the reader has missed.
+function withDashes(labels, pixels, size, inPart) {
+  const own = labels.filter((o) => !o.aside && inPart(o).top >= 0 && inPart(o).bottom <= size.height)
+  const heights = own.map((o) => inPart(o).bottom - inPart(o).top).sort((a, b) => a - b)
+  const tall = heights[Math.floor(heights.length * 0.75)]
+  const all = labels.map((label) => {
+    const words = own.includes(label) ? wordPlaces(label) : []
+    if (!words.length || !/[\p{L}\p{N}]/u.test(words[0].text)) return label
+    const { one, top, bottom, across } = inPart(label)
+    const dash = dashBefore(pixels, size, { left: words[0].left * across, top, bottom }, tall, one)
+    if (!dash) return label
+    const [left, right] = [dash.left / across, label.x + label.width / 2]
+    const more = { ...label, text: '- ' + label.text, x: Math.round((left + right) / 2), width: Math.round(right - left) }
+    places.set(more, [{ text: '-', left, right: dash.right / across }, ...words])
+    return more
+  })
+  // The reader can also have taken a dash for a label of its own.
+  const added = all.filter((o, i) => o !== labels[i])
+  const inside = (o) => added.some((row) => Math.abs(row.x - o.x) * 2 < row.width && Math.abs(row.y - o.y) * 2 < row.height)
+  return added.length ? all.filter((o) => added.includes(o) || /[\p{L}\p{N}]/u.test(o.text) || !inside(o)) : labels
+}
+
+// Labels of these rows that stand in another window are marked with `aside`. A system reader
+// (`read` is null) has seen all of them already, so there it is only about these marks.
 export async function readRows(frame, near, labels, signal, language, nativeImage, read = readBlock) {
   signal.throwIfAborted()
   const source = nativeImage.createFromDataURL(frame)
@@ -356,10 +450,22 @@ export async function readRows(frame, near, labels, signal, language, nativeImag
   const rows = Math.min(height, 260)
   const y = (near.y * height) / 1000
   const top = Math.round(Math.min(Math.max(y - rows / 2, 0), height - rows))
-  const part = enlarge(source, { x: 0, y: top, width, height: rows }, nearZoom)
+  const zoom = read ? nearZoom : 1
+  const part = enlarge(source, { x: 0, y: top, width, height: rows }, zoom)
   if (!part) return labels
-  const place = { x: Math.round((near.x * part.size.width) / 1000), y: Math.round((y - top) * nearZoom) }
-  const pixels = whitePaper(part.pixels, part.size, place)
+  const place = { x: Math.round((near.x * part.size.width) / 1000), y: Math.round((y - top) * zoom) }
+  const area = paperArea(part.pixels, part.size, place, zoom)
+  for (const label of labels) {
+    const [col, row] = [(label.x * part.size.width) / 1000, ((label.y * height) / 1000 - top) * zoom]
+    const outside = col < area.left || col > area.right || row < area.top || row > area.bottom
+    label.aside = row >= 0 && row <= part.size.height && outside
+  }
+  const pixels = whitePaper(part.pixels, part.size, place, area)
+  const inPart = (o) => {
+    const [middle, half] = [((o.y * height) / 1000 - top) * zoom, (o.height * height * zoom) / 2000]
+    return { one: zoom, top: middle - half, bottom: middle + half, across: part.size.width / 1000 }
+  }
+  if (!read) return withDashes(labels, pixels, part.size, inPart)
   const tables = await read(nativeImage.createFromBitmap(pixels, part.size).toPNG(), signal, language)
   signal.throwIfAborted()
   // The edge of this part can cut through a row. Then its letters are not readable.
@@ -369,7 +475,7 @@ export async function readRows(frame, near, labels, signal, language, nativeImag
     box.y = Math.round((top * 1000 + box.y * rows) / height)
     box.height = Math.round((box.height * rows) / height)
   }
-  return mergeBoxes(found, labels)
+  return withDashes(mergeBoxes(found, labels), pixels, part.size, inPart)
 }
 
 // Re-read one approved label in place, in a new frame, right before the click.

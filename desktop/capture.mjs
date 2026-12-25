@@ -117,6 +117,7 @@ export function inspectTarget(before, after, click, { blank = false } = {}) {
 // when a piece of it as wide as a short word has changed. The thin frame around a
 // field that is active now is no such piece. With a place, only the rows count that
 // hang together there: a window that is active again also gets another title and menu.
+// Then a narrow piece is enough: “12” in small letters is a few dots wide on a large screen.
 export function changedRows(before, after, place) {
   if (!comparable(before, after)) return null
   const a = features.get(before),
@@ -126,7 +127,7 @@ export function changedRows(before, after, place) {
     let wide = 0
     for (let i = y * width; i < (y + 1) * width; i++)
       if (a[i] !== masked && b[i] !== masked && distance(a[i], b[i]) >= 32) wide++
-    return wide >= 8
+    return wide >= (place === undefined ? 8 : 3)
   })
   let rows = changed.filter(Boolean).length
   if (place !== undefined) {

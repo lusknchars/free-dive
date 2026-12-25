@@ -64,6 +64,7 @@ const sources = {
     'probe.mjs',
     'native-route.mjs',
     'own-ai.mjs',
+    'own-check.mjs',
     'own-model.mjs',
     'own-places.mjs',
     'own-runner.mjs',

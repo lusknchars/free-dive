@@ -71,6 +71,9 @@ test('a selected text is known by the height that has changed', () => {
   // At the first row, only what hangs together with it counts, and in an empty place nothing.
   assert.deepEqual([0, 1, 3].map((rows) => changedRows(before, selected(rows), 230)), [0, 60, 60])
   assert.equal(changedRows(before, selected(3), 800), 0)
+  // A narrow word counts at its place only, and a text cursor never.
+  const word = (wide) => evidence((x, y) => (x >= 20 && x < 20 + wide && y >= 20 && y < 26 ? [200, 120, 40] : text(x, y)))
+  assert.deepEqual([changedRows(before, word(4)), changedRows(before, word(4), 230), changedRows(before, word(1), 230)], [0, 60, 0])
   // The title of a window that is active again changes as well.
   const active = evidence((x, y) => (y < 12 ? [160, 190, 230] : y >= 20 && y < 26 && x >= 20 && x < 60 ? [200, 120, 40] : text(x, y)))
   assert.deepEqual([changedRows(before, active), changedRows(before, active, 230)], [180, 60])

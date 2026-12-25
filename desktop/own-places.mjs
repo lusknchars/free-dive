@@ -4,7 +4,7 @@ import { wordPlaces } from './ocr.mjs'
 
 // A reader takes one letter for another and loses small signs, so only letters and
 // digits count. A line without any of them, like "}", has to be the same.
-const letters = (text) => {
+export const letters = (text) => {
   const plain = text.normalize('NFKC').toLowerCase()
   return plain.replace(/[^\p{L}\p{N}]+/gu, '') || plain.trim()
 }
@@ -21,7 +21,7 @@ function wordsOf(label) {
 }
 
 // How many letters have to change to get from one text to the other, from 0 to 1.
-function unlike(a, b) {
+export function unlike(a, b) {
   if (a === b) return 0
   let row = Array.from({ length: b.length + 1 }, (_, i) => i)
   for (let i = 1; i <= a.length; i++) {
@@ -33,15 +33,44 @@ function unlike(a, b) {
   return row[b.length] / Math.max(a.length, b.length)
 }
 
-// The most similar one, and of those that are the same the one nearest to the model's place.
-function nearest(all, { x, y }, limit) {
-  const fits = all.filter((o) => o.score <= limit).map((o) => ({ ...o, far: Math.hypot(o.x - x, o.y - y) }))
-  return fits.sort((a, b) => a.score - b.score || a.far - b.far)[0]
+// Letters that look the same on a screen: a reader takes "onions" for "onlons" and "milk" for "rnilk".
+const plainer = (text) => text.replace(/rn/g, 'm').replace(/vv/g, 'w').replace(/[l1]/g, 'i').replace(/0/g, 'o')
+const alike = (read, word) =>
+  /\d/.test(word) ? unlike(read, word) : Math.min(unlike(read, word), 0.02 + unlike(plainer(read), plainer(word)))
+
+// A reader may miss one letter of a word, but another number is another number.
+function sameWord(read, word) {
+  const [a, b] = [letters(read), letters(word)]
+  const [m, n] = [a.replace(/\D/g, ''), b.replace(/\D/g, '')]
+  if (!/[\p{L}\p{N}]/u.test(b)) return true
+  if (n && m.length === n.length && m !== n) return false
+  const size = Math.max(a.length, b.length)
+  return alike(a, b) * size <= Math.max(1, size * 0.34)
 }
+
+// How far something is from the model's place. That can be in any part of a line, so another
+// row is further away than another word of the same row.
+export const far = (o, { x, y }) => Math.abs(o.x - x) + Math.abs(o.y - y) * 20
+
+// The most similar one, and of those that are the same the one nearest to the model's place,
+// if it can be in the same window (see readRows in ocr.mjs). “Tea:” is rather “Tea:” than “tea”.
+const nearest = (all, place, limit) =>
+  all
+    .filter((o) => o.score <= limit)
+    .sort(
+      (a, b) =>
+        a.score - b.score ||
+        !!a.label.aside - !!b.label.aside ||
+        !!b.exact - !!a.exact ||
+        far(a, place) - far(b, place),
+    )[0]
+
+// The labels that stand on the same paper as this one.
+export const around = (labels, label) => labels.filter((o) => !o.aside === !label.aside)
 
 // Where a line ends, or where it begins if something has to go above it. A long line
 // fills several rows: its end is in the last one.
-export function findLine(labels, { line, x, y }, above) {
+export function findLine(labels, { line, x, y }, above, near) {
   const want = letters(line)
   const all = labels.flatMap((label) => {
     const words = wordPlaces(label)
@@ -50,11 +79,17 @@ export function findLine(labels, { line, x, y }, above) {
     const size = Math.min(row.length, want.length)
     const piece = (text) => (above ? text.slice(0, size) : text.slice(-size))
     const score = Math.min(unlike(row, want), size > 5 ? 0.1 + unlike(piece(row), piece(want)) : 1)
-    const edge = above ? (dashApart(labels, label) ?? words[0]).left : Math.min(1000, words.at(-1).right + 5)
-    return { score, x: label.x, y: label.y, edge }
+    const edge = above
+      ? (missedDash(around(labels, label), label) ?? words[0]).left
+      : Math.min(1000, words.at(-1).right + 5)
+    return { score, x: label.x, y: label.y, edge, label }
   })
-  const found = want && nearest(all, { x, y }, 0.3)
-  return found && { x: Math.round(found.edge), y: found.y }
+  // Of very small letters half can be wrong, as in "- eus" for "- eggs". Then the row at the
+  // model's place counts, and nothing gets lost when a new line goes next to another one.
+  const here = ({ label }) =>
+    Math.abs(label.y - y) * 2 <= label.height && Math.abs(label.x - x) * 2 <= label.width + 60
+  const found = want && nearest(near ? all.filter(here) : all, { x, y }, near ? 0.6 : 0.3)
+  return found && { x: Math.round(found.edge), y: found.y, label: found.label }
 }
 
 // In front of a line of a list stands a sign or a number.
@@ -65,38 +100,113 @@ const sameRow = (a, b) => Math.abs(a.y - b.y) * 2 < b.height
 function dashApart(labels, label) {
   const before = labels.filter((o) => o !== label && o.x < label.x && sameRow(o, label))
   const words = before.length === 1 ? wordPlaces(before[0]) : []
-  return words.length === 1 && isDash(words[0].text) ? words[0] : undefined
+  const letter = label.width / Math.max(1, label.text.length)
+  const near = words.length === 1 && wordPlaces(label)[0].left - words[0].right < 8 * letter
+  return near && isDash(words[0].text) ? words[0] : undefined
+}
+
+// Or it misses the sign, but sees it in a row of the same list above or below.
+function missedDash(labels, label) {
+  const [first] = wordPlaces(label)
+  if (!first || isDash(first.text)) return
+  const apart = dashApart(labels, label)
+  if (apart) return apart
+  for (const other of labels) {
+    if (other === label || Math.abs(other.y - label.y) > 8 * label.height) continue
+    const [one, two] = wordPlaces(other)
+    const dash = two && isDash(one.text) ? one : dashApart(labels, other)
+    if (dash && Math.abs((dash === one ? two : one).left - first.left) <= 4) return dash
+  }
+}
+
+// The dash or the number in front of a line.
+export function signOf(labels, label) {
+  const [one, two] = wordPlaces(label)
+  return two && isDash(one.text) ? one : missedDash(around(labels, label), label)
+}
+
+// If the request names these words, or at least one of them: "take the train off the list"
+// means "book the train". Nothing is known of a language that has no spaces between its words.
+const small =
+  /^(?:an?|and|are|at|be|by|can|do|for|from|has|have|her|his|i|in|is|it|its|me|my|no|not|of|off|on|or|our|out|please|save|so|that|the|their|them|then|there|this|to|was|we|with|you|your)$/
+const unspaced = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u
+export function mentions(goal, words, all) {
+  if (typeof goal !== 'string' || unspaced.test(goal + words)) return
+  const parts = (text) => (text.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((o) => !small.test(o))
+  const asked = parts(goal)
+  // "onion" and "onions" are the same thing.
+  const same = (a, b) => a === b || (Math.min(a.length, b.length) > 3 && a.slice(0, -1) === b.slice(0, a.length - 1))
+  const known = parts(words).map((word) => asked.some((o) => same(o, word) || same(word, o)))
+  return all ? !!known.length && !known.includes(false) : known.includes(true)
 }
 
 // Some words that stand next to each other in one row.
 export function findWords(labels, { old, x, y }) {
   const want = old.trim().split(/\s+/)
   const name = want.map(letters).join(' ')
+  const solid = name.replaceAll(' ', '')
+  const digits = (text) => text.replace(/\D/g, '')
   const all = labels.flatMap((label) => {
     const words = wordsOf(label)
+    const dashOf = (i) =>
+      i ? (i === 1 && isDash(words[0].text) ? words[0] : undefined) : missedDash(around(labels, label), label)
+    // The reader can also take one word for several, as in "on Lon s", or two for one.
+    const torn = (first, i) =>
+      words.slice(i, solid.length < 4 || want.some(isDash) ? i : i + want.length + 3).flatMap((last, k) => {
+        const run = words.slice(i, i + k + 1)
+        const text = run.map((o) => o.text).join('')
+        const read = letters(text)
+        if (run.length === want.length || !sameWord(read, solid) || digits(read) !== digits(solid)) return []
+        if (!/[\p{L}\p{N}]/u.test(first.text)) return []
+        const word = { text, left: first.left, right: last.right }
+        const place = { x: (first.left + last.right) / 2, y: label.y, label, words: [word], torn: true }
+        const next = { before: words[i - 1], after: words[i + k + 1], dash: dashOf(i) }
+        return [{ ...place, ...next, score: 0.03 + alike(read, solid) }]
+      })
     return words.flatMap((first, i) => {
       const run = words.slice(i, i + want.length)
-      if (run.length < want.length) return []
-      const score = unlike(run.map((o) => letters(o.text)).join(' '), name)
+      if (run.length < want.length) return torn(first, i)
+      const same = run.every((o, k) => sameWord(o.text, want[k]))
+      const score = same ? alike(run.map((o) => letters(o.text)).join(' '), name) : 1
       const middle = (first.left + run.at(-1).right) / 2
       const here = {
         score,
+        exact: run.map((o) => o.text).join(' ').includes(want.join(' ')),
         x: middle,
         y: label.y,
         label,
         words: run,
         before: words[i - 1],
         after: words[i + want.length],
-        dash: i === 1 && isDash(words[0].text) ? words[0] : i ? undefined : dashApart(labels, label),
+        dash: dashOf(i),
       }
       // “Ana” in “greet("Ana")”: about there, by the number of its letters.
       const at = want.length === 1 && score ? first.text.toLowerCase().indexOf(old.trim().toLowerCase()) : -1
-      if (at < 0) return [here]
+      if (at < 0) return score ? [here, ...torn(first, i)] : [here]
       const inside = first.left + ((at + old.trim().length / 2) * (first.right - first.left)) / first.text.length
-      return [here, { score: 0.1, x: inside, y: label.y, inside: true }]
+      return [here, { score: 0.1, x: inside, y: label.y, label, words: run, inside: true }]
     })
   })
-  return name && nearest(all, { x, y }, 0.2)
+  const found = name && nearest(all, { x, y }, 0.2)
+  if (!found) return
+  // The place is at another line. Do the words belong there, and the reader has only missed a
+  // letter or the whole line? Then nobody can tell yet which one it is.
+  const here = (o) => Math.abs(o.y - y) < o.label.height * 0.8
+  const others = all
+    .filter((o) => o.score <= (here(o) ? 0.5 : 0.2) && !o.label.aside === !found.label.aside)
+    .filter((o) => Math.abs(o.y - found.y) > found.label.height / 2)
+    .sort((a, b) => far(a, { x, y }) - far(b, { x, y }))
+  const missed = !here(found) && (others.some(here) || lineMissed(labels, found.label, y))
+  const away = missed || (!here(found) && (others.length > 0 || Math.abs(found.y - y) > found.label.height * 2.5))
+  return { ...found, off: !here(found), ...(away && { away, missed, other: others[0]?.label }) }
+}
+
+// Nothing was read at this height, but a whole line fits in between the lines above and below:
+// the reader has missed it, and the same words in the next line are not the ones that are meant.
+function lineMissed(labels, label, y) {
+  const column = around(labels, label).filter((o) => Math.abs(o.x - label.x) * 2 < o.width + label.width)
+  const free = (o) => Math.abs(o.y - y) > Math.max(o.height, label.height)
+  return column.every(free) && column.some((o) => o.y < y) && column.some((o) => o.y > y)
 }
 
 // If the reader has seen any words about there. It can miss a row, for example the one
@@ -111,6 +221,6 @@ export const seenAt = (labels, { x, y }) =>
 export const wholeRow = (labels, { label, before, after, dash }) =>
   (!before || !!dash) &&
   !after &&
-  labels.every((o) => o === label || !sameRow(o, label) || (!!dash && wordPlaces(o)[0] === dash))
+  around(labels, label).every((o) => o === label || !sameRow(o, label) || (!!dash && wordPlaces(o)[0] === dash))
 
 export const sameLine = (a, b) => letters(a) === letters(b)

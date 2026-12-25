@@ -9,6 +9,8 @@ import {
   labelsFor,
   nearRect,
   nearZoom,
+  paperArea,
+  readBoxes,
   readNear,
   readRows,
   verifyOcrClick,
@@ -21,8 +23,9 @@ const row = (text, x, y, w, h, confidence = 92, line = 1) =>
   [5, 1, 1, 1, line, 1, x, y, w, h, confidence, text].join('\t')
 const tsv = (...rows) => ['level\tpage\tblock\tpar\tline\tword\tleft\ttop\twidth\theight\tconf\ttext', ...rows].join('\n')
 
-// A stand-in for Electron's nativeImage that records the strip it was asked for.
-function fakeImages(width = 1440, height = 900) {
+// A stand-in for Electron's nativeImage that records the strip it was asked for. `gray` is
+// how bright the screen is at a place.
+function fakeImages(width = 1440, height = 900, gray = () => 200) {
   const seen = {}
   return {
     seen,
@@ -35,7 +38,15 @@ function fakeImages(width = 1440, height = 900) {
             seen.resize = size
             return {
               getSize: () => ({ width: size.width, height: size.height }),
-              toBitmap: () => Buffer.alloc(size.width * size.height * 4, 200),
+              toBitmap() {
+                const zoom = size.width / rect.width
+                const pixels = Buffer.alloc(size.width * size.height * 4)
+                for (let i = 0; i < pixels.length / 4; i++) {
+                  const [col, line] = [i % size.width, Math.floor(i / size.width)]
+                  pixels.fill(gray(rect.x + Math.floor(col / zoom), rect.y + Math.floor(line / zoom)), i * 4, i * 4 + 4)
+                }
+                return pixels
+              },
             }
           },
         }
@@ -221,6 +232,94 @@ test('the paper around a place becomes white and its letters dark', () => {
   // Light letters on dark paper, on a bright desktop.
   const [bright, dark, light] = paint(255, 30, 220)
   assert.ok(bright === 0 && dark > 245 && light < 45, [bright, dark, light].join())
+})
+
+// A light window from 100 to 600, with letters in it and one row that is selected, next to a
+// dark one from 620 to 960.
+const twoWindows = (x, y) => {
+  if (x >= 620 && x < 960) return y % 24 < 8 && x % 5 < 2 ? 210 : 16
+  if (x < 100 || x >= 600) return 110
+  if (y >= 520 && y < 544) return x % 7 < 2 ? 250 : 90
+  return y % 24 < 8 && x < 300 && x % 5 < 2 ? 40 : 250
+}
+
+test('the paper around a place ends where another window begins, and not at a selected row', () => {
+  const [width, height] = [1000, 260]
+  const pixels = Buffer.alloc(width * height * 4, 255)
+  for (let i = 0; i < width * height; i++)
+    pixels.fill(twoWindows(i % width, 400 + Math.floor(i / width)), i * 4, i * 4 + 3)
+  const light = paperArea(pixels, { width, height }, { x: 200, y: 130 })
+  assert.deepEqual([light.left, light.right, light.top, light.bottom], [100, 600, 0, 260])
+  const dark = paperArea(pixels, { width, height }, { x: 800, y: 130 })
+  assert.deepEqual([dark.left, dark.right], [620, 960])
+  assert.ok(light.paper > 245 && dark.paper < 30, `${light.paper} ${dark.paper}`)
+  // Only this window stays, with dark letters on white. The rest is empty paper.
+  whitePaper(pixels, { width, height }, { x: 200, y: 130 }, light)
+  const at = (x, y) => pixels[((y - 400) * width + x) * 4]
+  assert.deepEqual([at(40, 408), at(800, 412), at(620, 408)], [255, 255, 255])
+  assert.ok(at(100, 408) < 60 && at(103, 408) > 245, `${at(100, 408)} ${at(103, 408)}`)
+})
+
+test('rows of another window are marked, also when the system has read the whole screen', async () => {
+  const label = (text, x, y) => ({ text, x, y, width: 60, height: 20 })
+  const labels = () => [label('- tent', 150, 500), label('- tent', 700, 500), label('Help', 500, 40)]
+  const near = { x: 160, y: 500 }
+  // A system reader is not asked twice. Beyond these rows, nobody has looked at the windows.
+  const read = labels()
+  const images = fakeImages(1000, 1000, twoWindows)
+  assert.equal(await readRows('', near, read, signal, 'eng', images, null), read)
+  assert.deepEqual(read.map(({ aside }) => aside), [false, true, false])
+  assert.equal(images.seen.bitmap, undefined)
+  await readRows('', { x: 800, y: 500 }, read, signal, 'eng', images, null)
+  assert.deepEqual(read.map(({ aside }) => aside), [true, false, false])
+  // Tesseract gets a picture of this window alone, and the other rows keep their mark.
+  const empty = async () => [tsv('1\t1\t0\t0\t0\t0\t0\t0\t3000\t780\t-1\t')]
+  const found = await readRows('', near, labels(), signal, 'eng', images, empty)
+  assert.deepEqual(found.map(({ x, aside }) => [x, aside]), [[150, false], [700, true], [500, false]])
+})
+
+test('a dash that the reader has missed is found on the picture', async () => {
+  // Rows of a list: where the ink stands in each, from left to right. A block is a letter.
+  const letters = (left) => [0, 14, 28].map((x) => [left + x, left + x + 10, 0, 20])
+  const lines = [
+    [...letters(100)],
+    [[100, 108, 9, 12], ...letters(120)],
+    [[100, 108, 9, 12], ...letters(120)],
+    [[92, 94, -4, 26], [100, 108, 9, 12], ...letters(120)],
+    // No list: a line under the words, an equals sign, and words with a dash between them.
+    [[100, 108, 18, 21], ...letters(120)],
+    [[100, 108, 5, 8], [100, 108, 12, 15], ...letters(120)],
+    [...letters(56), [104, 110, 9, 12], ...letters(120)],
+  ]
+  const ink = (x, y) =>
+    lines.some((line, i) => line.some(([a, b, c, d]) => x >= a && x < b && y >= 400 + i * 34 + c && y < 400 + i * 34 + d))
+  const rows = [
+    row('list', 100, 400, 38, 20),
+    row('rice', 120, 434, 38, 20, 92, 2),
+    // Of this dash the reader has made a label of its own.
+    row('-', 100, 477, 8, 3, 92, 3),
+    row('salt', 120, 468, 38, 20, 92, 4),
+    row('milk', 120, 502, 38, 20, 92, 5),
+    row('one', 120, 536, 38, 20, 92, 6),
+    row('two', 120, 570, 38, 20, 92, 7),
+    row('left', 56, 604, 38, 20, 92, 8),
+    row('right', 120, 604, 38, 20, 92, 9),
+  ]
+  const page = '1\t1\t0\t0\t0\t0\t0\t0\t1000\t1000\t-1\t'
+  const near = { x: 130, y: 500 }
+  for (const [paper, letter] of [[255, 20], [30, 220]]) {
+    const read = readBoxes(tsv(page, ...rows))
+    const images = fakeImages(1000, 1000, (x, y) => (ink(x, y) ? letter : paper))
+    const found = await readRows('', near, read, signal, 'eng', images, null)
+    const texts = found.map(({ text }) => text)
+    assert.deepEqual(texts.filter((text) => /list|rice|salt|milk|one|two|-$/.test(text)), ['list', '- rice', '- salt', '- milk', 'one', 'two'])
+    assert.ok(texts.every((text) => !/- right/.test(text)), texts.join())
+    const rice = found.find(({ text }) => text === '- rice')
+    assert.deepEqual([rice.x, rice.y, rice.width], [129, 444, 58])
+    assert.deepEqual(wordPlaces(rice), [{ text: '-', left: 100, right: 108 }, { text: 'rice', left: 120, right: 158 }])
+    // What the reader has said stays as it was for the next question.
+    assert.equal(read.find(({ text }) => /rice/.test(text)).text, 'rice')
+  }
 })
 
 // A screen with one name on it, and everything that was read from it.

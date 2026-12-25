@@ -158,7 +158,7 @@ When goal checks are enabled, the verifier evaluates the goal against current OC
 
 *This comes with the version after 0.7.0. If you want it now, [run FreeDive from source](../README.md#build).*
 
-FreeDive can download a small AI model that runs on your computer. It costs nothing and needs no account and no key. Click the parachute, then **Download · 3.7 GB** next to **Free AI on this computer**. It starts by itself when it is ready. If you stop the download, it goes on from there later.
+FreeDive can download a small AI model that runs on your computer. It costs nothing and needs no account and no key. Click the logo, then **Download · 3.7 GB** next to **Free AI on this computer**. It starts by itself when it is ready. If you stop the download, it goes on from there later.
 
 Then ask in your own words, for example “Make this page dark, my eyes hurt” or “Look up the article about coffee and open it”. You approve every click and everything it types, as always. A question such as “Where can I change the language?” gets a ring around the place and a short answer, without a click.
 
@@ -172,7 +172,7 @@ Then ask in your own words, for example “Make this page dark, my eyes hurt” 
 - **A longer text comes line by line.** FreeDive asks for each line and for each Enter in between, because in many apps Enter sends a message.
 - **An open menu can close when you click Approve** (Windows and Linux). FreeDive then looks at the screen again. On Linux the first click only closes the menu, so click **Approve** once more.
 - **Keep the screen still.** FreeDive looks again whenever something on the screen changes. A video that plays next to your work stops it. While it looks, you can move the mouse. If you click or type yourself, it pauses until you click **Resume**.
-- **To remove it,** click the parachute, then **Remove it**.
+- **To remove it,** click the logo, then **Remove it**.
 
 The model is [Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B) (Apache 2.0 license). The program that runs it is [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT license).
 

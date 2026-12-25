@@ -337,7 +337,7 @@ test('every kind of step becomes one that FreeDive knows', async () => {
     [{ name: 'wait' }, [{ name: 'wait', ms: 1000 }]],
     [{ name: 'done', text: 'Two\nlines' }, [{ name: 'done', text: 'Two lines' }]],
   ])
-    assert.deepEqual(await model(step(action)).plan(), steps)
+    assert.deepEqual(await model(step(action)).plan({ history: [{ name: 'click', x: 9, y: 9 }] }), steps)
 })
 
 test('a question about the screen gets a mark and an answer, never a click', async () => {
@@ -360,7 +360,7 @@ test('"Where can I …?" is shown and not done, also without the switch for it',
   assert.deepEqual((await plan({ goal: 'where can i share it' })).map((a) => a.name), ['mark', 'done'])
   assert.deepEqual(asked[0].body.response_format.json_schema.schema, guideSchema)
   assert.match(asked[0].body.messages[1].content[1].text, /^Question: where can i share it$/)
-  await plan({ goal: 'Share it' })
+  await plan({ goal: 'Share it', history: [{ name: 'click', x: 900, y: 40 }] })
   assert.deepEqual(asked[1].body.response_format.json_schema.schema, schema)
 
   for (const text of [

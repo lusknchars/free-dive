@@ -311,7 +311,7 @@ export class Session {
     this.seq = 0
     this.escAt = -Infinity
     this.typed = '' // What stands in the line that Enter would send.
-    this.selected = false // Everything is selected, and new text would replace it.
+    this.selected = false // Or why new text needs a question: it would replace what is selected.
     this.known = null // What an AI app may go on with, from one of its tasks to the next.
     this.trusted = new Set() // AI apps that may go on without a question.
   }
@@ -529,7 +529,7 @@ export class Session {
       }
       if (elsewhere && (alone || isTyped(a))) why ||= reasons.window
       if (alone && this.selected && (a.name === 'type' || a.key === 'tab' || a.key === 'shift+tab'))
-        why ||= reasons.replace
+        why ||= reasons[this.selected]
       return !why && (alone || approved.steps.has(step)) ? null : { why }
     }
     const asks = task.pending.filter((o) => needsReview({ name: gesture(o), review: o.review }, this.config))
@@ -949,7 +949,10 @@ export class Session {
         } else if (review && task.evidence && clicks.has(a.name)) {
           assertFocus()
           const compact = cfg.speed === 'fast' && !cfg.localOcr
-          await untilAbort(this.host.recheck?.(task.evidence, a, signal, compact, !!question), signal)
+          // An empty place, like an empty page to write on, is fine after a yes, or when FreeDive
+          // itself has just looked at what is there.
+          const seen = !!(question || task.approved)
+          await untilAbort(this.host.recheck?.(task.evidence, a, signal, compact, seen), signal)
           signal.throwIfAborted()
         }
         if (!announced) this.update('running', describe(a), { kind: a.name })
@@ -1026,7 +1029,9 @@ export class Session {
       task.history.push(a)
       if (a.name === 'type') this.typed = (this.typed + a.text).slice(-500)
       else if (clicks.has(a.name) || a.key === 'enter' || a.key === 'escape') this.typed = ''
-      if (a.key === 'primary+a') this.selected = true
+      // The free AI selects words with the mouse, to write over them.
+      if (cfg.modelSlot === 'own' && (a.name === 'doubleClick' || a.name === 'drag')) this.selected = 'over'
+      else if (a.key === 'primary+a') this.selected = 'replace'
       else if (isInput(a) && !keepsSelection.has(a.key) && a.name !== 'scroll' && a.name !== 'rightClick')
         this.selected = false
       const { approved } = task

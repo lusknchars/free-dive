@@ -2,8 +2,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readBoxes } from '../desktop/ocr.mjs'
+import { lineAt } from '../desktop/own-check.mjs'
 import { findLine } from '../desktop/own-places.mjs'
 import { planOwn } from '../desktop/own-vision.mjs'
+import { english } from '../ui/words.mjs'
 
 const image = 'data:image/jpeg;base64,QUJDRA=='
 
@@ -25,10 +27,13 @@ const read = (text, misread = (word) => word) =>
   )
 
 // A small editor with a cursor, a selection and the ways of the mouse on each system.
-function editor(text, windows) {
+// A word processor (`lists`) puts the dash of a list in front of a new line by itself.
+function editor(text, windows, lists) {
   let from = 0
   let to = 0
   let former = []
+  let saved
+  const undo = []
   // The selected part of each row.
   const selected = () => {
     let start = 0
@@ -49,7 +54,10 @@ function editor(text, windows) {
     from = to = from + words.length
   }
   const keys = {
-    enter: () => insert('\n'),
+    enter: () => insert('\n' + ((lists && text.slice(0, from).split('\n').at(-1).match(/^- (?=.)/)?.[0]) || '')),
+    delete: () => ((to = from === to ? to + 1 : to), insert('')),
+    'primary+s': () => (saved = text),
+    'primary+z': () => (text = undo.pop() ?? text),
     backspace: () => ((from = from === to ? Math.max(0, from - 1) : from), insert('')),
     home: () => (from = to = text.lastIndexOf('\n', from - 1) + 1),
     end: () => (from = to = (text + '\n').indexOf('\n', to)),
@@ -59,11 +67,15 @@ function editor(text, windows) {
     get text() {
       return text
     },
+    get saved() {
+      return saved
+    },
     // The rows that look different after a selection, in thousandths of the screen's height.
     changed: () => selected().filter((part, i) => part !== (former[i] ?? '')).length * 30,
     perform(a) {
       former = selected()
       if (a.name === 'wait') return
+      if (/^(?:enter|delete|backspace)$/.test(a.key) || a.name === 'type') undo.push(text)
       if (a.name === 'type') insert(a.text)
       else if (a.name === 'key') keys[a.key]()
       // Left of the text is another window.
@@ -76,16 +88,19 @@ function editor(text, windows) {
       } else {
         assert.equal(a.name, 'doubleClick')
         const place = at(a.x, a.y)
-        from = place - text.slice(0, place).match(/[\p{L}\p{N}]*$/u)[0].length
-        to = place + text.slice(place).match(windows ? /^[\p{L}\p{N}]* */u : /^[\p{L}\p{N}]*/u)[0].length
+        // Notepad on a Windows server takes everything up to the next space, and that too.
+        from = place - text.slice(0, place).match(windows ? /\S*$/ : /[\p{L}\p{N}]*$/u)[0].length
+        to = place + text.slice(place).match(windows ? /^\S* */ : /^[\p{L}\p{N}]*/u)[0].length
       }
     },
   }
 }
 
 // Does what these answers of the model want, one look for each part.
-async function edit(text, answers, { reader = true, platform = 'linux', words, changed, dropped } = {}) {
-  const page = editor(text, platform === 'win32')
+async function edit(text, answers, more = {}) {
+  const { reader = true, platform = 'linux', words, changed, dropped, lists, screenHeight, goal = 'Change the text' } = more
+  const page = editor(text, platform === 'win32', lists)
+  more.opened?.(page)
   const provider = { own: { address: async () => ({ address: 'http://127.0.0.1:9', key: 'a key' }) } }
   const asked = []
   const send = async (url, { body }) => {
@@ -94,17 +109,19 @@ async function edit(text, answers, { reader = true, platform = 'linux', words, c
     const content = JSON.stringify({ seen: 'A text', left: 'something', action })
     return Response.json({ choices: [{ finish_reason: 'stop', message: { content } }] })
   }
-  const task = { goal: 'Change the text', history: [], memory: [], config: {}, activity: {}, platform }
-  if (reader) task.words = async (near) => (words ? words(page.text, near) : read(page.text))
+  const task = { goal, history: [], memory: [], config: {}, activity: {}, platform, screenHeight }
+  if (reader) task.words = async (near, closer) => (words ? words(page.text, near, closer) : read(page.text))
   task.changedRows = (place) => (changed ? changed(page, place) : page.changed())
   for (;;) {
     const next = await planOwn(provider, task, image, undefined, send)
     if (next.at(-1).name === 'done')
       return {
         text: page.text,
+        saved: page.saved,
         asked,
         steps: task.history.map((a) => a.text ?? a.key ?? a.name).join(' · '),
         places: task.history.map((a) => a.x),
+        reviews: task.history.map((a) => a.review ?? ''),
       }
     // FreeDive looks again when the screen has changed before a step.
     if (dropped?.()) continue
@@ -155,7 +172,7 @@ test('a new line goes next to the line that the model names', async () => {
   assert.deepEqual([two.text, two.steps], [list + '\ncoffee\ntea', 'click · enter · coffee · enter · tea'])
   assert.match(
     two.asked.at(-1),
-    /so far: \n1\. added "coffee" below the line "bread"\n2\. added "tea" below the line "coffee"\n/,
+    /so far: \n1\. added "coffee" below the line "bread", and that has worked.*\n2\. added "tea" below the line "coffee", /,
   )
   // The same line can be there twice.
   const twice = 'Monday\nmilk\nTuesday\nmilk'
@@ -166,11 +183,15 @@ test('a new line goes next to the line that the model names', async () => {
 test('a long line ends in its last row and begins in its first one', () => {
   const labels = read('Dear Anna,\nthank you for the letter that came\nwith the flowers on Monday.\nSee you soon')
   const line = 'thank you for the letter that came with the flowers on Monday.'
-  assert.deepEqual(findLine(labels, { line, x: 300, y: 150 }), { x: 375, y: 190 })
-  assert.deepEqual(findLine(labels, { line, x: 300, y: 190 }, true), { x: 100, y: 150 })
+  const edge = (...at) => {
+    const { x, y } = findLine(...at)
+    return { x, y }
+  }
+  assert.deepEqual(edge(labels, { line, x: 300, y: 150 }), { x: 375, y: 190 })
+  assert.deepEqual(edge(labels, { line, x: 300, y: 190 }, true), { x: 100, y: 150 })
   for (const none of ['Best wishes', ' ']) assert(!findLine(labels, { line: none, x: 300, y: 190 }), none)
   // A line of signs only is still a line.
-  assert.deepEqual(findLine(read('{\n  a\n}'), { line: '}', x: 100, y: 190 }), { x: 115, y: 190 })
+  assert.deepEqual(edge(read('{\n  a\n}'), { line: '}', x: 100, y: 190 }), { x: 115, y: 190 })
 })
 
 test('other words take the place of the old ones, and all the rest stays', async () => {
@@ -205,6 +226,14 @@ test('other words take the place of the old ones, and all the rest stays', async
   // The name inside the brackets is the one that is meant when the place says so.
   const inside = await edit('greet("Ana")', [change('Ana', 'Ben')])
   assert.deepEqual([inside.text, inside.steps], ['greet("Ben")', 'doubleClick · Ben'])
+  const answers = [change('Ana', 'Ben'), change('greet("Ana")', 'greet("Ben")')]
+  const windows = await edit('greet("Ana")', answers, { platform: 'win32' })
+  assert.deepEqual([windows.text, windows.steps], ['greet("Ben")', 'drag · greet("Ben")'])
+  assert.match(windows.asked[1], /Important: "Ana" is only a part of "greet\("Ana"\)" there, so nothing was changed yet/)
+  // The text cursor behind the words is no sign.
+  const blinks = (text) => read(text.replace('Anna,', 'Anna,|'))
+  const letter = await edit('Dear Anna,\nthank you.', [change('Anna', 'Maria')], { platform: 'win32', words: blinks })
+  assert.equal(letter.text, 'Dear Maria,\nthank you.')
   // A whole row goes away with its line, but not if something else stands next to it.
   assert.equal((await edit(list, [change('eggs', '', 2)])).text, 'Shopping list\nmilk\nbread')
   // The dash or the number of a line in a list goes too, but no other sign.
@@ -301,8 +330,8 @@ test('the reader looks where the model points, and a lone dash is not a line', a
   const text = 'Shopping list\n- milk\n- bread'
   const places = []
   // Of small letters it may see only the dash.
-  const words = (now, near) => {
-    places.push([near.x, near.y])
+  const words = (now, near, closer) => {
+    places.push([near.x, near.y, ...(closer ? ['closer'] : [])])
     return read(now, (word) => (word === 'bread' ? ' ' : word))
   }
   const coffee = add('- bread', 2, '- coffee')
@@ -311,7 +340,13 @@ test('the reader looks where the model points, and a lone dash is not a line', a
   assert.equal(result.steps, 'click · end · enter · - coffee · doubleClick · cream')
   assert.deepEqual(places, [
     [120, 190],
+    [120, 190, 'closer'],
+    // A small model can point too high or too low.
+    [120, 250],
+    [120, 130],
     [300, 150],
+    // And once more, if that has worked.
+    [130, 150],
   ])
   await assert.rejects(edit(text, [coffee, coffee], { words, platform: 'darwin' }), /什么都没有改/)
 })
@@ -328,7 +363,7 @@ test('what has worked is not done twice and not taken back', async () => {
   const less = change('eggs', '', 2)
   const deleted = await edit(list, [less, less])
   assert.deepEqual([deleted.text, deleted.asked.length], ['Shopping list\nmilk\nbread', 3])
-  assert.match(deleted.asked[1], /so far: \n1\. deleted "eggs"\n/)
+  assert.match(deleted.asked[1], /so far: \n1\. deleted "eggs", and that has worked.*\n/)
   assert.match(deleted.asked[2], /Important: you have already deleted "eggs"\. That has worked/)
   await assert.rejects(edit(list, [less, less, less]), /检测到连续重复/)
   // The same words can stand in another line, too.
@@ -418,4 +453,405 @@ test('only the row of the words counts, and the whole screen for a whole text', 
   assert.equal(places.length, 2)
   assert.ok(Math.abs(places[0] - row(2).y) < 20, String(places[0]))
   assert.equal(places[1], undefined)
+})
+
+const groceries = 'Groceries\n- rice\n- beans\n- salt'
+const said = { name: 'done', text: 'It is done.' }
+
+test('a new line of a list gets its dash, but never two', async () => {
+  for (const [before, action, after, steps] of [
+    [groceries, add('- salt', 3, 'tea'), groceries + '\n- tea', 'click · enter · tea · wait · click · - '],
+    [groceries, add('salt', 3, '- tea', 'end'), groceries + '\n- tea', 'click · enter · tea · wait · click · - '],
+    [
+      groceries,
+      add('- rice', 1, '- tea\n- jam', 'above'),
+      'Groceries\n- tea\n- jam\n- rice\n- beans\n- salt',
+      'click · tea · enter · jam · enter · wait · click · -  · click · - ',
+    ],
+    ['1. rice\n2. beans', add('2. beans', 1, '3. salt'), '1. rice\n2. beans\n3. salt'],
+    // Under the last row of a list can be other words, and a heading has no dash.
+    [groceries, add('Groceries', 0, 'For Friday'), 'Groceries\nFor Friday\n- rice\n- beans\n- salt', 'click · enter · For Friday'],
+  ]) {
+    const result = await edit(before, [action])
+    assert.deepEqual([result.text, result.asked.length], [after, 2])
+    if (steps) assert.equal(result.steps, steps)
+    // What FreeDive has done by itself is no step that the model could wonder about.
+    assert.match(result.asked[1], /so far: \n1\. added "[^"]+" (?:above|below) the line "[^"]+", and that has worked.*\n\n/)
+  }
+  const own = await edit(groceries, [add('- salt', 3, '- tea')], { lists: true })
+  assert.deepEqual([own.text, own.steps], [groceries + '\n- tea', 'click · enter · tea'])
+})
+
+test('a dash that the reader has missed does not stay behind', async () => {
+  const bring = 'Bring:\n- tent\n- lamp\n- guitar'
+  const less = [change('guitar', '', 3)]
+  // It misses the one of this row and sees the others.
+  const some = (text) => read(text).map((o) => (o.text === '- guitar' ? read(text, (w) => (w === '-' ? ' ' : w))[3] : o))
+  const first = await edit(bring, [...less], { words: some })
+  assert.deepEqual([first.text, first.steps], ['Bring:\n- tent\n- lamp', 'drag · backspace · backspace'])
+  // It sees none of them until the words are gone.
+  const none = (text) => read(text, (w) => (w === '-' && text.includes('guitar') ? ' ' : w))
+  const later = await edit(bring, [...less], { words: none })
+  assert.deepEqual([later.text.trimEnd(), later.asked.length], ['Bring:\n- tent\n- lamp', 2])
+  const middle = await edit(bring + '\n- rope', [...less], { words: none })
+  assert.equal(middle.text, 'Bring:\n- tent\n- lamp\n- rope')
+  // Next to a row that is gone nothing else may go: at most the dash and its line.
+  assert(!middle.steps.split(' · ').slice(3).some((key) => !/^(?:wait|backspace)$/.test(key)), middle.steps)
+})
+
+test('the first row of a text goes with its line, too', async () => {
+  const bring = '- tent\n- lamp\n- guitar'
+  const first = await edit(bring, [change('tent', '', 0)])
+  assert.deepEqual([first.text, first.steps], ['- lamp\n- guitar', 'drag · backspace · delete'])
+  const title = await edit('Bring:\ntent\nlamp', [change('Bring:', '', 0)])
+  assert.deepEqual([title.text, title.steps], ['tent\nlamp', 'drag · backspace · delete'])
+  // The menu of the program stands above it, not far away.
+  const menu = (text) => read('File Edit View\n' + text).map((o) => Object.assign(o, { y: o.y - 40 }))
+  const below = await edit(bring, [change('tent', '', 0)], { words: menu })
+  assert.equal(below.text, '- lamp\n- guitar')
+  // Its dash is not on the picture, so the row below may not come up to it at once.
+  const none = (text) => read(text).map((o) => (o.text === '- tent' ? read(text, (w) => (w === '-' ? ' ' : w))[0] : o))
+  const missed = await edit(bring, [change('tent', '', 0)], { words: none })
+  assert.equal(missed.text, '- lamp\n- guitar')
+  assert.equal(missed.asked.length, 2)
+  // The only row leaves nothing but an empty text.
+  assert.equal((await edit('tent', [change('tent', '', 0)])).text, '')
+})
+
+test('the same words in another line stay as they are', async () => {
+  const text = 'Tea:\n- tea\n- 12 eggs\n- 12 lamps\n- hall\n- big hall'
+  for (const [answers, after, hint] of [
+    // The row of the place counts, not the column.
+    [[change('hall', 'room', 4)], text.replace('- hall', '- room')],
+    [[change('tea', 'milk', 1)], text.replace('- tea', '- milk')],
+    [[change('Tea:', 'Drinks:', 0)], text.replace('Tea:', 'Drinks:')],
+    // A small model likes to give the same answer once more.
+    [[change('hall', 'room', 4), change('hall', 'room', 4)], text.replace('- hall', '- room'), /already changed "hall" to "room"/],
+    // The row below has come up to the place of the one that is gone.
+    [[change('hall', '', 4), change('hall', '', 4)], text.replace('\n- hall', ''), /also in the line "- big hall"/],
+    // It points to another line than the one with the words.
+    [[change('hall', 'room', 2), change('- big hall', '- big room', 5)], text.replace('big hall', 'big room'), /can be in the line/],
+    [[change('eggs', 'pens', 5), change('- 12 eggs', '- 12 pens', 2)], text.replace('eggs', 'pens'), /not at your place/],
+    // Another number is another line.
+    [[change('- 13 lamps', '', 3)], text, /was not found/],
+  ]) {
+    const result = await edit(text, structuredClone(answers))
+    assert.equal(result.text, after)
+    if (hint) assert.match(result.asked.join(), hint)
+  }
+  const steps = '1. buy tea\n2. buy milk\n3. call\n4. call Ben'
+  const less = await edit(steps, [change('3. call', '', 2), change('3. call', '', 2)])
+  assert.equal(less.text, '1. buy tea\n2. buy milk\n4. call Ben')
+})
+
+// Every reader makes mistakes, every small model repeats itself or points to the wrong line.
+test('a thousand random changes never touch another line', async () => {
+  let seed = 7
+  const chance = () => {
+    seed = (seed + 0x6d2b79f5) | 0
+    const mix = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    return ((mix ^ (mix >>> 14)) >>> 0) / 2 ** 32
+  }
+  const pick = (all) => all[Math.floor(chance() * all.length)]
+  const some = (count, make) => Array.from({ length: 1 + Math.floor(chance() * count) }, (_, i) => make(i))
+  const nouns = 'milk eggs bread tent lamp guitar rope salt tea hall room call small 12 3.5 e-mail'.split(' ')
+  const alike = { l: 'I', o: '0', e: 'c', a: 'o', m: 'n', t: 'f', s: '5' }
+  const blur = (word) => [...word].map((c) => (chance() < 0.02 && alike[c]) || (c === '-' && chance() < 0.1 ? ' ' : c)).join('')
+  const count = { right: 0, same: 0 }
+  for (let run = 0; run < 1000; run++) {
+    const sign = pick(['', '- ', '• ', '1'])
+    const rows = some(6, (i) => [sign === '1' ? i + 1 + '. ' : sign, some(3, () => pick(nouns)).join(' ')])
+    const text = rows.map((o) => o.join('')).join('\n')
+    const at = Math.floor(chance() * rows.length)
+    const words = rows[at][1].split(' ')
+    const old = chance() < 0.4 ? rows[at][1] : chance() < 0.3 ? rows[at].join('') : pick(words)
+    const place = Math.max(0, at + (chance() < 0.8 ? 0 : pick([-1, 1])))
+    const answer = change(old, chance() < 0.5 ? '' : 'cheese', place)
+    // If it points to another line with the same words, nobody can know better.
+    if (place !== at && rows.some((o, i) => i !== at && o.join('').includes(old))) continue
+    let page
+    const seen = (now) => read(now, blur).filter((o) => o.text.trim() && chance() > 0.01)
+    const more = { words: seen, opened: (o) => (page = o), platform: pick(['linux', 'win32', 'darwin']) }
+    await edit(text, chance() < 0.5 ? [answer] : [answer, { ...answer }], more).catch(() => {})
+    const left = page.text.split('\n')
+    for (const row of rows.filter((_, i) => i !== at)) {
+      const there = left.indexOf(row.join(''))
+      assert(there >= 0, JSON.stringify({ run, text, answer, now: page.text, row }))
+      left.splice(there, 1)
+    }
+    count[page.text === text ? 'same' : 'right']++
+  }
+  assert(count.right > count.same * 15, JSON.stringify(count))
+})
+
+test('FreeDive looks again before it goes on, and says what is not right', async () => {
+  // The picture is late: nothing is done twice.
+  let late = true
+  const slow = (text) => read(text.includes('tea') && late ? ((late = false), list) : text)
+  const waited = await edit(list, [add('bread', 3, 'tea')], { words: slow })
+  assert.deepEqual([waited.text, waited.steps, waited.asked.length], [list + '\ntea', 'click · enter · tea · wait', 2])
+
+  // The new words are nowhere, so nobody may say that it is done.
+  const never = (text) => read(text.replace('\ntea', ''))
+  await assert.rejects(edit(list, [add('bread', 3, 'tea'), said, said], { words: never }), /请检查/)
+  let asked
+  const again = [add('bread', 3, 'tea'), { name: 'key', key: 'primary+z' }, add('bread', 3, 'tea')]
+  let turns = 0
+  const once = (text) => read(text.includes('tea') && ++turns < 3 ? list : text)
+  ;({ asked } = await edit(list, again, { words: once }))
+  assert.match(asked[1], /1\. added "tea" below the line "bread"\n[^]*Important: "tea" was typed, but/)
+
+  // A line next to it is gone, too.
+  const less = (text) => read(text.includes('eggs') ? text : text.replace('\nmilk', ''))
+  ;({ asked } = await edit(list, [change('eggs', '', 2), { name: 'wait' }], { words: less }).catch((e) => ({ asked: [e.message] })))
+  assert.match(asked.join(), /请检查/)
+})
+
+test('"done" counts only when there is something to see', async () => {
+  // No step at all. The second time it may be right that nothing was left to do.
+  const early = await edit(list, [said, add('bread', 3, 'tea')])
+  assert.deepEqual([early.text, early.asked.length], [list + '\ntea', 3])
+  assert.match(early.asked[1], /Important: No step has changed anything yet/)
+  assert.equal((await edit(list, [said, said])).asked.length, 2)
+  assert.equal((await edit(list, [said], { goal: 'What is on the list?' })).asked.length, 1)
+
+  // What was right can be taken back.
+  const back = [add('bread', 3, 'tea'), { name: 'key', key: 'primary+z' }, said, add('bread', 3, 'tea')]
+  const undone = await edit(list, back, { goal: 'Undo that and add tea to the list' })
+  assert.match(undone.asked[3], /Important: "tea" was typed, but it is not in its place/)
+
+  // The end of the request belongs to it.
+  const save = { name: 'key', key: 'primary+s' }
+  for (const [goal, answers, saved, steps] of [
+    ['Add tea to the list and save it', [], true, 'click · enter · tea · primary+s'],
+    ['Add tea to the list, then save.', [save], true, 'click · enter · tea · primary+s'],
+    ['Add tea to the list and save the file', [save, add('tea', 4, 'jam')], true],
+    ['把茶加到清单里，然后保存', [], true],
+    ['Add tea to the list', [], false, 'click · enter · tea'],
+    ['Add "save the whales" to the list', [], false],
+  ]) {
+    const result = await edit(list, [add('bread', 3, 'tea'), ...answers], { goal })
+    assert.equal(result.saved, saved ? result.text : undefined, goal)
+    if (steps) assert.equal(result.steps, steps)
+  }
+})
+
+test('after a plain click nothing is deleted without a second thought', async () => {
+  const click = { name: 'click', what: 'eggs', ...row(2, 140) }
+  for (const key of ['delete', 'backspace']) {
+    const less = await edit(list, [click, { name: 'key', key }, change('eggs', '', 2)])
+    assert.equal(less.text, 'Shopping list\nmilk\nbread')
+    assert.match(less.asked[2], /Important: nothing is selected, so this key would only take away one letter/)
+  }
+})
+
+test('what is right is not taken back, only because small letters are hard to read', async () => {
+  const undo = { name: 'key', key: 'primary+z' }
+  const tea = add('bread', 3, 'tea')
+  const kept = await edit(list, [tea, undo, said], { goal: 'Add tea to the list' })
+  assert.deepEqual([kept.text, kept.asked.length], [list + '\ntea', 3])
+  assert.match(kept.asked[1], /\n1\. added "tea" .+, and that has worked: FreeDive has read the text again, and it is there now\.\n/)
+  assert.match(kept.asked[2], /Important: you have already added "tea" .+ it is there now\. So do not take it back\./)
+
+  // It insists. What is right stays, gets saved if the request says so, and nobody says more than that.
+  const saved = await edit(list, [tea, undo, undo], { goal: 'Add tea to the list and save it' })
+  assert.deepEqual([saved.text, saved.saved], [list + '\ntea', list + '\ntea'])
+  let page
+  const opened = (o) => (page = o)
+  await assert.rejects(edit(list, [tea, undo, undo], { goal: 'Add tea to the list', opened }), /请检查/)
+  assert.equal(page.text, list + '\ntea')
+
+  // Somebody who asks for it gets it, and so does a step after that change.
+  const asked = await edit(list, [tea, undo, said, said], { goal: 'Add tea, then take it back', opened }).catch(() => {})
+  assert.equal(asked ?? page.text, list + '\n')
+  const more = [tea, { name: 'write', what: 'the text', x: 500, y: 270, text: ' x', replace: false, enter: false }, undo]
+  assert.equal((await edit(list, more, { goal: 'Add tea to the list' })).text, list + '\ntea')
+})
+
+test('only the lines go away that the request means', async () => {
+  const [milk, eggs, bread] = ['milk', 'eggs', 'bread'].map((word, i) => change(word, '', i + 1))
+  const goal = 'The milk is bought. Take it off the list'
+  const less = await edit(list, [milk, { ...eggs, ...row(1, 120) }, said], { goal })
+  assert.equal(less.text, 'Shopping list\neggs\nbread')
+  assert.match(less.asked[1], /deleted "milk", and that has worked: .+ it is gone\. The lines "Shopping list" and "eggs" next to it are still there\.\n/)
+  assert.match(less.asked[2], /Important: you have already deleted "milk", .+ The request does not name "eggs"/)
+  // It insists.
+  let page
+  const opened = (o) => (page = o)
+  await assert.rejects(edit(list, [milk, eggs, eggs], { goal, opened }), /请检查/)
+  assert.equal(page.text, 'Shopping list\neggs\nbread')
+  assert.equal((await edit(list, [milk, eggs, eggs], { goal: goal + ' and save it' })).saved, 'Shopping list\neggs\nbread')
+
+  for (const [request, answers, text, looks] of [
+    // Both are named, or there is a word for more than one.
+    ['Take the eggs and the milk off the list', [milk, { ...eggs, ...row(1, 120) }], 'Shopping list\nbread', 3],
+    ['Delete the last two lines', [bread, eggs], 'Shopping list\nmilk', 3],
+    // One look more, and then it is clear enough. FreeDive asks before each of these steps.
+    ['Take off the milk and everything after it', [milk, eggs, eggs], 'Shopping list\nbread', 4],
+    ['Delete the last line, and the one above it', [bread, eggs, eggs], 'Shopping list\nmilk', 4],
+  ]) {
+    const result = await edit(list, answers, { goal: request })
+    assert.deepEqual([request, result.text, result.asked.length], [request, text, looks])
+  }
+})
+
+test('the question says what goes away', async () => {
+  const less = await edit('Bring:\n- tent\n- rope', [change('- rope', '', 2)])
+  assert.deepEqual(less.reviews.map(english), ['Deletes “- rope”.', 'Deletes “- rope”.', 'Deletes the empty line.'])
+  const other = await edit('Ask Anna today', [change('Anna', 'Maria', 0)], { platform: 'win32' })
+  assert.deepEqual(other.reviews.map(english), Array(2).fill('Changes “Anna” to “Maria”.'))
+  // A double click alone changes nothing. The text after it does.
+  const word = await edit('Ask Anna today', [change('Anna', 'Maria', 0)])
+  assert.deepEqual([word.steps, word.reviews.map(english)], ['doubleClick · Maria', ['', 'Changes “Anna” to “Maria”.']])
+  const long = 'a very long line with many words that nobody wants to read in a small question'
+  const { reviews } = await edit(long, [change(long, 'x '.repeat(200), 0)])
+  assert(reviews[0].endsWith('…”') && reviews.every((text) => text.length < 160 && !/\p{Script=Han}/u.test(english(text))))
+  assert.deepEqual((await edit(list, [add('bread', 3, 'tea')])).reviews.join(''), '')
+})
+
+test('words that the reader tears apart or misreads are found', async () => {
+  const text = 'Bring:\n- onions\n- eggs\n- leek'
+  const torn = (now) => read(now.replace('onions', 'on Lon s'))
+  for (const platform of ['linux', 'win32', 'darwin']) {
+    const less = await edit(text, [change('- onions', '', 1)], { words: torn, platform })
+    assert.equal(less.text, 'Bring:\n- eggs\n- leek')
+  }
+  // Letters that look alike, and two words without the space between them.
+  const joined = (now) => read(now.replace('milk', 'rnllk').replace('a tent', 'a·tent'))
+  assert.equal((await edit('Buy milk', [change('milk', 'tea', 0)], { words: joined })).text, 'Buy tea')
+  assert.equal((await edit('Bring a tent', [change('a tent', 'two', 0)], { words: joined })).text, 'Bring two')
+
+  // Its number or dash belongs to the line, not to the word behind it.
+  const numbers = await edit('1. beans buy\n3. tent', Array(2).fill(change('2. beans', '', 0))).catch((e) => e)
+  assert.match(numbers.message, /什么都没有改/)
+  const tea = await edit('Bring:\n- beans', [change('- beans', '- tea', 1)], { words: (now) => read(now, (w) => (w === '-' ? ' ' : w)) })
+  assert.equal(tea.text, 'Bring:\n- tea')
+
+  // Half of these letters are wrong. A new line goes there anyway, but nothing is deleted.
+  const small = (now) => read(now.replace('eggs', 'eus'))
+  const more = await edit(text, [add('- eggs', 2, '- salt')], { words: small })
+  assert.equal(more.text, 'Bring:\n- onions\n- eggs\n- salt\n- leek')
+  await assert.rejects(edit(text, [add('- eggs', 1, '- salt'), add('- eggs', 1, '- salt')], { words: small, platform: 'darwin' }), /什么都没有改/)
+  await assert.rejects(edit(text, Array(2).fill(change('- eggs', '', 2)), { words: small }), /什么都没有改/)
+
+  // Its second look finds what the first one has missed.
+  const twice = (now, near, closer) => read(now).filter((o) => closer || !o.text.includes('leek'))
+  assert.equal((await edit(text, [change('- leek', '', 3)], { words: twice })).text, 'Bring:\n- onions\n- eggs')
+})
+
+test('a place beside the words is no reason to look again if the request names them', async () => {
+  const far = { ...change('eggs', 'tea', 2), ...row(5, 140) }
+  const named = await edit(list, [far], { goal: 'Change eggs to tea' })
+  assert.deepEqual([named.text, named.asked.length], ['Shopping list\nmilk\ntea\nbread', 2])
+  const other = await edit(list, [far, far], { goal: 'Change the third line to tea' })
+  assert.deepEqual([other.text, other.asked.length], ['Shopping list\nmilk\ntea\nbread', 3])
+  // The same words in two lines: nobody knows which one.
+  const two = await edit(list + '\neggs 2', [far, change('eggs', 'tea', 2)], { goal: 'Change eggs to tea' })
+  assert.deepEqual([two.text, two.asked.length], ['Shopping list\nmilk\ntea\nbread\neggs 2', 3])
+})
+
+test('a line that comes up to the place of a deleted one is not the same line', async () => {
+  // The reader has missed the second of two rows that are the same.
+  const text = '- rope\n- bread\n- bread\n- tent'
+  const words = (now) => read(now).filter((o, i) => now !== text || i !== 2)
+  const less = await edit(text, Array(3).fill(change('bread', '', 1)), { words }).catch((e) => e)
+  assert.match(less.message, /重复/)
+  const once = await edit(text, [change('bread', '', 1)], { words })
+  assert.equal(once.text, '- rope\n- bread\n- tent')
+  assert.match(once.asked[1], /deleted "bread", and that has worked: .+ it is gone/)
+})
+
+test('a small word that has not gone is noticed in a long line', async () => {
+  const text = 'Call the plumber about the kitchen sink tomorrow'
+  const less = [change('the', '', 0), said, said]
+  await assert.rejects(edit(text, less, { words: () => read(text), goal: 'Take out the word the' }), /请检查/)
+})
+
+test('a window next to the text does not count', async () => {
+  const text = 'Bring:\n- tent\n- guitar'
+  // Its rows stand at the same height, and one of them has the very same word.
+  const words = (now) => [
+    ...read(now),
+    ...read('level info\n- running\n- guitar').map((o) => Object.assign(o, { x: o.x + 500, aside: true })),
+  ]
+  const less = await edit(text, [change('guitar', '', 2)], { words })
+  assert.deepEqual([less.text, less.steps], ['Bring:\n- tent', 'drag · backspace · backspace'])
+  // The model points to the wrong window, so the right one is read by itself once more.
+  const near = []
+  const wrong = (now, place) => {
+    near.push(Math.round(place.x))
+    return read(now).map((o) => Object.assign(o, { aside: place.x > 400 }))
+  }
+  const more = await edit(text, [{ ...add('- tent', 1, 'rope'), x: 800 }], { words: wrong })
+  assert.equal(more.text, 'Bring:\n- tent\n- rope\n- guitar')
+  assert(near[0] === 800 && near.slice(1).every((x) => x < 400), near.join())
+})
+
+test('a place in the menu above the text still finds the words', async () => {
+  const words = (text, { y }) => read(y < 90 ? 'File Edit View' : text)
+  const above = { ...change('Shopping', 'Weekend'), x: 120, y: 70 }
+  const result = await edit(list, [above], { words })
+  assert.deepEqual([result.text, result.asked.length], [list.replace('Shopping', 'Weekend'), 2])
+  const line = await edit(list, [{ ...add('Shopping list', 0, 'For Friday', 'above'), y: 70 }], { words })
+  assert.equal(line.text, 'For Friday\n' + list)
+  // Words that stand nowhere near are not made up.
+  await assert.rejects(edit(list, [{ ...above, old: 'Party' }, { ...above, old: 'Party' }], { words }))
+})
+
+test('when the reader misses a line, the same word in the next line stays', async () => {
+  const text = 'Shopping list\noat milk\nmilk\neggs'
+  const missed = (now) => read(now).filter((o) => o.text !== 'milk')
+  const milk = change('milk', '', 2)
+  const { asked } = await edit(text, [milk, { name: 'wait' }], { words: missed })
+  assert.match(asked[1], /Important: "milk" was only found in the line "oat milk", and that is not at your place, so nothing/)
+  await assert.rejects(edit(text, [milk, milk], { words: missed }), /什么都没有改/)
+  // A place that is a little too low is fine, also above an empty line.
+  assert.equal((await edit(text, [{ ...milk, y: 205 }])).text, text.replace('\nmilk', ''))
+  assert.equal((await edit('Milk\n\nand eggs', [{ ...change('Milk', 'Tea'), y: 125 }])).text, 'Tea\n\nand eggs')
+})
+
+test('words do not go into a line that is there', async () => {
+  const text = 'Shopping\n- milk\n- eggs'
+  const fruit = { name: 'write', what: 'list', x: 190, y: 110, text: 'bananas', replace: false, enter: true }
+  const result = await edit(text, [fruit, add('- eggs', 2, 'bananas')])
+  assert.equal(result.text, text + '\n- bananas')
+  assert.match(result.asked[1], /Important: the line "Shopping" is at that place, so "bananas" would go into it, right behind/)
+  // The model can want just that, and a comma or a place below the text needs no question.
+  assert.equal((await edit(text, [fruit, fruit])).text, 'Shoppingbananas\n\n- milk\n- eggs')
+  assert.equal((await edit(text, [{ ...fruit, text: ', today', enter: false }])).text, text.replace('g\n', 'g, today\n'))
+  assert.doesNotMatch((await edit(text + '\n', [{ ...fruit, y: 230 }])).asked[1], /Important/)
+  // A field with its name next to it or above it is no line of a text.
+  const form = [{ text: 'Name', x: 120, y: 110, width: 40, height: 20 }, { text: 'City', x: 120, y: 160, width: 40, height: 20 }]
+  assert.equal(lineAt(form, { x: 140, y: 110 }), undefined)
+  assert.equal(lineAt(read(text), { x: 190, y: 110 }), 'Shopping')
+  assert.equal(lineAt(read(text), { x: 400, y: 110 }), undefined)
+})
+
+test('three rows of small letters on a large screen are a whole text, too', async () => {
+  const lunch = 'Team lunch on Friday\n12 people\nTable at 1 pm'
+  const all = { name: 'write', what: 'text field', x: 500, y: 500, text: '14', replace: true, enter: false }
+  const changed = (page) => (page.changed() / 30) * 14
+  const result = await edit(lunch, [all], { changed, screenHeight: 1080 })
+  assert.deepEqual([result.text, result.steps], [lunch, 'click · primary+a'])
+  assert.match(result.asked[1], /Important: primary\+a has just selected a whole text of several lines/)
+  // One row is a field.
+  assert.equal((await edit('Name', [all], { changed, screenHeight: 1080 })).text, '14')
+})
+
+test('a save alone does not do what the request asks for', async () => {
+  const goal = 'Put tea on the list and save it'
+  const save = { name: 'key', key: 'primary+s' }
+  const done = { name: 'done', text: 'The list now includes tea and has been saved.' }
+  const result = await edit(list, [save, done, add('bread', 3, 'tea', 'end'), save, done], { goal })
+  assert.equal(result.saved, list + '\ntea')
+  assert.match(result.asked[2], /Important: No step has changed anything yet\. Only use done if .* in the window where it belongs/)
+  // It can be there already, and a request can want nothing else.
+  assert.equal((await edit(list, [save, done, done], { goal })).saved, list)
+  assert.equal((await edit(list, [save, done], { goal: 'Please save it' })).asked.length, 2)
+})
+
+test('a new line without a text is no way to delete one', async () => {
+  const result = await edit(list, [add('eggs', 2, ''), change('eggs', '', 2)])
+  assert.equal(result.text, 'Shopping list\nmilk\nbread')
+  assert.match(result.asked[1], /Important: newLine needs the text of the new line\. To delete a line, use change/)
 })
