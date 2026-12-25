@@ -24,6 +24,9 @@ export function unfinished(text) {
   )
 }
 
+/** Whether this goes on with what was said before a pause. "Then" is often heard as "than". */
+export const follows = (text) => /^\s*(?:(?:and|then|than|so then)\b|然后|接着)/i.test(text)
+
 /** The start of a command and what came after the pause, as one text. */
 export function rejoin(start, rest) {
   start = start.trim().replace(/[。.!！]$/, '')

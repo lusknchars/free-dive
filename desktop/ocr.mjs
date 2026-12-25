@@ -535,13 +535,15 @@ export function resolveLabel({ label, gesture }, labels) {
 }
 
 // The words in one frame, for someone who looks for one name. `more` is another
-// reader. It is only asked when the first one has missed that name.
+// reader, or a list of them. Each is only asked when those before it have missed that name.
 export async function labelsFor(label, frame, signal, language, { ocr, more }) {
-  const labels = await ocr.scan(frame, signal, language)
-  if (!more || matchingLabels(label, labels).length) return labels
-  const others = await more(frame, signal, language).catch(() => labels)
-  signal.throwIfAborted()
-  return others
+  let labels = await ocr.scan(frame, signal, language)
+  for (const read of more ? [more].flat() : []) {
+    if (matchingLabels(label, labels).length) break
+    labels = await read(frame, signal, language).catch(() => labels)
+    signal.throwIfAborted()
+  }
+  return labels
 }
 
 // Right before a click: is the approved name still in its place? A screen that

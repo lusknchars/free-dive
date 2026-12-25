@@ -207,6 +207,8 @@ test('without the name too, a short pause inside a command does no harm', async 
     // As it can be heard.
     [['press enter', 'Then type, bring a snack'], 'press enter', 'type, bring a snack'],
     [['press enter', 'Then tight bring a snack'], 'press enter', 'tight bring a snack'],
+    [['press enter', 'Than press control S'], 'press enter', 'press control S'],
+    [['press enter', 'So then press control', 'S'], 'press enter', 'press control S'],
     [['press enter, then type,', 'hello'], 'press enter, then type, hello'],
     [['press enter', 'then type of thing'], 'press enter'],
     [['tight schedule', 'then tight again']],
@@ -241,12 +243,26 @@ test('what goes on from a step that has failed is not done alone', async (t) => 
   for (const phase of ['error', 'paused']) {
     ears.follow(phase, { voice: true })
     took()
-    for (const text of ['then click Styles', 'and press enter']) assert.deepEqual(commands(say(text)), [], text)
+    for (const text of ['then click Styles', 'and press enter', 'than press enter', 'so then press enter', 'Ben press enter'])
+      assert.deepEqual(commands(say(text)), [], text)
     assert.deepEqual(commands(say('press enter')), ['say press enter'])
   }
   ears.follow('error', { voice: true })
   await pass(5001)
   assert.deepEqual(commands(say('then press enter')), ['say press enter'])
+})
+
+test('"then" after a pause is soft and can be heard as another word', (t) => {
+  const { say } = start(t)
+  for (const word of ['Ben', 'den', 'Than', 'and then', 'when']) {
+    say('FreeDive, type good morning')
+    assert.deepEqual(commands(say(word + ' press control S')), ['say press control S'], word)
+  }
+  // The same word as a name, and words that are no command.
+  for (const text of ['Ben, press control S', 'Ben presses control S', 'Ben typed hello', 'when it is done']) {
+    say('FreeDive, type good morning')
+    assert.deepEqual(commands(say(text)), [], text)
+  }
 })
 
 test('a command that a pause has cut while another one runs', async (t) => {

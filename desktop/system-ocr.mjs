@@ -1,6 +1,6 @@
 // The text recognition that comes with the computer, used before Tesseract.
-// Only Macs have one that FreeDive can call today (mac-ocr.mjs). It runs in a
-// helper process of its own. Whenever it cannot answer, Tesseract does the
+// Macs have one (mac-ocr.mjs), and so has Windows (windows-ocr.mjs). It runs in
+// a helper process of its own. Whenever it cannot answer, Tesseract does the
 // work as before.
 import { nearZoom, readBoxes, readStrip, recognize } from './ocr.mjs'
 
@@ -124,6 +124,72 @@ function withoutIcons(words) {
   return [words.slice(0, start), words.slice(start, end), words.slice(end)].filter((run) => run.length)
 }
 
+// The Mac's reader overlooks short names that stand alone on a wide screen, such as those
+// of buttons. On our test screens it found 3 to 4 of 10. So it gets the screen in parts, and
+// finds more than 9 of 10. They overlap, so that each word is whole in one of them.
+const largestPart = { width: 800, height: 480 }
+const shared = { width: 320, height: 48 }
+const mostParts = { width: 6, height: 4 } // More of them would take too long.
+export function partsOf(width, height) {
+  const cut = (side, whole) => {
+    if (whole <= largestPart[side]) return [[0, whole]]
+    const enough = Math.ceil((whole - shared[side]) / (largestPart[side] - shared[side]))
+    const n = Math.min(enough, mostParts[side])
+    const size = Math.ceil((whole + shared[side] * (n - 1)) / n)
+    return Array.from({ length: n }, (_, i) => [Math.round(((whole - size) * i) / (n - 1)), size])
+  }
+  const columns = cut('width', width)
+  return cut('height', height).flatMap(([y, h]) => columns.map(([x, w]) => ({ x, y, width: w, height: h })))
+}
+
+const covers = (a, b, from, size) =>
+  Math.min(a[from] + a[size], b[from] + b[size]) - Math.max(a[from], b[from]) > 0.3 * Math.min(a[size], b[size])
+const sameWord = (a, b) => covers(a, b, 'x', 'w') && covers(a, b, 'y', 'h')
+
+// Puts the lines of all parts together again. `read` has one entry per part, with its lines,
+// each word at its place on the whole screen. A line that goes on beyond the edge of a part
+// is continued with the words of the next one. When nobody has seen the rest, it is left
+// out: half of “Don’t save” must never pass for “save”.
+export function joinParts(read, width, height) {
+  const joined = []
+  for (const { part, lines } of read)
+    for (const line of lines) {
+      const right = part.x + part.width
+      const bottom = part.y + part.height
+      const edge = { left: part.x > 0 ? part.x : -Infinity, right: right < width ? right : Infinity }
+      const words = line.filter(
+        (o) =>
+          o.x - edge.left > 3 &&
+          edge.right - o.x - o.w > 3 &&
+          (!part.y || o.y - part.y > 1) &&
+          (bottom >= height || bottom - o.y - o.h > 1),
+      )
+      if (!words.length) continue
+      const near = 1.2 * Math.max(...words.map((o) => o.h))
+      const next = {
+        words,
+        openLeft: words[0].x - edge.left < near,
+        openRight: edge.right - words.at(-1).x - words.at(-1).w < near,
+      }
+      const known = joined.find((o) => o.words.some((a) => words.some((b) => sameWord(a, b))))
+      if (!known) joined.push(next)
+      else join(known, next)
+    }
+  return joined.filter((o) => !o.openLeft && !o.openRight).map((o) => o.words)
+}
+
+function join(line, next) {
+  const end = (o) => o.words.at(-1).x + o.words.at(-1).w
+  const [left, right] = [line.words[0].x - next.words[0].x, end(next) - end(line)]
+  const alike = line.words[0].h / 2
+  if (Math.abs(left) < alike) line.openLeft &&= next.openLeft
+  else if (left > 0) line.openLeft = next.openLeft
+  if (Math.abs(right) < alike) line.openRight &&= next.openRight
+  else if (right > 0) line.openRight = next.openRight
+  const more = next.words.filter((b) => !line.words.some((a) => sameWord(a, b)))
+  line.words = [...line.words, ...more].sort((a, b) => a.x - b.x)
+}
+
 // The columns of Tesseract's own table: one page row, then one row per word.
 export function toTsv(lines, width, height) {
   const rows = [[1, 1, 0, 0, 0, 0, 0, 0, width, height, -1, '']]
@@ -192,7 +258,8 @@ export class SystemOcr {
       if (data?.unavailable) return this.fail(true)
       this.ready = true
       this.failures = 0
-      this.pending.get(data?.id)?.(data.table)
+      if (!data?.busy) this.pending.get(data?.id)?.(data.table)
+      this.watch()
     })
     child.on('exit', () => {
       if (this.child === child) this.fail()
@@ -200,7 +267,26 @@ export class SystemOcr {
     return (this.child = child)
   }
 
+  // A Mac reads a screen in parts and gives a sign of life after each one. Together they
+  // can take many seconds on an old one. Only a helper that has gone silent has failed.
+  watch() {
+    clearTimeout(this.timer)
+    // For its first picture macOS has to prepare its reader. That can take
+    // many seconds on an older Mac, and only once after an update.
+    const wait = this.ready ? this.timeout : this.firstTimeout
+    this.timer = this.pending.size ? setTimeout(() => this.fail(), wait) : null
+  }
+
   read(bytes, signal, language) {
+    return this.ask({ type: 'read', bytes, language }, signal)
+  }
+
+  // Does this computer know the language? Windows only has those of its user.
+  async reads(language) {
+    return !!(await this.ask({ type: 'reads', language }))
+  }
+
+  ask(question, signal) {
     if (signal?.aborted || !this.usable()) return Promise.resolve(null)
     const child = this.helper()
     if (!child) return Promise.resolve(null)
@@ -208,7 +294,7 @@ export class SystemOcr {
     return new Promise((resolve) => {
       const finish = (table) => {
         if (!this.pending.delete(id)) return
-        clearTimeout(timer)
+        if (!this.pending.size) this.watch()
         signal?.removeEventListener('abort', abort)
         resolve(table || null)
       }
@@ -217,13 +303,11 @@ export class SystemOcr {
         if (this.child === child) child.postMessage({ type: 'cancel', id })
         finish(null)
       }
-      // For its first picture macOS has to prepare its reader. That can take
-      // many seconds on an older Mac, and only once after an update.
-      const timer = setTimeout(() => this.fail(), this.ready ? this.timeout : this.firstTimeout)
       signal?.addEventListener('abort', abort, { once: true })
       this.pending.set(id, finish)
+      if (!this.timer) this.watch()
       try {
-        child.postMessage({ type: 'read', id, bytes, language })
+        child.postMessage({ ...question, id })
       } catch {
         finish(null)
       }
@@ -251,8 +335,11 @@ export class SystemOcr {
 // The two reads FreeDive needs: a whole screen, and the narrow strip that is
 // checked again right before a click. The system's reader goes first. An Intel
 // Mac has no fast chip for it and can take seconds. There it goes `last`, for
-// people without Tesseract.
-export function textReaders(system, { full = recognize, narrow = readStrip, last = false } = {}) {
+// people without Tesseract. It gets the pixels of the screen as they are `shown`,
+// and not the smaller picture for the AI models.
+export function textReaders(system, { full = recognize, narrow = readStrip, last = false, shown = null } = {}) {
+  const forSystem = (image, scale) =>
+    shown ? { ...shown(image), ...(scale && { scale }) } : Buffer.from(image.slice(image.indexOf(',') + 1), 'base64')
   let own = !!system && !last // The system's reader has done the latest work.
   async function bySystem(bytes, signal, language) {
     const table = await system?.read(bytes, signal, language)
@@ -281,8 +368,8 @@ export function textReaders(system, { full = recognize, narrow = readStrip, last
     get own() {
       return own
     },
-    // Measured on 200 labels: enlarging the strip twice is best for the Mac's
-    // reader. More takes longer and finds no more. Tesseract likes three.
+    // Measured on 200 labels for the Mac's reader and on 540 for that of Windows:
+    // enlarging the strip twice is best. More finds no more. Tesseract likes three.
     get zoom() {
       return own ? 2 : nearZoom
     },
@@ -291,9 +378,13 @@ export function textReaders(system, { full = recognize, narrow = readStrip, last
       return own && last
     },
     screen: (image, signal, language, scale) =>
-      read(Buffer.from(image.slice(image.indexOf(',') + 1), 'base64'), signal, language, readBoxes, () =>
-        full(image, signal, language, scale),
-      ),
+      read(forSystem(image, scale), signal, language, readBoxes, () => full(image, signal, language, scale)),
+    // Another look of Windows, for a name that its first one has missed.
+    again: async (image, signal, language) => {
+      const table = await bySystem({ ...forSystem(image), again: true }, signal, language)
+      if (!table) throw Error('The system cannot read this picture')
+      return readBoxes(table)
+    },
     strip: (png, signal, language) =>
       read(png, signal, language, (table) => [table], () => narrow(png, signal, language)),
   }

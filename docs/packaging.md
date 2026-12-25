@@ -59,6 +59,19 @@ Install the new version over the old one. Your model connection, settings file a
 - **On a Mac, permissions may need a new switch.** They belong to one exact copy of the app. If FreeDive asks for Accessibility or Screen Recording although it is already on, turn it off and on again in **System Settings → Privacy & Security**. If that does not help, remove FreeDive from that list with the minus button and let it ask again. macOS may also ask for your login password once, so that the new version can read your saved model key.
 - **AI apps need a restart** to get the new tools. A setup with `FREEDIVE_MCP_PORT` and `FREEDIVE_MCP_TOKEN` keeps working, and the names of the old tools are the same. New setups need only [one line](mcp.md#one-line).
 
+### What we checked for 0.8.0
+
+The same builds as [for 0.6.0](#what-we-checked-for-060), and the same tries with the installed app, now on six fresh machines: Windows Server 2025 on x64, Windows 11 on Arm, macOS 26 on an Apple chip, macOS 15 on an Intel chip, and Ubuntu 24.04 on x64 and Arm64. Nothing was added to Windows and to the Intel Mac: FreeDive reads the screen there by itself.
+
+- **A click by name**, such as “click Rename”, finds its word on the screen, on all six.
+- **Ask only before risky steps** and **Approve a whole list at once** work on Windows without Tesseract now, on x64 and on Arm, and on Ubuntu and the Mac with an Apple chip. The steps in a text editor need one yes, and “Send” still asks. On the Intel Mac, without Tesseract, both switches say what is missing, and FreeDive asks before each step.
+- **A spoken command** with three steps, after a click on the microphone: a click on a button, a text, and Ctrl+S or Command+S. FreeDive did all three, with a yes for each.
+- **Hands-free:** the name and a command were enough for the same three steps, without a click and without a question. The saved text had to be right.
+
+A computer voice spoke into a made-up microphone. On these Macs the script that starts FreeDive has the permissions to click and to see the screen.
+
+**Not checked:** a person's own voice with a real microphone, and a person who turns on the permissions of a Mac in System Settings. Try both with a test document first.
+
 ### What we checked for 0.7.0
 
 The same builds and the same tries on five fresh machines as [for 0.6.1](#what-we-checked-for-061), and the new switch in the installed app:
@@ -68,7 +81,9 @@ The same builds and the same tries on five fresh machines as [for 0.6.1](#what-w
 - Each ring has to be where its click goes, also on a Windows screen with a taskbar.
 - On Windows 11 on Arm, without Tesseract, the switch says what is missing, and FreeDive still asks before each step.
 
-**Not checked in the finished app:** a whole list on a Mac. GitHub's Macs give no app the permission to click, so the try there ends at the switch and its hint.
+**Added on December 24, 2026:** the same with the installed 0.7.0 on two of GitHub's Macs, macOS 15 with an Intel chip and macOS 26 with an Apple chip. An AI app wrote a note in TextEdit and saved it, with a real click on **Approve** for each step, and every letter was right. Then one yes covered a list of four steps, and FreeDive asked again before “Send”. From now on this is a part of the tries for each release.
+
+On these Macs the script that starts FreeDive has the permissions to click and to see the screen. **Not checked there:** a person who turns them on in System Settings.
 
 ### What we checked for 0.6.1
 
@@ -92,7 +107,7 @@ Then it [installs five of them](../tools/check-installed.mjs) on fresh machines 
 
 **Known limit:** on a Windows touch screen, use a mouse or a touchpad for **Approve**. FreeDive sometimes takes a tap there for typing, and then stops the step.
 
-**Not checked:** a microphone on Windows. Only a person can turn on the permissions of a Mac, so clicking and typing there was last checked with 0.5.0, in the Figma demo. Treat Mac and Windows control as experimental.
+**Not checked for 0.6.0:** speech on Windows, and clicking and typing on a Mac. We checked the Mac [for 0.7.0](#what-we-checked-for-070), and speech with a computer voice [for 0.8.0](#what-we-checked-for-080).
 
 ## Portable Linux
 
@@ -118,17 +133,17 @@ sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox
 
 - **Linux input** requires an X11 session, libX11 and libXtst. On Wayland, see [Linux on Wayland](#linux-on-wayland). Linux input has been exercised on an isolated X11 display.
 - **Mac input** requires Accessibility permission. Screen capture needs Screen Recording access. Only grant microphone access if using speech.
-- **Windows input** needs no permission. It cannot reach windows that run as administrator. Treat Mac and Windows control as experimental: for a first try, turn on **Guide only** under **All settings** or use a test document.
-- **Reading the screen (OCR)** finds buttons and menus by their name, on your computer. A Mac does it by itself, with the text recognition that is part of macOS. Windows and Linux need [Tesseract](#tesseract). The Mac's own reader is slow on an Intel Mac, so FreeDive uses Tesseract there first if you install it. For languages other than English, name them in [your settings file](#settings-file), such as `FREEDIVE_OCR_LANG=eng+chi_sim` for English and Simplified Chinese.
+- **Windows input** needs no permission. It cannot reach windows that run as administrator. For a first try on any system, turn on **Guide only** under **All settings** or use a test document.
+- **Reading the screen (OCR)** finds buttons and menus by their name, on your computer. Macs and Windows 10 and 11 do it by themselves, with the text recognition that is part of the system. Linux needs [Tesseract](#tesseract). The Mac's own reader is slow on an Intel Mac, so FreeDive uses Tesseract there first if you install it. For languages other than English, name them in [your settings file](#settings-file), such as `FREEDIVE_OCR_LANG=eng+chi_sim` for English and Simplified Chinese. Windows reads the languages that you have added under **Settings → Time & language → Language & region**, one at a time. For two at once, such as English and Chinese, FreeDive uses Tesseract there.
 - **AI models** are optional. Without one, the pill understands built-in commands such as “click Save” or “scroll down”, offline. For more, click the logo, then **Add**, and paste one key for DeepSeek, OpenAI, Anthropic, Gemini, OpenRouter or another compatible service. **Ollama, LM Studio or another service** connects a model on your own computer. When available, system encryption can remember the key. For launch-time variables see [the configuration example](../.env.example). Remove any saved connection in the app before uninstalling if you want to clear it. The Windows uninstaller leaves user data and downloaded speech files in place.
 
 <a id="tesseract"></a>
 
 ### Install Tesseract
 
-Tesseract is a free program that reads text on the screen, on your computer. With it, “click Save” finds the button by its name on Windows and Linux, and you can get [fewer questions](mcp.md#fewer-questions) there and on Intel Macs. You install it once. Macs with Apple silicon do not need it.
+Tesseract is a free program that reads text on the screen, on your computer. On Linux, FreeDive needs it to find a button by its name, as in “click Save”. A Mac with an Intel chip can do that without it, but slowly. Both need it for [fewer questions](mcp.md#fewer-questions). You install it once. Windows and Macs with Apple silicon read by themselves, and there it only adds languages that the system cannot read.
 
-- **Windows:** open [Tesseract's releases](https://github.com/tesseract-ocr/tesseract/releases) and get the newest file that starts with `tesseract-ocr-w64-setup`, under **Assets**. Keep the folder that the installer suggests, and stay online: it gets the English data from the internet. If FreeDive says that it cannot read the language of this computer, run the installer again.
+- **Windows, optional:** open [Tesseract's releases](https://github.com/tesseract-ocr/tesseract/releases) and get the newest file that starts with `tesseract-ocr-w64-setup`, under **Assets**. Keep the folder that the installer suggests, and stay online: it gets the English data from the internet. If FreeDive says that it cannot read the language of this computer, run the installer again.
 - **Debian and Ubuntu:** it normally comes with the FreeDive package. If it is missing, run `sudo apt install tesseract-ocr` in a terminal.
 - **Mac with an Intel chip:** run `brew install tesseract` in a terminal, with [Homebrew](https://brew.sh). Homebrew [no longer makes ready packages for Intel Macs](https://docs.brew.sh/Support-Tiers) and builds it on your computer, which can take long.
 - **More languages:** English comes with it. The Windows installer has a list with others, on Debian and Ubuntu each one is a package, such as `tesseract-ocr-chi-sim`, and on a Mac `brew install tesseract-lang` adds them all. FreeDive uses them once you name them in [your settings file](#settings-file).

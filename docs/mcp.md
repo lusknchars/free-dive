@@ -91,7 +91,7 @@ If FreeDive is not on the computer yet, the agent offers to install it, about 15
 | --- | --- |
 | `freedive_status` | Says whether FreeDive is ready and how the last step went. `wait: true` answers when the step has ended, or after 45 seconds. |
 | `freedive_start` | Opens FreeDive and asks the user for permission. The other tools do this by themselves the first time. With `install: true` it installs FreeDive, only after the user said yes. |
-| `freedive_observe` | Takes a picture of the main screen. `include_ocr: true` adds the text it finds, on Windows and Linux with [Tesseract](packaging.md#desktop-features). `image_path` or `image_url` reads a picture instead of the screen. |
+| `freedive_observe` | Takes a picture of the main screen. `include_ocr: true` adds the text it finds, on Linux with [Tesseract](packaging.md#tesseract). `image_path` or `image_url` reads a picture instead of the screen. |
 | `freedive_act` | Does a step: `click`, `doubleClick`, `rightClick`, `move`, `drag`, `scroll`, `type`, `key` or `wait` in `actions`, or plain words in `command`, such as “scroll down” or “new tab”. Without `live: true` it only shows a preview. `observe: true` also returns a new picture. `review` on an action names a risk in a few words, for a step that sends, buys, deletes or shares something. The pill shows it, and that step always waits for a yes of its own. |
 | `freedive_annotate` | Draws on the screen without clicking: `mark`, `arrow`, `draw` and `clear`. |
 | `freedive_stop` | Stops the current step, takes back open questions and clears the drawings. `clear: false` keeps them. |
@@ -135,7 +135,7 @@ claude mcp add free-dive -- node /path/to/free-dive/desktop/mcp.mjs
 
 For other apps use `"command": "node"` and `"args": ["/path/to/free-dive/desktop/mcp.mjs"]`.
 
-**Started this way, the server works without the FreeDive app, and nobody asks you first.** It takes pictures of the entire display by itself, and `freedive_act` and `freedive_annotate` only give a preview. On Linux it uses X11 with ImageMagick's `import` or `scrot`. For text on the screen, install Tesseract and the language data you need.
+**Started this way, the server works without the FreeDive app, and nobody asks you first.** It takes pictures of the entire display by itself, and `freedive_act` and `freedive_annotate` only give a preview. On Linux it uses X11 with ImageMagick's `import` or `scrot`. For text on the screen, Linux also needs Tesseract with the data of your language.
 
 **What goes out.** `freedive_observe` returns the picture to the connected AI app. `freedive_locate` and `freedive_decide` send it with the question to the configured Valen address, which is a hosted service by default. For private material, set `VALEN_API_URL` to a server of your own.
 
@@ -159,7 +159,7 @@ The bridge then opens as soon as FreeDive starts, and the switch in the settings
 | `FREEDIVE_BRIDGE_FILE` | *(user data folder)* | Path of the `agent-bridge.json` that FreeDive writes. The server reads the port and token from it on every call. |
 | `FREEDIVE_MCP_PORT` | *(off)* | Port for a bridge you manage yourself. |
 | `FREEDIVE_MCP_TOKEN` | *(off)* | Token for a bridge you manage yourself. |
-| `FREEDIVE_OCR_LANG` | `eng` | Language to read, by its Tesseract name, for example `eng+chi_sim`. |
+| `FREEDIVE_OCR_LANG` | `eng` | Language to read, by the name that Tesseract uses, for example `eng+chi_sim`. |
 | `VALEN_API_URL` | `https://api.valen-team.workers.dev` | Address of the Valen-Decision service, or of your own server. |
 | `VALEN_MODEL` | `valen-2b` | Valen-Decision model, for example `valen-0.8b` or `valen-4b`. |
 | `VALEN_API_KEY` | *(none)* | Key for a Valen address that needs one. |

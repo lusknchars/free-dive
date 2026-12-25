@@ -445,6 +445,45 @@ test('local mode without a draft also joins a split shortcut', async () => {
   assert.deepEqual(submitted.slice(1), ['Press enter, then type hello'])
 })
 
+test('what a pause has cut off a command makes it whole while it waits for its first yes', async (t) => {
+  const events = []
+  const publish = ({ phase }) => phase === 'review' && events.push('ask')
+  const session = new Session({ perform: async (a) => events.push(a.key ?? a.text) }, publish)
+  session.config = { ...defaults, mode: 'local', desktop: true }
+  const turns = new SpeechTurns({
+    preview: { cancel() {}, partial() {} },
+    timing() {},
+    transcript() {},
+    incomplete() {},
+    takeover: () => session.takeOver(),
+    undone: () => (session.controller && !session.task.history.length ? session.task.goal : ''),
+    submit: (text) => {
+      events.push(text)
+      void session.submit(text, { voice: true })
+    },
+    stop: () => session.stop(),
+  })
+  t.after(() => session.stop())
+  const took = async () => {
+    for (let i = 0; i < 20; i++) await flush()
+    return events.splice(0)
+  }
+  const hear = async (...parts) => {
+    for (const text of parts) {
+      turns.local(text.split(' ')[0], false)
+      turns.local(text, true)
+    }
+    return took()
+  }
+  assert.deepEqual(await hear('Type hello world.'), ['Type hello world.', 'ask'])
+  assert.deepEqual(await hear('then press control', 'S'), ['Type hello world then press control S', 'ask'])
+  // Another command still takes its place, and so does one after the first step.
+  assert.deepEqual(await hear('Type good morning'), ['Type good morning', 'ask'])
+  session.review(session.state.id, true)
+  assert.deepEqual(await took(), ['good morning'])
+  assert.deepEqual(await hear('Then press control S'), ['Then press control S', 'ask'])
+})
+
 test('a dangling command with no continuation is reported, not run', async () => {
   const submitted = []
   const incomplete = []

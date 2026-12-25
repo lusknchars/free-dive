@@ -60,6 +60,20 @@ test('an Intel Mac uses Tesseract if it is there, and says that it would be fast
   ])
 })
 
+test('Windows reads the screen by itself in the languages that it has', async () => {
+  const reading = async (reads, env = {}) => {
+    const exec = async () => Promise.reject(Error('ENOENT'))
+    const report = await runDoctor({ platform: 'win32', arch: 'x64', env, exec, checkVoice: () => false, reads })
+    const { label, status, detail } = report.checks.find((c) => c.id === 'tesseract')
+    return [label, status, detail]
+  }
+  const missing = ['Local OCR (Tesseract)', 'warn', 'not found (optional)']
+  assert.deepEqual(await reading(async () => true), ['Reading the screen', 'ok', 'built into Windows'])
+  assert.deepEqual(await reading(async () => false), missing)
+  assert.deepEqual(await reading(undefined), missing)
+  assert.deepEqual(await reading(async () => true, { FREEDIVE_TESSERACT: 'C:\\no\\tesseract.exe' }), missing)
+})
+
 test('runDoctor detects Linux Wayland-only sessions and missing Tesseract gracefully', async () => {
   const report = await runDoctor({
     platform: 'linux',

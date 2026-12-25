@@ -503,8 +503,8 @@ function configure(settings) {
 
 function notice() {
   const desktop = $('target').value === 'desktop'
-  // A Mac reads the words on the screen by itself.
-  const mac = caps.platform === 'darwin'
+  // Macs and Windows read the words on the screen by themselves.
+  const linux = caps.platform === 'linux'
   const mode = $('mode').value
   const model = visionProfile(mode)
   const area = desktop ? (region ? (en ? 'the selection' : '所选区域') : t('整个主屏')) : t('练习画布')
@@ -560,8 +560,8 @@ function notice() {
     if (model.textOnly) {
       const data = desktop
         ? en
-          ? 'text and positions read on this computer from ' + area + (mac ? '' : ' (needs Tesseract)')
-          : '在本机从' + area + '提取的文字和位置' + (mac ? '' : '（需要安装 Tesseract）')
+          ? 'text and positions read on this computer from ' + area + (linux ? ' (needs Tesseract)' : '')
+          : '在本机从' + area + '提取的文字和位置' + (linux ? '（需要安装 Tesseract）' : '')
         : en
           ? 'canvas controls and text'
           : '练习画布的控件与文字'
@@ -627,10 +627,10 @@ function notice() {
     parts.push(
       en
         ? 'Reads the words on the screen on this computer and finds the one exact match.' +
-            (mac ? '' : ' Needs Tesseract.') +
+            (linux ? ' Needs Tesseract.' : '') +
             ' Try “circle Save note”.'
         : '在本机读取屏幕上的文字，精确匹配唯一控件。' +
-            (mac ? '' : '需要安装 Tesseract。') +
+            (linux ? '需要安装 Tesseract。' : '') +
             '例如“圈出 Save note”。',
     )
   if (model && desktop && $('quick').checked)

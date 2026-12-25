@@ -54,7 +54,7 @@ Your voice starts a command, answers the questions of FreeDive and stops it. Tur
 - A short pause inside a command is fine, as in “press control … S”. A text to type ends at the first pause of about half a second, so say it in one go.
 - “Press enter” is your own decision, too. In a chat it sends the message.
 - Without an [AI model](#model), FreeDive knows short commands: scroll, click something by its name, type, press a key, copy, save, undo, find, new tab. It cannot open an app by its name yet.
-- To click a button by its name, FreeDive has to read the screen. On Windows, Linux and Macs with an Intel chip this needs [Tesseract](packaging.md#tesseract), as it does without hands-free.
+- To click a button by its name, FreeDive has to read the screen. A Mac and Windows do that by themselves. Linux needs [Tesseract](packaging.md#tesseract), as it does without hands-free.
 - On a Mac with Apple silicon it acts about half a second after your last word, and it uses about 5 % of one processor core while it waits. We measured this with computer voices, not with people yet.
 
 <a id="alone"></a>
@@ -81,7 +81,7 @@ FreeDive asks before every click and before it types. With this switch, it does 
 - **It can click the wrong thing.** An AI can misread a picture, and nobody looks at the usual steps before they happen. Use it for work that you can undo.
 - FreeDive goes by the words on the screen. It knows the risky ones in 36 languages, but a button with a misleading name can still fool it.
 - On a page with a password field, it asks before it types into the other fields, too. It cannot tell for sure where the cursor is.
-- It has to read the screen, just as [one yes for a whole list](#lists) does. If Tesseract or your language is missing, FreeDive asks before each step as usual, and the switch says so.
+- It has to read the screen, just as [one yes for a whole list](#lists) does. If your language is missing, or Tesseract on Linux or on a Mac with an Intel chip, FreeDive asks before each step as usual, and the switch says so.
 - Only you can turn it on, with a click in FreeDive. No AI app and no voice can.
 
 <a id="lists"></a>
@@ -101,7 +101,7 @@ Read the list, then click **Approve all** or **Cancel**. Such a list comes from 
 **What to know before you turn it on**
 
 - FreeDive goes by the words on the screen. It knows the risky ones in 36 languages, but a button with a misleading name can still fool it. Use this for work that you can undo.
-- It has to read the screen. A Mac with Apple silicon does that by itself. Other computers need [Tesseract](packaging.md#tesseract), a free program. On Debian and Ubuntu it normally comes with FreeDive, on Windows and Macs with an Intel chip you install it once. Without it, FreeDive asks before each step as usual, and the switch says so.
+- It has to read the screen. Windows and a Mac with Apple silicon do that by themselves. Linux and a Mac with an Intel chip need [Tesseract](packaging.md#tesseract), a free program. On Debian and Ubuntu it normally comes with FreeDive, on an Intel Mac you install it once. Without it, FreeDive asks before each step as usual, and the switch says so.
 - If your computer is set to a language with letters of its own, such as Chinese, Russian or Arabic, name that language in the [settings file](packaging.md#settings-file) with `FREEDIVE_OCR_LANG`, for example `FREEDIVE_OCR_LANG=eng+rus`. Until then, FreeDive asks before each step.
 - Your own AI model looks at the screen again after a step or two, so it still asks more often. For that, there is [Ask only before risky steps](#alone). While that one is on, this option is hidden, because it is not needed.
 
@@ -192,7 +192,7 @@ With a model connected, scrolling can start while you are still finishing “Scr
 
 ## 7. Repeat the voice demos
 
-[View the commands and action counts of the first two](examples/voice-commands.md). They need English menus. Windows and Linux also need Tesseract, a free program that reads text on the screen, with English data. A Mac does that by itself. **Click buttons by name (offline)** is already on in the pill. Drag the pill to a corner where it covers nothing, and click it to talk. Check each target before approval and let each command finish.
+[View the commands and action counts of the first two](examples/voice-commands.md). They need English menus. Linux also needs Tesseract, a free program that reads text on the screen, with English data. Macs and Windows do that by themselves. **Click buttons by name (offline)** is already on in the pill. Drag the pill to a corner where it covers nothing, and click it to talk. Check each target before approval and let each command finish.
 
 **Edit a PPTX**　Open a copy of the [original deck](examples/Studio.pptx?raw=true) in LibreOffice Impress. Focus the first slide.
 

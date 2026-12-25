@@ -88,6 +88,7 @@ const sources = {
     'visual-stream.mjs',
     'window-policy.mjs',
     'windows.mjs',
+    'windows-ocr.mjs',
     'x11.mjs',
   ],
   src: [
