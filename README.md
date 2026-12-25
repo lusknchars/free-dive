@@ -26,6 +26,21 @@
 >
 > **Installers for every common desktop:** Intel and Apple silicon Macs, Windows on x64 and Arm, and Linux on x64 and Arm64.
 
+<a id="look"></a>
+
+## The wave shows what FreeDive does
+
+| You see | It means |
+| --- | --- |
+| <img src="docs/media/pill-listens.png" width="360" alt="The pill with the words Open the budget sheet and add a total, above a tall wave in many colors"> | **It listens.** The wave follows your voice, and your words appear as you say them. |
+| <img src="docs/media/pill-thinks.png" width="360" alt="The pill says: Observing, Open the budget sheet. A patch of light lies on a low wave"> | **It thinks.** A patch of light runs from side to side. |
+| <img src="docs/media/pill-works.png" width="360" alt="The pill says: Acting, Click Budget 2027. A low wave in many colors runs below"> | **It works.** A low wave runs one way, and the pill names each step. |
+| <img src="docs/media/pill-asks.png" width="360" alt="The pill asks: Review, Click Send. This can send something. The buttons are Cancel and Approve, and the wave is orange"> | **It needs your yes.** The wave turns orange. Nothing happens until you answer. |
+| <img src="docs/media/pill-paused.png" width="360" alt="The pill says: You took over. The wave is gray, and there is a button to go on"> | **You took over.** You moved the mouse, so it stops and waits. The play button goes on. |
+| <img src="docs/media/pill-done.png" width="360" alt="The pill shows a check mark and says: Added a total of 4,280 in cell D14. The wave is teal"> | **It is done.** The wave runs once in teal. |
+
+The words and icons always say the same as the colors. When FreeDive has nothing to do, there is no wave. If your computer is set to reduce motion, the wave stands still.
+
 <a id="agents"></a>
 <a id="mcp"></a>
 
@@ -164,12 +179,12 @@ Checked on December 24, 2026, on OpenAI's public pages. A dash means no, or not 
 FreeDive started from version 0.4.0. Open Skydive has published newer versions since then.
 
 - **A pill instead of windows.** FreeDive sits at the bottom of the screen and grows only while you use it. It shows your voice, each step and the question before a click. The first start needs no choices.
-- **Dark look.** The pill and its card are always dark, whatever your computer is set to. The pill stands out on any wallpaper.
-- **Smoother voice control of everyday apps.** Found while recording the Writer demo:
+- **One calm, dark look.** The pill and its cards are dark gray and very round, whatever your computer is set to. They stand out on any wallpaper, and [a wave](#look) shows what FreeDive is doing.
+- **Smoother voice control of everyday apps.** Found while working in LibreOffice Writer:
   - **Menu items under the pointer.** Hovering a menu item changes its colors, and the OCR check before the click could no longer read it. FreeDive now re-reads that one spot, enlarged and in grayscale.
   - **Shortcuts that open a window.** In “press control S, then type rooftop party”, the typing was refused because the Save dialog took focus. FreeDive now waits for focus to settle after a shortcut and types into the new dialog.
   - **A pause in the middle of a shortcut.** Speech recognition can cut “press control … S” into two sentences, which ran “press control” alone. FreeDive now joins them, also in local mode without an API key.
-- **Design apps on a Mac.** Found while recording the Figma demo, with the macOS accessibility reader turned on (`FREEDIVE_ACCESSIBILITY=1`):
+- **Design apps on a Mac.** Found while working in Figma, with the macOS accessibility reader turned on (`FREEDIVE_ACCESSIBILITY=1`):
   - **Figma's controls by name.** Figma, like other Electron apps, shares only its window frame with the accessibility API until a screen reader asks for more. FreeDive now asks, and “click font size” also finds a field that Figma names “Font size: 12 px”.
   - **Tool keys and spoken numbers.** “Press F” and “press T” pick tools. Speech recognition writes numbers as words, so “click five hundred, seven hundred” and “type forty” now become digits.
   - **An open list beats the field above it.** With the font style list open, “click bold” picks the list entry, not the current value shown in the field.
@@ -267,8 +282,8 @@ FreeDive is maintained by [lusknchars](https://github.com/lusknchars). It is a m
 
 **Built with** [Electron](https://www.electronjs.org/) · [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) for offline speech · [Tesseract](https://github.com/tesseract-ocr/tesseract) for OCR on Windows and Linux · [Koffi](https://koffi.dev/) for native input.
 
-**Writer demo** recorded with [LibreOffice](https://www.libreoffice.org/) and a voice from [Piper](https://github.com/rhasspy/piper) (`en_US-ljspeech-high`), trained on the public-domain [LJ Speech Dataset](https://keithito.com/LJ-Speech-Dataset/).
+**The Writer demo** uses [LibreOffice](https://www.libreoffice.org/) and a voice from [Piper](https://github.com/rhasspy/piper) (`en_US-ljspeech-high`), trained on the public-domain [LJ Speech Dataset](https://keithito.com/LJ-Speech-Dataset/).
 
-**Figma demo** recorded in the [Figma](https://www.figma.com/) desktop app with the same voice. Figma is a trademark of Figma, Inc. FreeDive is not affiliated with Figma.
+**The Figma demo** uses the [Figma](https://www.figma.com/) desktop app and the same voice. Figma is a trademark of Figma, Inc. FreeDive is not affiliated with Figma.
 
 [Technical observations](docs/observations.md) · [Apache 2.0 license](LICENSE) · [Notice](NOTICE)
