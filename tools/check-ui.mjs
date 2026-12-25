@@ -33,6 +33,7 @@ try {
       })
     await page.goto(url + '?lang=' + lang)
     await page.waitForSelector('body[data-ready=yes]', { timeout: 5000 })
+    assert.equal(await page.evaluate(() => getComputedStyle(document.body).opacity), '1')
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     assert(await $('#launch').isHidden())
     assert(await $('#home').isHidden())
@@ -170,7 +171,8 @@ try {
     assert.equal(await reason.innerText(), 'Could not connect to the X11 display.')
     const seen = await reason.evaluate((e) => {
       const { x, y, width, height } = e.getBoundingClientRect()
-      return document.elementFromPoint(x + width / 2, y + height / 2) === e
+      const drawn = getComputedStyle(document.body).opacity === '1'
+      return drawn && document.elementFromPoint(x + width / 2, y + height / 2) === e
     })
     assert(seen, 'The reason is not in view')
     console.log('reason OK')
@@ -199,7 +201,9 @@ try {
         async call(op, data) {
           if (op !== 'layout')
             window.calls.push(data === undefined ? { op } : typeof data === 'object' ? { op, ...data } : { op, data })
+          if (op === 'openPill' || op === 'openWindow') window.before = getComputedStyle(document.body).opacity
           if (op === 'openPill') window.receive('configured', { ...settings, desktop: true })
+          if (op === 'openWindow') return caps
           if (op === 'approveList' || op === 'onlyRisky') return data ? window.lacks : ''
           if (op === 'mic') return data ? 16000 : window.receive('endMic')
           if (op === 'installVoice') return { voice: window.download }
@@ -215,6 +219,39 @@ try {
     const calls = () => page.evaluate(() => window.calls.splice(0))
     await view('rest')
     return { page, view, emit, calls }
+  }
+  // The page and the pill share one window. While it changes its shape, nothing is drawn.
+  const checkBlank = async () => {
+    const { page, emit } = await openPill()
+    const opacity = () => page.evaluate(() => getComputedStyle(document.body).opacity)
+    const both = async () => [await page.evaluate(() => window.before), await opacity()]
+    const pill = { mode: 'local', desktop: true, speed: 'normal' }
+    assert.deepEqual(await both(), ['0', '1'], 'nothing before the first pill')
+    await emit('veil')
+    assert.equal(await opacity(), '0')
+    await emit('configured', pill)
+    assert.equal(await opacity(), '1')
+    // It goes out of sight. Whatever comes next, the pill or a problem, can be seen.
+    const hide = async () => {
+      for (const [op, data] of [['veil'], ['configured', { ...pill, desktop: false }], ['veil']]) await emit(op, data)
+      assert.equal(await opacity(), '0')
+    }
+    await hide()
+    await emit('configured', pill)
+    assert.equal(await opacity(), '1')
+    await hide()
+    await emit('error', '已紧急停止')
+    assert.equal(await opacity(), '1')
+    // The page asks for the large window itself.
+    await emit('configured', pill)
+    await page.evaluate(() => (window.before = ''))
+    await emit('hub')
+    await page.locator('#hubUse').click()
+    await page.locator('#hubOther').click()
+    await page.locator('#launch').waitFor()
+    assert.deepEqual(await both(), ['0', '1'], 'nothing before the large window')
+    console.log('nothing squeezed OK')
+    await page.close()
   }
   const checkClicks = async () => {
     const { page, view, emit } = await openPill()
@@ -692,6 +729,7 @@ try {
     () => checkPage(standalone, 'en', 390, 844),
     checkDark,
     checkReason,
+    checkBlank,
     checkClicks,
     checkList,
     () => checkAlone('en'),

@@ -462,12 +462,19 @@ function incrementalOptions(model, desktop) {
     ($('continuous').checked ? '' : t('提前拟定的操作须与最终指令一致，并按原有规则通过审批后才能执行。'))
 }
 
+// Nothing is drawn before the window has its shape. A computer can show a picture seconds late,
+// and the large page would then be seen squeezed into the narrow window of the pill.
+function blank(on) {
+  document.body.classList.toggle('blank', on)
+}
+
 function configure(settings) {
   if (!cfg.desktop && settings.desktop) desktopFromLaunch = !$('launch').hidden
   const leaving = cfg.desktop && !settings.desktop
   cfg = settings
   clearVoiceHints()
   document.body.classList.toggle('desktop', cfg.desktop)
+  blank(false)
   const choice = modeChoice(cfg)
   const model = visionProfile(choice)
   $('model').textContent = model?.model || t('本地模式')
@@ -816,6 +823,9 @@ function event(op, data) {
     case 'state':
       render(data)
       break
+    case 'veil':
+      blank(true)
+      break
     case 'configured':
       configure(data)
       drawn(() => call('painted'))
@@ -845,6 +855,7 @@ function event(op, data) {
       openWindow().catch(report)
       break
     case 'error':
+      blank(false)
       // What fails at once is not tried again and again.
       if (performance.now() - openedAt < 10000) clearTimeout(reopenTimer)
       if (studio.active) studio.status(t(data))
@@ -938,12 +949,18 @@ const toPill = () =>
     vision: localStorage.getItem('brain') !== null && localStorage.getItem('launchPath') !== 'none',
   })
 async function openWindow(home = false) {
-  caps = await call('openWindow')
-  configure(caps.settings)
-  launch?.show(home)
+  blank(true)
+  try {
+    caps = await call('openWindow')
+    configure(caps.settings)
+    launch?.show(home)
+  } finally {
+    blank(false)
+  }
   drawn(() => call('painted'))
 }
 function launchProblem(message) {
+  blank(false)
   $('launchError').textContent = connectionMessage(message)
   $('launchError').hidden = false
 }
@@ -1705,3 +1722,4 @@ if (caps.start === 'pill')
     launch.show(true)
     launchProblem(e.message)
   })
+else blank(false)

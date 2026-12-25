@@ -1307,6 +1307,7 @@ function closeSession() {
     send('configured', session.config)
     win.hide()
   }
+  if (pillFirst) send('veil') // Out of sight the page draws nothing. The pill comes next.
 }
 
 function fault(reason) {
@@ -1374,15 +1375,25 @@ async function chooseRegion(language) {
   }
 }
 
-// The page and the floating pill share one window. On macOS it stays invisible
-// while it changes shape, so neither is seen squeezed into the other's size.
+// The page and the floating pill share one window. While it changes shape the page draws
+// nothing, so neither is seen squeezed into the other's size. At the first start of all,
+// macOS can show an old picture of the page seconds late. It also stays invisible there.
+let veiled = false
 let revealTimer
-function veil() {
-  if (process.platform === 'darwin') win.setOpacity(0)
+function veil(notify) {
+  veiled = true
   clearTimeout(revealTimer)
-  revealTimer = setTimeout(reveal, 400)
+  if (process.platform === 'darwin') win.setOpacity(0)
+  if (notify) send('veil') // Else the page has asked for the change and knows it.
+}
+// The page says when it has drawn its new shape. If it never does, the window comes anyway.
+function expectPage() {
+  if (!veiled) return
+  clearTimeout(revealTimer)
+  revealTimer = setTimeout(reveal, 1500)
 }
 function reveal() {
+  veiled = false
   clearTimeout(revealTimer)
   if (win.isDestroyed()) return
   if (process.platform === 'darwin') win.setOpacity(1)
@@ -1682,7 +1693,7 @@ async function configure(options, notify = true) {
   const wasDesktop = !!control
   dispose()
   try {
-    if (settings.desktop !== wasDesktop) veil()
+    if (settings.desktop !== wasDesktop) veil(notify)
     if (settings.desktop) {
       accessibility?.warm()
       // An Intel Mac that has Tesseract will not need its own reader.
@@ -1719,9 +1730,11 @@ async function configure(options, notify = true) {
     makeStudio()
     session.config = { ...defaults }
     send('configured', session.config)
+    expectPage()
     throw e
   }
   if (notify) send('configured', settings)
+  expectPage()
   session.update('idle', '')
 }
 
@@ -2152,7 +2165,12 @@ function register() {
           return capabilities()
         case 'configure':
           if (pillFirst && data?.desktop === true && !control) await stepBack()
-          await configure(data)
+          try {
+            await configure(data)
+          } catch (e) {
+            if (pillFirst && !control) win.show() // The page has room to say what is wrong.
+            throw e
+          }
           break
         case 'submit':
           if (typeof data === 'string') {
@@ -2351,6 +2369,7 @@ app.whenReady().then(async () => {
       // The page has not asked for the pill. Never stay out of sight.
       if (opened) return
       opened = true
+      win.webContents.insertCSS('.blank { opacity: 1 !important }').catch(() => {})
       win.show()
     }, 8000)
   if (envBridge) {

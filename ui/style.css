@@ -28,6 +28,10 @@ body {
   height: 100dvh;
   user-select: none;
 }
+/* The page and the pill share one window. While it changes its shape, nothing is drawn. */
+.blank {
+  opacity: 0;
+}
 [hidden] {
   display: none !important;
 }

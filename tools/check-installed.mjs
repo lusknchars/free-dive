@@ -75,16 +75,19 @@ public static class Shot {
 "@
 [Shot]::Save($path)
 `
+async function shoot(path) {
+  const script = join(work, 'shot.ps1')
+  if (mac) await exec('/usr/sbin/screencapture', ['-x', path])
+  else if (windows) {
+    writeFileSync(script, SHOT)
+    await exec('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, path])
+  } else await exec('import', ['-window', 'root', path])
+}
 let count = 0
 async function picture(name) {
   const path = join(pictures, `${String(++count).padStart(2, '0')}-${name}.png`)
-  const script = join(work, 'shot.ps1')
   try {
-    if (mac) await exec('/usr/sbin/screencapture', ['-x', path])
-    else if (windows) {
-      writeFileSync(script, SHOT)
-      await exec('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, path])
-    } else await exec('import', ['-window', 'root', path])
+    await shoot(path)
     say(`picture ${name}`)
   } catch (error) {
     say(`no picture ${name}: ${error.message}`) // Only for people to look at.
@@ -136,10 +139,30 @@ async function open(program, folder, args = [], more = {}) {
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   scale = await app.evaluate(({ screen }) => screen.getPrimaryDisplay().scaleFactor)
-  const place = async (selector) => {
+  const place = async (selector, inset) => {
     const box = await page.locator(selector).boundingBox()
     const { x, y } = await (await app.browserWindow(page)).evaluate((win) => win.getBounds())
-    return { x: Math.round(x + box.x + box.width / 2), y: Math.round(y + box.y + box.height / 2) }
+    return { x: Math.round(x + box.x + (inset ?? box.width / 2)), y: Math.round(y + box.y + box.height / 2) }
+  }
+  // The page can be ahead of the screen, above all at the first start. People click what they
+  // see, so this waits until the free edge of a card has its grey on the screen.
+  const seen = async (selector) => {
+    const from = performance.now()
+    const at = { ...(await place(selector, 10)), path: join(work, 'now.png') }
+    const colour = ({ nativeImage, screen }, { path, x, y }) => {
+      const image = nativeImage.createFromPath(path)
+      const { width } = image.getSize()
+      const factor = width / screen.getPrimaryDisplay().bounds.width
+      const start = (Math.round(y * factor) * width + Math.round(x * factor)) * 4
+      return [...image.toBitmap().subarray(start, start + 3)]
+    }
+    const grey = async () => {
+      await shoot(at.path)
+      const found = await app.evaluate(colour, at)
+      return found.length === 3 && found.every((value) => Math.abs(value - 0x1c) < 10)
+    }
+    await until(selector + ' on the screen', grey, 30_000)
+    say(`${selector} is on the screen, ${Math.round(performance.now() - from)} ms after the page has opened it`)
   }
   const press = async (selector) => {
     await page.locator(selector).scrollIntoViewIfNeeded()
@@ -185,7 +208,7 @@ async function open(program, folder, args = [], more = {}) {
     await app.close()
     assert.deepEqual(errors, [])
   }
-  return { page, place, press, openCard, middle, ringed, above, close }
+  return { page, place, seen, press, openCard, middle, ringed, above, close }
 }
 
 async function clearScreen() {
@@ -248,9 +271,10 @@ async function install() {
 // --- The first start of a new user ---
 
 async function firstStart(program) {
-  const { page, place, middle, close } = await open(program, join(work, 'first'))
+  const { page, place, seen, middle, close } = await open(program, join(work, 'first'))
   await page.waitForSelector('body.desktop #hub:not([hidden])')
   await point(middle)
+  await seen('#hub')
   await picture('first-start')
   await point(await place('#hubClose'), true)
   await page.waitForSelector('#hub', { state: 'hidden' })
