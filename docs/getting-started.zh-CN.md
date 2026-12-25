@@ -52,7 +52,7 @@ FreeDive 打开后是屏幕底部的一个小条。第一次打开时，上方�
 - 名字要放在句子开头，放在中间不算。
 - “按回车”也由你自己决定，在聊天窗口里它会直接发出消息。
 - 没有 [AI 模型](#model)时，FreeDive 只懂简短的指令：滚动、按名称点击、输入文字、按键、撤销、查找、新建标签页。它还不能按名称打开应用。
-- 按名称点击按钮需要读取屏幕文字。在 Windows、Linux 和 Intel 芯片的 Mac 上需要 [Tesseract](packaging.md#tesseract)，这一点与平时相同。
+- 按名称点击按钮需要读取屏幕文字。Mac 和 Windows 自带这项能力，Linux 需要 [Tesseract](packaging.md#tesseract)，这一点与平时相同。
 - 在 Apple 芯片的 Mac 上，你说完最后一个字约半秒后它就开始操作，等待时约占用一个处理器核心的 5 %。这是用合成的英文语音测得的，还没有用真人声音测试。
 
 <a id="alone"></a>
@@ -79,7 +79,7 @@ FreeDive 在每次点击和输入前都会先问你。打开这个开关后，�
 - **它可能点错。** AI 可能看错画面，而平常的步骤在执行前没有人检查。请只用于可以撤销的工作。
 - FreeDive 根据屏幕上的文字判断。它认识 36 种语言里的相关词语，但名称有误导性的按钮仍可能骗过它。
 - 页面上有密码输入框时，在其他输入框里输入前它也会问，因为它无法确定光标在哪里。
-- 它需要读取屏幕文字，与[一次同意整个列表](#lists)相同。如果缺少 Tesseract 或你的语言，FreeDive 照常每一步都问，开关下方也会说明。
+- 它需要读取屏幕文字，与[一次同意整个列表](#lists)相同。如果缺少你的语言，或者 Linux 或 Intel 芯片的 Mac 上缺少 Tesseract，FreeDive 照常每一步都问，开关下方也会说明。
 - 只有你在 FreeDive 里点击才能打开它。AI 应用和声音都不能。
 
 <a id="lists"></a>
@@ -99,7 +99,7 @@ FreeDive 在每次点击和输入前都会先问你。步骤较多时，可以�
 **打开之前请了解**
 
 - FreeDive 根据屏幕上的文字判断。它认识 36 种语言里的相关词语，但名称有误导性的按钮仍可能骗过它。请只用于可以撤销的工作。
-- 它需要读取屏幕文字。Apple 芯片的 Mac 自带这项能力，其他电脑需要免费程序 [Tesseract](packaging.md#tesseract)。在 Debian 和 Ubuntu 上它通常随 FreeDive 一起安装，Windows 和 Intel 芯片的 Mac 只需自己安装一次。没有的话，FreeDive 照常每一步都问，开关下方也会说明。
+- 它需要读取屏幕文字。Windows 和 Apple 芯片的 Mac 自带这项能力，Linux 和 Intel 芯片的 Mac 需要免费程序 [Tesseract](packaging.md#tesseract)。在 Debian 和 Ubuntu 上它通常随 FreeDive 一起安装，Intel 芯片的 Mac 只需自己安装一次。没有的话，FreeDive 照常每一步都问，开关下方也会说明。
 - 电脑的系统语言是中文、俄文、阿拉伯文等有自己文字的语言时，请在[设置文件](packaging.md#settings-file)里用 `FREEDIVE_OCR_LANG` 写明，例如 `FREEDIVE_OCR_LANG=eng+chi_sim`。在此之前，FreeDive 每一步都会问。
 - 你自己的 AI 模型每做一两步就会重新看屏幕，所以仍会多次询问。这种情况可以用[只在有风险的步骤前询问](#alone)。打开它之后，这个选项不再需要，会自动隐藏。
 
@@ -166,7 +166,7 @@ Claude Code、Cursor、ChatGPT & Codex 等 AI 应用可以通过 FreeDive 看屏
 
 ## 7. 用语音完成三个练习
 
-[查看前两个练习的全部口令和动作数](examples/voice-commands.md)。它们需要英文菜单。Windows 和 Linux 还需要带英文数据的 Tesseract（识别屏幕文字的免费程序），Mac 自带这项功能。小条里 **本地文字定位** 已默认开启。把小条拖到不挡内容的角落，点击它开始说话。每次说一条，核对目标并确认，等动作完成再继续。
+[查看前两个练习的全部口令和动作数](examples/voice-commands.md)。它们需要英文菜单。Linux 还需要带英文数据的 Tesseract（识别屏幕文字的免费程序），Mac 和 Windows 自带这项功能。小条里 **本地文字定位** 已默认开启。把小条拖到不挡内容的角落，点击它开始说话。每次说一条，核对目标并确认，等动作完成再继续。
 
 **编辑 PPTX**　用 LibreOffice Impress 打开[原稿副本](examples/Studio.pptx?raw=true)，让第一页的画布获得焦点。
 

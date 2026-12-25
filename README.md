@@ -147,7 +147,7 @@ Skydive is OpenAI's tool for using a computer by voice, inside the ChatGPT app. 
 
 **Your screen and voice.** Skydive sends live video of your screen and your voice to OpenAI. OpenAI says it [stores neither](https://openai.com/index/meet-skydive/) and [does not train on them](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows). It may keep a text record if its safety checks raise a concern. FreeDive understands your voice on your own computer. If you connect an online AI model or an AI app, pictures of your main screen and your words go to that service, which may charge you.
 
-**What to know about FreeDive.** Long requests need [an AI model that you add](docs/getting-started.md#model), online or on your own computer. Speech needs one download of 134 MB and works in English and Mandarin. Control on Mac and Windows is still experimental, so check each step, and use the new switches for work that you can undo. Linux needs X11.
+**What to know about FreeDive.** Long requests need [an AI model that you add](docs/getting-started.md#model), online or on your own computer. Speech needs one download of 134 MB and works in English and Mandarin. FreeDive goes by what it reads on the screen, so it can click the wrong thing. Check each step, and use the new switches for work that you can undo. Linux needs X11.
 
 **Not checked.** We did not try the two side by side, so this page does not say which one is faster or makes fewer mistakes. OpenAI's pages do not say which languages Skydive understands. We tested hands-free with computer voices, not yet with people talking into a real microphone.
 
@@ -162,7 +162,7 @@ Checked on December 24, 2026, on OpenAI's public pages. A dash means no, or not 
 | Starts as a small floating pill, without a setup window | — | ✓ |
 | Plugs into AI agents with one line, without a source checkout | — | ✓ |
 | Dark look | — | ✓ |
-| Reads the screen on a Mac without an extra program | — | ✓ |
+| Reads the screen on a Mac and on Windows without an extra program | — | ✓ |
 | One yes for a whole list of steps, while sending, deleting, paying and passwords still ask | — | ✓ |
 | Hands-free: say its name and a command, and answer yes or no by voice | — | ✓ |
 | Mac · Apple silicon installer | ✓ | ✓ |
@@ -199,7 +199,7 @@ FreeDive started from version 0.4.0. Open Skydive has published newer versions s
 
 ## First task · write a note in Writer
 
-You need the [desktop app](#download), the free [LibreOffice](https://www.libreoffice.org/download/) and English menus. Windows and Linux also need [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html) with English data to read the screen. A Mac does that by itself. No API key is needed. This works best on Linux with X11; on macOS and Windows desktop control is still experimental.
+You need the [desktop app](#download), the free [LibreOffice](https://www.libreoffice.org/download/) and English menus. Linux also needs [Tesseract](docs/packaging.md#tesseract) with English data to read the screen, which normally comes with the Debian package. Macs and Windows do that by themselves. No API key is needed. We tried these four sentences in Writer on Linux with X11. On Macs and Windows we try each release with the text editor of the system.
 
 1. Open FreeDive. The pill appears at the bottom of the screen with a small card above it. Under **Voice**, click **Download · 134 MB** to get the offline speech pack.
 2. Open a new Writer document and click inside the page.
@@ -227,7 +227,7 @@ Get the file for your computer from the [Releases page](https://github.com/luskn
 | Linux · x64 | `free-dive_<version>_amd64.deb` or `free-dive-linux-x64.tar.gz` | Debian and Ubuntu package, or portable archive for other distributions. |
 | Linux · Arm64 | `free-dive_<version>_arm64.deb` or `free-dive-linux-arm64.tar.gz` | Same, for Raspberry Pi 5 and Arm laptops. |
 
-Desktop control needs X11 on Linux. On Wayland, [switch to an X11 session](docs/packaging.md#linux-on-wayland). Shortcuts, OCR language and other options go in an optional [settings file](docs/packaging.md#settings-file). Control on macOS and Windows is still experimental, so check each step before you approve it. **Guide only** in the settings draws on the screen and never clicks. [Installation, updates, checksums and what we tested](docs/packaging.md)
+Desktop control needs X11 on Linux. On Wayland, [switch to an X11 session](docs/packaging.md#linux-on-wayland). Shortcuts, OCR language and other options go in an optional [settings file](docs/packaging.md#settings-file). Check each step before you approve it. **Guide only** in the settings draws on the screen and never clicks. [Installation, updates, checksums and what we tested](docs/packaging.md)
 
 <a id="local"></a>
 
@@ -280,7 +280,7 @@ FreeDive starts in **Single** mode, where one model plans each step. By default,
 
 FreeDive is maintained by [lusknchars](https://github.com/lusknchars). It is a modified version of Open Skydive, used under the Apache 2.0 license, and is not affiliated with OpenAI. Details are in [NOTICE](NOTICE).
 
-**Built with** [Electron](https://www.electronjs.org/) · [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) for offline speech · [Tesseract](https://github.com/tesseract-ocr/tesseract) for OCR on Windows and Linux · [Koffi](https://koffi.dev/) for native input.
+**Built with** [Electron](https://www.electronjs.org/) · [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) for offline speech · [Tesseract](https://github.com/tesseract-ocr/tesseract) for OCR on Linux · [Koffi](https://koffi.dev/) for native input.
 
 **The Writer demo** uses [LibreOffice](https://www.libreoffice.org/) and a voice from [Piper](https://github.com/rhasspy/piper) (`en_US-ljspeech-high`), trained on the public-domain [LJ Speech Dataset](https://keithito.com/LJ-Speech-Dataset/).
 

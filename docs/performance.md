@@ -13,6 +13,27 @@ Speech recognition, image capture and action planning run concurrently. Both **S
 
 Set `FREEDIVE_TIMINGS=1` to log stage names and milliseconds. `firstPartial` and `speechEndpoint` are relative to the application's speech turn. `approval` includes operator decision time. `visualReviewer` measures a planner location check. `decisionSpeech`, `decisionTarget`, `decisionRisk` and `decisionReplan` measure decision calls. `locateTree` and `locateOcr` measure finding a named control in local mode; `locateOcr` includes a tree lookup that found no single match. `locateNear` measures the check of that name right before the click. Count `riskReused` events to see how often an early risk check matched. Avoid adding overlapping durations. Use the [replay meter](testing.md#single-model-voice-replay) for timing relative to the last audible packet.
 
+<a id="reading-the-screen"></a>
+
+## Reading the screen in 0.8.0
+
+FreeDive finds “Save” by reading the screen on your computer. 0.8.0 changes how it does that on Windows and on a Mac.
+
+- **Windows reads by itself.** FreeDive uses the text recognition that is part of Windows 10 and 11, in its own process, so there is nothing to install. A screen at 100 % is enlarged twice first, with crisp edges. If a name is missing, FreeDive looks a second time at the same picture with dark letters on white, and then with Tesseract if you have it.
+- **A Mac reads the screen in parts.** Apple's text recognition overlooks short names that stand alone on a wide screen, such as those of buttons. FreeDive now gives it overlapping parts of at most 800 × 480 points, each as sharp as the screen shows it. A line that goes on in the next part is put together again. Half a name that no part shows whole is dropped, so that “Don't save” never passes for “save”.
+
+**Measurement, 2026-12-25.** Made-up pages with short names on buttons, links and lists, in several colors and letter sizes. The Mac read only the pages with buttons that stand alone, which are the hardest for it. A name counts when it is found exactly once and at its place. Medians for one look at the whole screen.
+
+| Reader | Screen | Names found | Time |
+| --- | --- | ---: | ---: |
+| Tesseract on Windows, first look | 100 % | 428 of 473 | 203 ms |
+| Windows by itself, first look | 100 % | 459 of 473 | 58 ms |
+| Mac, whole screen, as before | 1440 × 900 | 33 % | 46 ms |
+| Mac, in parts | 1440 × 900 | 98 % | 146 ms |
+| Mac, in parts | 1920 × 1080 | 95 % | 289 ms |
+
+The Windows machine is GitHub's x64 one without a graphics chip, the Mac has Apple silicon with 14 cores. An Intel Mac lacks the fast chip for this: a virtual one without a graphics chip took 4.1 to 5.3 s for the parts and found 21 of 24 names, on the whole screen it found one or none. [Tesseract](packaging.md#tesseract) is much faster there, and FreeDive uses it first if you have it. Real web pages are harder, with many small names close together or on pictures. There, Windows finds 367 of 710 short names at the first look, and Tesseract is about as good. The strip that FreeDive reads right before a click takes 13 to 15 ms on that Windows machine, with Tesseract 134 to 150 ms.
+
 <a id="faster-clicks"></a>
 
 ## Faster clicks in 0.6.1
@@ -20,7 +41,7 @@ Set `FREEDIVE_TIMINGS=1` to log stage names and milliseconds. `firstPartial` and
 A click by name, such as “click Edit”, used to read the whole screen twice: once to find the name, and once more right before the click to see that it is still there. 0.6.1 changes three things.
 
 - **Less to read before the click.** The last check reads only the strip under the pointer. The name has to be there still, exactly once and under the approved point. If the strip does not show it, FreeDive reads the whole screen as before. A screen that has not changed at all since the name was found needs no second reading, as in 0.6.0.
-- **A Mac reads by itself.** FreeDive uses the text recognition that is part of macOS, so there is nothing to install. It runs on your computer, in its own process. On Apple silicon it reads a 1440 × 900 screen in 118 to 147 ms, Tesseract in 207 ms. An Intel Mac lacks the fast chip for it: virtual ones, without a graphics chip, took 1.3 to 6.6 s for an 800 × 560 picture. If Tesseract is installed on an Intel Mac, it goes first. Languages that macOS cannot read still go to Tesseract, too.
+- **A Mac reads by itself.** FreeDive uses the text recognition that is part of macOS, so there is nothing to install. It runs on your computer, in its own process. On Apple silicon it read a 1440 × 900 screen in 118 to 147 ms, Tesseract in 207 ms. Since 0.8.0 it [reads in parts](#reading-the-screen). An Intel Mac lacks the fast chip for it: virtual ones, without a graphics chip, took 1.3 to 6.6 s for an 800 × 560 picture. If Tesseract is installed on an Intel Mac, it goes first. Languages that macOS cannot read still go to Tesseract, too.
 - **No fixed waits for the slowest computer.** With the pointer speed **Fast**, which is the default of the pill, FreeDive looks after 8 ms whether the system shows the pointer on the target, then every 8 ms, and presses as soon as it does. If the pointer is not there after about 72 ms, the step stops. Before a click by name it waits at least 18 ms, so that the app can show its hover color first. A click is held for 16 ms, a double or right click still for 38 ms. After a click it waits 80 ms before it looks at the screen again. A name that is not there yet, for example in a menu that is still opening, is looked for three times, a tenth of a second apart.
 
 **Measurement, 2026-12-22.** A Mac with Apple silicon, 14 cores and macOS 26.5. The command was “click File, then click Edit, then click View, then click Insert”, on a 1440 × 900 picture of LibreOffice Writer that was a little different in every frame. The text recognition is real. The pointer is a stand-in that arrives at once, and each approval comes at once. Not counted: taking the two pictures of the screen for each click, a person's time to approve, the 80 ms that FreeDive waits after a mouse click on **Approve** until your hand is still (the same as in 0.6.0), and a model's time to think. Medians of 16 clicks.
