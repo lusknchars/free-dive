@@ -118,7 +118,23 @@ test('without clear gaps the words stay where the system has seen them', () => {
   const read = [word('Save', 20, 40), word('note', 60, 40)]
   assert.deepEqual(separateWords(read, draw()), [read])
   assert.deepEqual(separateWords([], draw()), [])
-  assert.deepEqual(separateWords([read[0]], draw([20, 4])), [[read[0]]])
+  assert.deepEqual(separateWords([read[0]], draw()), [[read[0]]])
+})
+
+test('a word gets the place of its letters, and not that of the edge of its window', () => {
+  assert.deepEqual(seen(separateWords([word('Save', 17, 40)], draw([20, 4]))), [[['Save', 20, 30]]])
+  // The text of an editor begins 5 pixels beside the edge of its window. The desktop there is dark.
+  const picture = draw([40, 2], [64, 5])
+  for (let y = 0; y < picture.height; y++) picture.gray.fill(20, y * picture.width, y * picture.width + 35)
+  const read = [word('To', 34, 20), word('bring', 62, 42)]
+  const placed = [['To', 40, 14], ['bring', 64, 38]] // prettier-ignore
+  assert.deepEqual(seen(separateWords(read, picture)), [placed])
+  assert.deepEqual(seen(separateWords(read.slice(0, 1), picture)), [placed.slice(0, 1)])
+  // The same on the right side, with a light text in a dark window.
+  for (let y = 0; y < picture.height; y++) picture.gray.fill(255, y * picture.width + 104, (y + 1) * picture.width)
+  assert.deepEqual(seen(separateWords([word('bring', 62, 46)], picture)), [placed.slice(1)])
+  // A letter that fills the height of a box is no edge, even when the box begins in the middle of it.
+  assert.deepEqual(seen(separateWords([word('Save', 22, 50, 12, 10)], draw([20, 4]))), [[['Save', 20, 30]]])
 })
 
 test('a large screen is read in parts that overlap and leave nothing out', () => {

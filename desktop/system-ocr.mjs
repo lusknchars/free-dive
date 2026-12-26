@@ -49,7 +49,7 @@ const widestSpace = 1.8 // in letters
 // the empty columns in the line and put the words between them. Returns one
 // or more lines. A gap much wider than a space starts a new one.
 export function separateWords(words, { gray, width, height }) {
-  if (words.length < 2) return words.length ? [words] : []
+  if (!words.length) return []
   const left = Math.max(0, Math.floor(Math.min(...words.map((o) => o.x))) - 2)
   const right = Math.min(width, Math.ceil(Math.max(...words.map((o) => o.x + o.w))) + 2)
   const top = Math.max(0, Math.round(Math.min(...words.map((o) => o.y))))
@@ -91,16 +91,27 @@ export function separateWords(words, { gray, width, height }) {
     }
   }
   const visible = Math.max(12, strongest / 4)
+  // Text can begin so close to the edge of its window that the box reaches over it. A press there
+  // would take hold of the window. Unlike a letter, the edge goes on above and below the line.
+  const isEdge = (x) => {
+    let [seen, all] = [0, 0]
+    for (let y = Math.max(0, top - 4); y < Math.min(height, bottom + 4); y++, all++)
+      if (Math.abs(gray[y * width + left + x] - paper) >= visible) seen++
+    return seen >= all * 0.9
+  }
+  let [start, end] = [0, columns]
+  while (start < end && isEdge(start)) start++
+  while (end > start && isEdge(end - 1)) end--
   const gaps = []
   let first = -1,
     last = -1
-  for (let x = 0; x < columns; x++) {
+  for (let x = start; x < end; x++) {
     if (ink[x] < visible) continue
     if (first < 0) first = x
     else if (x - last > 1) gaps.push({ from: last + 1, to: x })
     last = x
   }
-  if (gaps.length < words.length - 1) return [words]
+  if (first < 0 || gaps.length < words.length - 1) return [words]
   const between = gaps
     .sort((a, b) => b.to - b.from - (a.to - a.from))
     .slice(0, words.length - 1)
