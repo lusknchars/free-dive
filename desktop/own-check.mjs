@@ -76,8 +76,8 @@ function bubbleOf(typed, labels, next, gap) {
 }
 
 // A row that was there before and has to be there still. Where no room was left for it, it
-// can have moved out of the window.
-function lost(before, old, now, i, moved, gap, bubble) {
+// can have moved out of the window. `mine` is what FreeDive has typed.
+function lost(before, old, now, i, moved, gap, bubble, mine) {
   const last = old.at(-1)
   const end = Math.min(1000, ...before.filter((o) => o.y > last.y + gap / 2).map((o) => o.y))
   // Of a short row one letter can be wrong, or the reader had only seen its first word, if no
@@ -86,8 +86,21 @@ function lost(before, old, now, i, moved, gap, bubble) {
     alike(row.text, o.text) ||
     ((unlike(row.text, o.text) * Math.max(row.text.length, o.text.length) <= 1 || row.text.startsWith(o.text)) &&
       !old.some((other) => other !== o && other.text === row.text))
+  const isThere = (o) => now.some(there(o))
+  // The same row can be read in another way than before. Then a row that nobody knows stands between
+  // the same two neighbours, and it is not shorter.
+  const isNew = (row) => ![...mine, ...old.map((o) => o.text)].some((text) => alike(row.text, text))
+  const isAnother = (o, j) => {
+    const from = old.findLastIndex((other, k) => k < j && isThere(other))
+    const to = old.findIndex((other, k) => k > j && isThere(other))
+    const [top, end] = [from, to].map((k) => (k < 0 ? k : now.findIndex(there(old[k]))))
+    const near = (row) => (top >= 0 && end >= 0) || Math.abs(row.y - o.y - moved) < gap * 1.5
+    const others = now.slice(top + 1, end < 0 ? now.length : end).filter((row) => isNew(row) && near(row))
+    const missing = old.slice(from + 1, to < 0 ? old.length : to).filter((other) => other !== old[i])
+    return others.length >= missing.length && others.some((row) => row.words.at(-1).right > o.words.at(-1).right - 4)
+  }
   return old.find((o, j) => {
-    if (j === i || Math.abs(j - i) > 2 || now.some(there(o))) return false
+    if (j === i || Math.abs(j - i) > 2 || isThere(o) || isAnother(o, j)) return false
     const y = o.y + moved
     if (bubble && Math.abs(y - bubble.y) < gap * 1.2) return false
     return y > now[0].y - gap / 2 && y + gap * 2 < end
@@ -152,6 +165,18 @@ function added({ did, typed, before, line, old, now, i, gap, mends, system, bubb
   const anchor = again(now, line)
   if (!anchor) return { unsure: true }
   const at = now.indexOf(anchor)
+  // A click that has not worked leaves the text cursor somewhere else, and the words go there. So no
+  // other row may stand between them and the line, only the rest of a line that is a long one.
+  const edge = Math.max(...old.map((o) => o.words.at(-1).right))
+  const goesOn = (o, next) => !next.sign && o.words.at(-1).right + next.words[0].right - next.words[0].left > edge - 4
+  const rest = above ? 0 : old.slice(i + 1).findIndex((o, k) => !goesOn(old[i + k], o))
+  const isMine = (o) => typed.some((words) => alike(o.text, letters(words)))
+  const others = old.filter((o, k) => (k <= i || k > i + (rest < 0 ? old.length : rest)) && !isMine(o))
+  const isInPlace = (row) => {
+    const k = now.indexOf(row)
+    const between = above ? now.slice(k + 1, at) : now.slice(at + 1, k)
+    return (above ? k < at : k > at) && !between.some((o) => others.some((other) => alike(o.text, other.text)))
+  }
   const count = (rows, text) => rows.filter((o) => alike(o.text, text)).length
   const found = typed.map((words, k) => {
     const text = letters(words)
@@ -160,11 +185,11 @@ function added({ did, typed, before, line, old, now, i, gap, mends, system, bubb
     const former = old[above ? i - 1 : i + 1]
     const far = next ? unlike(next.text, text) : 1
     if (far <= 0.5 && !(former && unlike(next.text, former.text) < far)) return next
-    return count(now, text) > count(old, text) ? now.find((o) => alike(o.text, text)) : undefined
+    return count(now, text) > count(old, text) ? now.find((o) => alike(o.text, text) && isInPlace(o)) : undefined
   })
   const missing = typed[found.findIndex((row) => !row)]
   if (missing) return { wrong: wrong.added(missing) }
-  const gone = lost(before, old, now, i, anchor.y - line.y, gap, bubble)
+  const gone = lost(before, old, now, i, anchor.y - line.y, gap, bubble, found.map((o) => o.text))
   if (gone) return { wrong: wrong.lost(spoken(gone)), done: true }
   // A word processor puts the dash of a list in front of a new line by itself, a plain text
   // does not: then the words begin where the dash of the line next to them stands.
@@ -181,7 +206,10 @@ function added({ did, typed, before, line, old, now, i, gap, mends, system, bubb
     return number ? +number + 1 + k + sign.text.slice(number.length) : sign.text
   })
   const starts = (row) => Math.abs(row.left - sign.left) * 2 < line.left - sign.left
-  const bare = found.filter((row, k) => signs[k] && !row.sign && starts(row))
+  // The reader can have read it together with the first word.
+  const isGlued = ({ words: [{ text }] }, given) =>
+    /^(?:[-–—~•*·+]|\d{1,3}[.)])./u.test(text) && given.trim()[0] !== text[0]
+  const bare = found.filter((row, k) => signs[k] && starts(row) && !isGlued(row, typed[k]))
   if (!bare.length) return right.there()
   // The text cursor is still in the last new line, if that has only one row. So the last one comes
   // first. A click in front of the words could miss the window, so the others get one into a word.
@@ -224,7 +252,7 @@ function changed({ did, before, labels, label, line, old, now, i, gap, mends, sh
     const up = next && again(now, next, line.y + moved)
     if (!up || up.y > next.y + moved - gap / 2) return { wrong: wrong.stays(did.old.trim()) }
   }
-  const gone = lost(before, old, now, i, moved, gap, bubble)
+  const gone = lost(before, old, now, i, moved, gap, bubble, want ? [want] : [])
   if (gone) return { wrong: wrong.lost(spoken(gone)), done: true }
   if (to) return right.there(to)
   if (want || !did.row) return right.gone([])

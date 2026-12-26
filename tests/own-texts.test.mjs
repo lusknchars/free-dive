@@ -754,6 +754,57 @@ test('a row that the reader has only read in part at first is not lost', async (
   assert.match(less.asked[1], /and that has worked/)
 })
 
+test('a line next to it that is read in another way than before is not lost', async () => {
+  const text = 'Bring:\n- soap\n- lamp\n- rope'
+  const words = (now) => read(now, (word) => (word === 'soap' && now === text ? '$0a' : word))
+  const less = await edit(text, [change('- lamp', '', 2)], { words })
+  assert.deepEqual([less.text, less.asked.length], ['Bring:\n- soap\n- rope', 2])
+  assert.match(less.asked[1], /and that has worked/)
+  // Half of it is really gone.
+  const half = (now) => read(now === text ? now : now.replace('soap', 'so'))
+  await assert.rejects(edit(text, [change('- lamp', '', 2), said, said], { words: half }), /请检查/)
+})
+
+test('words that went to another place are not called done', async () => {
+  // The first click only brings the window to the front, and the text cursor is in the first row.
+  const opened = (page) => {
+    const { perform } = page
+    let first = true
+    page.perform = (a) => (first && a.name === 'click' ? (first = false) : perform(a))
+  }
+  const text = 'To do\n- milk\n- eggs\n- bread'
+  for (const [where, line, i] of [['above', '- eggs', 2], ['below', '- milk', 1]])
+    await assert.rejects(edit(text, [add(line, i, 'tea', where), said, said], { opened }), /请检查/)
+})
+
+test('a new line gets its sign, whatever the reader makes of the signs next to it', async () => {
+  // A stray sign beside the new words is not the one of their row.
+  const stray = (now) => {
+    const all = read(now)
+    const one = all.find((o) => o.text === 'tea')
+    const page = '1\t1\t0\t0\t0\t0\t0\t0\t1000\t1000\t-1\t\n'
+    return one ? [...all, ...readBoxes(`${page}5\t1\t1\t1\t1\t1\t88\t${one.y - 10}\t6\t20\t96\t-`)] : all
+  }
+  const plain = await edit(groceries, [add('- salt', 3, 'tea')], { words: stray })
+  assert.equal(plain.text, groceries + '\n- tea')
+  // A word processor has put it there, and the reader takes it for a part of the word.
+  const glued = (now) => read(now).map((o) => (o.text === '- tea' ? Object.assign(read('-tea')[0], { y: o.y }) : o))
+  const { text } = await edit(groceries, [add('- salt', 3, 'tea')], { words: glued, lists: true })
+  assert.equal(text, groceries + '\n- tea')
+})
+
+test('a sign that nobody has read goes with its row', async () => {
+  const bring = 'Bring:\n* tent\n* lamp\n* guitar'
+  // The reader misses all of them, only their places are known.
+  const mark = { left: 100, right: 110 }
+  const words = (now) =>
+    read(now, (word) => (word === '*' ? ' ' : word)).map((o) => Object.assign(o, o.y > 130 && { mark }))
+  for (const [i, name] of ['tent', 'lamp', 'guitar'].entries()) {
+    const less = await edit(bring, [change(name, '', i + 1)], { words })
+    assert.equal(less.text.trimEnd(), bring.replace(`\n* ${name}`, ''), less.steps)
+  }
+})
+
 test('only the lines go away that the request means', async () => {
   const [milk, eggs, bread] = ['milk', 'eggs', 'bread'].map((word, i) => change(word, '', i + 1))
   const goal = 'The milk is bought. Take it off the list'
