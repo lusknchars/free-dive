@@ -61,11 +61,11 @@ async function load() {
   say('it went on from there, and every part has the right checksum')
 }
 
-const picture = readFileSync(join(root, 'docs', 'media', 'vision.jpg'))
+const picture = readFileSync(join(root, 'tests', 'note.jpg'))
 const image = 'data:image/jpeg;base64,' + picture.toString('base64')
 const wrong = []
 
-// The picture shows the button "Save note" at 366, 599, in thousandths of its
+// The picture shows the button "Save note" at 259, 660, in thousandths of its
 // width and height.
 async function ask(goal, guide) {
   const from = performance.now()
@@ -82,7 +82,7 @@ async function ask(goal, guide) {
     say(`"${goal}" has taken ${seconds(from)}${spent}: ${JSON.stringify(actions)}`)
     const [{ name, x, y }] = actions
     assert.equal(name, guide ? 'mark' : 'click')
-    assert.ok(Math.hypot(x - 366, y - 599) < 40, 'This is not the button "Save note"')
+    assert.ok(Math.hypot(x - 259, y - 660) < 40, 'This is not the button "Save note"')
     assert.ok(performance.now() - from < 180_000, 'This computer is too slow: one look has to take less than 3 minutes')
   } catch (error) {
     wrong.push(goal)
