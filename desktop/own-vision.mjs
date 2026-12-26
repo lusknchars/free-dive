@@ -442,6 +442,18 @@ const elsewhere = ({ did }, a, found) =>
   ((did.x === a.x && did.y === a.y) ||
     far(did.found, a) <= far(found, a) ||
     (did.row && Math.abs(did.found.y - found.y) < found.label.height))
+// The new words may be there, but read as something else. Then a row that nobody knows stands at their
+// place, and the same answer once more does not mean the same words next to it or in another row.
+const isUnseen = (one, a, labels, found) => {
+  const { did, before = [], wrong, done } = one
+  if (!wrong || done || !did.found || !elsewhere(one, a, found)) return false
+  const at = (y, o) => Math.abs(o.y - y) * 2 < o.height
+  const isKnown = (o) => before.some((old) => letters(old.text) === letters(o.text))
+  const rows = labels.filter((o) => !o.aside && letters(o.text) && at(did.found.y, o))
+  const [was, now] = [did.found, found].map(({ words }) => [words[0].left, words.at(-1).right])
+  const isThere = at(did.found.y, found.label) && now[0] < was[1] && was[0] < now[1]
+  return !isThere && rows.some((o) => !isKnown(o))
+}
 const others = (one, { label }) =>
   `you have already ${one.text}, and that has worked. The same words are also in the line "${brief(label.text, 80)}". If they have to change there too, use change with that whole line as old. If not, go on with what is left, or use done.`
 // What the reader has found around the place that the model meant.
@@ -650,8 +662,11 @@ async function takeBack(note, task, { words, old, wrong } = {}) {
   if (!found && !one.words) return {}
   if (adds && !one.words && isReached(one, [{ text: found.now }])) return {}
   if (found) Object.assign(one, one.words ? { now: found.now } : found)
-  // An editor may take them back word by word, and then the line break.
-  const most = since.filter((a) => a.key === 'enter').length + one.typed.join(' ').split(/\s+/).length + 1
+  // An editor may take them back word by word, and then the line break. The signs that FreeDive has put in
+  // front of them have a space behind them.
+  const signs = since.filter((a) => a.name === 'type').length - one.typed.length
+  const breaks = since.filter((a) => a.key === 'enter').length
+  const most = breaks + one.typed.join(' ').split(/\s+/).length + Math.max(0, signs) * 2 + 1
   if (found && since.filter((a) => a.key === 'primary+z').length < Math.min(most, 12))
     return { next: remember(note, history, [undo]) }
   const { line } = one
@@ -715,23 +730,27 @@ async function lookAgain(note, task) {
   one.repair = null
   // The waits and the small repairs in between belong to it.
   one.end = history.length
-  const { mend, uncover, wrong, unsure, now, done, shown, last, astray, gone } = await compared(one, task)
+  const { mend, uncover, wrong, unsure, now, done, shown, last, astray, gone, taken, stuck } = await compared(one, task)
   if (uncover) {
     one.uncovered = true
     return { next: remember(note, history, uncover) }
   }
   const isBad = mend || wrong || unsure
+  const tries = mend && one.late ? (one.tries = (one.tries ?? 0) + 1) : 0
   const away = isBad && !one.late ? await outOfTheWay(task, one.label) : []
   if (!mend && !wrong && !away.length) Object.assign(one, { seen: true, right: !unsure, now })
   else if (!one.late) {
     one.late = true
     return { next: [...away, { name: 'wait', ms: 700 }] }
-  } else if (wrong) {
-    const isMine = note.typed && (astray || one.did.name === 'change')
+  } else if (stuck) throw Error(misplaced)
+  else if (wrong) {
+    const isMine = note.typed && (astray || taken || one.did.name === 'change')
+    // The undo for a sign has taken back the new words, too.
+    if (isMine && taken) note.typed.words = one.typed[0]
     const back = isMine ? await takeBack(note, task, { words: astray, old: gone, wrong }) : {}
     if (back.next || back.hint) return back
     Object.assign(one, { seen: true, wrong, done })
-  } else if (one.mends >= (one.did.name === 'change' ? 3 : 1) || (one.tries = (one.tries ?? 0) + 1) > 5)
+  } else if (one.did.name === 'change' ? one.mends >= 3 || tries > 5 : tries > 9)
     Object.assign(one, { seen: true, right: true })
   else {
     Object.assign(one, {
@@ -1002,14 +1021,17 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
       const click = task.history.findLast((a) => a.name === 'click') ?? action
       const at = { name: 'click', x: click.x, y: click.y }
       // Right after it another click at this place would be a double click.
-      return clear([at, ...(await outOfTheWay({ ...task, history: [at] }, at)), { name: 'wait', ms: 600 }])
+      const plan = clear([at, ...(await outOfTheWay({ ...task, history: [at] }, at)), { name: 'wait', ms: 600 }])
+      plan[0][because] = '整段文字被选中了，先取消选择'
+      return plan
     }
     const all = !twice && !lost && (await steps(answer, last, task, note, about))
     signal?.throwIfAborted()
     const away = isText && !all ? await outOfTheWay(task, action) : []
     if (away.length) return clear(away)
     const other = all && about.did && worked.find((o) => elsewhere(o, action, about.did.found))
-    if (all && !other) {
+    const unseen = all && about.did?.found && note.whole.some((o) => isUnseen(o, action, about.before, about.did.found))
+    if (all && !other && !unseen) {
       if (!again && more.redo) all.find((a) => /^(?:drag|doubleClick)$/.test(a.name))[because] = '文字移动了，再选一次'
       const labels = action.name === 'write' ? await task.words?.(action).catch(() => null) : about.before
       signal?.throwIfAborted()

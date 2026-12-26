@@ -1328,6 +1328,25 @@ test('a new line gets the number after the last one, also if that one was not re
       assert.equal((await edit(before, [add('9. jam', 9, text)], { words })).text, before + '\n10. book')
 })
 
+test('the words of a line count without its number, and another number has to be there, too', async () => {
+  const rows = ['rice', 'beans', 'salt', 'soap', 'milk', 'bread', 'eggs', 'jam', 'book']
+  const list = (last) => 'List\n' + [...rows.map((row, i) => `${i + 1}. ${row}`), last].join('\n')
+  for (const [old, words] of [
+    ['10. water bottle', '10. tea'],
+    ['10. water bottle', '10. paper clips'],
+    ['9. rum', '10. tea'],
+    ['9. tea', '10. tea'],
+  ])
+    assert.equal((await edit(list(old), [change(old, words, 10), said])).text, list(words))
+  const before = read(list('9. tea'))
+  const label = before.find((o) => o.text.includes('tea'))
+  const did = change('9. tea', '10. tea', 10)
+  did.found = findWords(before, did)
+  const check = (last) => judge({ did, typed: ['10'], before, label, system: 'linux' }, read(list(last)))
+  assert.ok(check('10. tea').now)
+  assert.ok(check('9. tea').wrong)
+})
+
 test('a number that was read in pieces goes away with its line', async () => {
   const row = (parts) =>
     parts.map(([word, x, w], i) => [5, 1, 1, 1, 1, i + 1, x, 200, w, 20, 96, word].join('\t')).join('\n')
@@ -1398,6 +1417,22 @@ test('a row that the reader misses twice is looked for at its own place', async 
     assert.ok(looks.includes(place), String(looks))
     assert.ok(!page.asked.join().includes('is not on the picture now'), missed)
   }
+})
+
+test('new words that cannot be read are not written into another row with the same old words', async () => {
+  const words = (text) => read(text, (word) => (word === 'lamp' ? 'xqzwvk' : word))
+  const once = () => change('hall:', 'a new lamp')
+  let page
+  const opened = (one) => (page = one)
+  await assert.rejects(edit('hall:\n* water hall tea\n* soap', [once(), once(), once()], { words, opened }), /没有改$/)
+  assert.equal(page.text, 'a new lamp\n* water hall tea\n* soap')
+  const twin = 'hall, hall:\n* soap'
+  await assert.rejects(edit(twin, [once(), once(), once()], { words, opened }), /没有改$/)
+  assert.equal(page.text, 'hall, a new lamp\n* soap')
+  // If the model names that whole row, it does mean it.
+  const row = change('* water hall tea', '* water tea', 1)
+  await assert.rejects(edit('hall:\n* water hall tea\n* soap', [once(), row, said], { words, opened }), /读不到结果/)
+  assert.equal(page.text, 'a new lamp\n* water tea\n* soap')
 })
 
 test('words that have moved are selected once more, and FreeDive says why', async () => {

@@ -114,9 +114,13 @@ function times(labels, line) {
 
 // An editor can take back more than the new words: all that was typed since the last click, also by the
 // person. This is a line that has gone with them, although those next to it are there. Where a row is
-// read in another way than before, nobody knows.
-export function goneToo({ before }, looks) {
-  const rows = paperOf(before).filter((o) => size(o.text) > 1)
+// read in another way than before, nobody knows. The title of a window changes with an undo, so only the
+// rows of the same text count.
+export function goneToo({ before, label }, looks) {
+  const near = label && around(before, label)
+  const mine = near && textOf(near, rowOf(near, label)).rows.flatMap((o) => o.words)
+  const isMine = (o) => !mine || wordPlaces(o).some((word) => mine.includes(word))
+  const rows = paperOf(before).filter((o) => size(o.text) > 1 && isMine(o))
   const isNew = (o) => size(o.text) > 1 && !times(before, o.text)
   const isGone = (o) => {
     const near = [rows.findLast(({ y }) => y < o.y - o.height / 2), rows.find(({ y }) => y > o.y + o.height / 2)]
@@ -331,6 +335,7 @@ const wrong = {
   added: (words) => `"${words}" was typed, but it is not in its place on the picture. Look where it went.`,
   stays: (words) => `"${words}" is still on the picture, so that change has not worked.`,
   changed: (words) => `"${words}" was typed, but it is not on the picture. Look what is there now.`,
+  bare: (words) => `"${words}" is there now, but without the dash or number that belongs in front of it.`,
   lost: (words) =>
     `the line "${words}" was there before the last change and is not on the picture now. If it is gone, take the last change back with the key primary+z.`,
   rest: (line) =>
@@ -367,7 +372,7 @@ export function judge({ did, typed, before: all, label, mends, shown, closed, sy
     return { uncover: [{ name: 'key', key: 'primary+left' }] }
   const bubble = system === 'darwin' && bubbleOf(typed?.at(-1) || did.new || '', labels, old[i + 1], gap)
   return did.name === 'newLine'
-    ? added({ did, typed, before, labels, line, old, now, i, gap, mends, system, bubble })
+    ? added({ did, typed, before, labels, line, old, now, i, gap, mends, shown, system, bubble })
     : changed({ did, before, labels, label, line, old, now, i, gap, mends, shown, closed, bubble })
 }
 
@@ -427,7 +432,30 @@ export function listOf(labels, label) {
   return isNumber(sign) ? 'number' : sign.text
 }
 
-function added({ did, typed, before, labels, line, old, now, i, gap, mends, system, bubble }) {
+// How far the words of a row from before have gone to the right.
+function shiftOf(o, labels, gap) {
+  const rows = allRows(labels).filter((row) => Math.abs(row.y - o.y) * 2 < gap)
+  const isSame = (a, b) => size(a.text) && letters(a.text) === letters(b.text)
+  const all = rows.flatMap(({ words }) =>
+    words.flatMap((b) => o.words.filter((a) => isSame(a, b)).map((a) => b.right - a.right)),
+  )
+  return all.sort((a, b) => Math.abs(a) - Math.abs(b))[0]
+}
+// The click of a repair can fail, too. Then the sign goes to the line where the text cursor is: its words go
+// to the right, and those that need the sign do not. `rows` are all of them before the repair, `needy`
+// those without a sign, and `width` is the room that it takes. An undo can take back a part of it.
+function isElsewhere({ rows, needy, width, undone }, labels, gap) {
+  const all = rows.map((o) => ({ by: shiftOf(o, labels, gap) / width, own: needy.includes(o) ? 1 : 0 }))
+  if (!undone && !all.some(({ by, own }) => own && Math.abs(by) < 0.25)) return false
+  return all.some(({ by, own }) => by > own + (undone ? 0.25 : 0.5))
+}
+
+function added({ did, typed, before, labels, line, old, now, i, gap, mends, shown, system, bubble }) {
+  const { needy, undone = 0, again: isAgain } = shown ?? {}
+  if (needy && isElsewhere(shown, labels, gap)) {
+    if (undone > 2) return { wrong: wrong.added(typed[0]), stuck: true }
+    return { mend: [undo], shown: { ...shown, undone: undone + 1 } }
+  }
   const above = /^(?:start|above)$/.test(did.where)
   const anchor = again(now, line)
   const count = (rows, text) => rows.filter((o) => alike(o.text, text)).length
@@ -464,7 +492,7 @@ function added({ did, typed, before, labels, line, old, now, i, gap, mends, syst
   const missing = typed[found.findIndex((row) => !row)]
   // They can be there all the same, but not next to that line.
   const isThere = missing && count(now, letters(missing)) > count(old, letters(missing))
-  if (missing) return { wrong: wrong.added(missing), astray: isThere ? missing : undefined }
+  if (missing) return { wrong: wrong.added(missing), astray: isThere ? missing : undefined, taken: undone > 0 }
   // An editor that corrects a word when the line ends can take the dash behind it along: "Milk-", and
   // then " bread" without its dash.
   const dashed = (text) => /[-–—~•*·+]$/.test(text.trim())
@@ -513,14 +541,16 @@ function added({ did, typed, before, labels, line, old, now, i, gap, mends, syst
   const isGlued = ({ words: [{ text }] }, given) =>
     /^(?:[-–—~•*·+]|\d{1,3}[.)])./u.test(text) && given.trim()[0] !== text[0]
   const bare = found.filter((row, k) => signs[k] && starts(row) && !isGlued(row, typed[k]))
-  if (!bare.length) return right.there()
+  if (!bare.length || (mends && !undone)) return right.there()
+  if (isAgain) return { wrong: wrong.bare(typed[found.indexOf(bare[0])]), done: true }
   // The text cursor is still in the last new line, if that has only one row. So the last one comes
   // first. A click in front of the words could miss the window, so the others get one into a word.
   const inLast = (!above || system === 'darwin') && !mends && unlike(found.at(-1).text, letters(typed.at(-1))) <= 0.3
   const cursor = (row) => inLast && row === found.at(-1)
   const middle = ({ words: [{ left, right }] }) => Math.round((left + right) / 2)
   return {
-    mend: bare
+    shown: { rows: now, needy: bare, width: line.left - sign.left, again: undone > 0 },
+    mend: [...bare]
       .reverse()
       .flatMap((row) => [
         ...(cursor(row) ? [] : [{ name: 'click', x: middle(row), y: row.y }]),
@@ -536,8 +566,11 @@ function changed({ did, before, labels, label, line, old, now, i, gap, mends, sh
   const kept = (side) => wordPlaces(label).filter((o) => o !== line.sign && side(o))
   const rest = [kept((o) => o.right <= words[0].left), kept((o) => o.left >= words.at(-1).right)]
   const part = inside && words[0].text.toLowerCase().replace(did.old.trim().toLowerCase(), to)
+  // The texts of the rows are without the number of a line, so it is taken off here, too.
+  const number = rest[0].length ? undefined : to.match(/^\d{1,3}[.)](?=\s|$)/)?.[0]
+  const plain = number ? to.slice(number.length).trim() : to
   // Only signs, like a colon that the reader makes of a speck, are no words that stay.
-  const want = to || rest.flat().some((o) => size(o.text)) ? joined([...rest[0], part || to, ...rest[1]]) : ''
+  const want = to || rest.flat().some((o) => size(o.text)) ? joined([...rest[0], part || plain, ...rest[1]]) : ''
   const [former, next] = [old[i - 1], old[i + 1]]
   const above = former && again(now, former)
   const moved = above ? above.y - former.y : 0
@@ -553,8 +586,11 @@ function changed({ did, before, labels, label, line, old, now, i, gap, mends, sh
       rows
         .map((o) => o.text)
         .join('')
-        .split(letters(to)).length
-    const there = now.some((o) => alike(o.text, want) && nearer(o)) || (letters(to) && count(now) > count(old))
+        .split(letters(plain)).length
+    // Another number has to be there as well, not the one from before.
+    const isOld = (o) => number && line.own && line.own.text !== number && o.own?.text === line.own.text
+    const there =
+      now.some((o) => alike(o.text, want) && nearer(o) && !isOld(o)) || (letters(plain) && count(now) > count(old))
     if (!there && to) return { wrong: wrong.changed(to) }
     if (!there && now.some((o) => alike(o.text, line.text))) return { wrong: wrong.stays(did.old.trim()) }
     if (!there)

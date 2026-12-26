@@ -115,7 +115,7 @@ function editor(text, platform, { undoes, misses, wide = Infinity, view, rtl = f
     if (/^(?:wait|move)$/.test(a.name) || (!byPerson && a.name === 'click' && misses?.(a))) return
     const edits = /^(?:enter|delete|backspace)$/.test(a.key) || a.name === 'type'
     if (edits && !(typed && /all|once/.test(undoes))) undo.push(text)
-    typed = edits
+    const place = [from, to].join()
     if (a.name === 'type')
       a.text.split(undoes === 'word' ? /(?<= )/ : /(?!)/).forEach((word, i) => {
         if (i) undo.push(text)
@@ -136,6 +136,8 @@ function editor(text, platform, { undoes, misses, wide = Infinity, view, rtl = f
       to = place + text.slice(place).match(windows ? /^\S* */ : /^[\p{L}\p{N}]*/u)[0].length
     }
     if (edits || a.name === 'key') follow()
+    // A key that does not move the text cursor does not end what one undo takes back.
+    typed = edits || (typed && a.key !== 'primary+z' && place === [from, to].join())
   }
   return {
     get text() {
@@ -215,6 +217,7 @@ async function stops(text, answers, goal, why, more = () => ({})) {
 }
 
 const said = { name: 'done', text: 'It is done.' }
+const all = { name: 'key', key: 'primary+a' }
 const list = 'Shopping list\nmilk\neggs\nbread'
 const row = (i, x = 120) => ({ x, y: 110 + 40 * i })
 const add = (line, i, text, where = 'below') => ({ name: 'newLine', where, line, ...row(i), text })
@@ -225,6 +228,11 @@ const at = (line, text) => (page) => add(line, page.rows.split('\n').indexOf(lin
 const once = () => {
   let clicks = 0
   return () => !clicks++
+}
+// All clicks work but this one.
+const only = (k) => {
+  let clicks = 0
+  return () => ++clicks === k
 }
 // The reader misses the row with these words in some of its looks. 0 and 1 are those before the step.
 const without = (missed, looks) => {
@@ -576,3 +584,64 @@ test('a heading in a plain text goes away between rows that stand further to the
     'Delete Dairy and save it',
     'Fruit\n  apples\n  pears\n  milk\n  butter\nBread',
   ))
+
+test('the click for the dash of a new line is lost', async () => {
+  const text = 'To do\n- potatoes\n- celery\n- yogurt'
+  const above = (page) => add('- celery', page.rows.split('\n').indexOf('- celery'), 'onions', 'above')
+  const want = text.replace('- celery', '- onions\n- celery')
+  for (const undoes of [undefined, 'word', 'once', 'all'])
+    await check(text, [above, above], 'Put onions above the celery and save it', want, () => ({
+      undoes,
+      misses: only(2),
+    }))
+})
+
+test('the click for the number of a new line is lost', async () => {
+  const text = '8. rope\n9. lamp\n10. tea'
+  const above = (line, words) => (page) => add(line, page.rows.split('\n').indexOf(line), words, 'above')
+  for (const [line, words] of [
+    ['9. lamp', '9. beans'],
+    ['10. tea', '10. beans'],
+  ]) {
+    const more = () => ({ misses: only(2) })
+    const want = text.replace(line, `${words}\n${line}`)
+    const goal = `Put beans above the ${line.slice(-4).trim()} and save it`
+    await check(text, [above(line, words), above(line, words)], goal, want, more)
+  }
+})
+
+test('the click for the first of two dashes is lost', async () => {
+  const text = 'To do\n- potatoes\n- celery\n- yogurt'
+  for (const [line, where] of [
+    ['- celery', 'below'],
+    ['- celery', 'above'],
+    ['- yogurt', 'end'],
+  ]) {
+    const both = (page) => add(line, page.rows.split('\n').indexOf(line), 'onions\nbeans', where)
+    const more = '- onions\n- beans'
+    const want = text.replace(line, where === 'above' ? `${more}\n${line}` : `${line}\n${more}`)
+    for (const k of [2, 3])
+      for (const undoes of [undefined, 'word'])
+        await check(text, [both, both], `Put onions and beans ${where} the celery and save it`, want, () => ({
+          undoes,
+          misses: only(k),
+        }))
+  }
+})
+
+test('a model that selects all of the text before each line that goes away', () =>
+  check(
+    'To bring\ncups\nlamp\nmilk\nsocks',
+    [all, change('lamp', '', 2), all, change('milk', '', 2)],
+    'Take the lamp and the milk off the list and save it',
+    'To bring\ncups\nsocks',
+  ))
+
+// The title of a window changes when its text does, and a reader does not see it each time.
+test('the title of the window is no line that has gone with an undo', () => {
+  let looks = 0
+  const words = ({ rows }) => [...(looks++ < 2 ? read('notes.txt', { top: 20, left: 500 }) : []), ...read(rows)]
+  const more = () => ((looks = 0), { words, misses: once() })
+  const tea = at('bread', 'tea')
+  return check('milk\neggs\nbread', [tea, tea], 'Add tea at the end and save it', 'milk\neggs\nbread\ntea', more)
+})
