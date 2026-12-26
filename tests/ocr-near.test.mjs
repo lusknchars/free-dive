@@ -56,6 +56,7 @@ function fakeImages(width = 1440, height = 900, gray = () => 200) {
     }),
     createFromBitmap(pixels, size) {
       seen.bitmap = { length: pixels.length, ...size, gray: pixels[0] === pixels[1] && pixels[3] === 255 }
+      seen.pixels = pixels
       return { toPNG: () => Buffer.from('png') }
     },
   }
@@ -214,6 +215,13 @@ test('the rows around a place are read once more, by themselves', async () => {
   for (const bad of [undefined, null, {}, { x: NaN, y: 1 }, { x: 1200, y: 1 }])
     assert.equal(await readRows('', bad, labels, signal, 'eng', fakeImages(), read), labels)
   assert.equal(asked.length, 4)
+
+  // The Mac's reader sees the short rows of a list only at twice the size.
+  const own = async () => [tsv('1\t1\t0\t0\t0\t0\t0\t0\t2000\t520\t-1\troughly', row('- milk', 200, 240, 100, 40))]
+  const twice = fakeImages(1000, 1000)
+  const [milk] = await readRows('', near, labels, signal, 'eng', twice, own, 2)
+  assert.deepEqual(twice.seen.resize, { width: 2000, height: 520, quality: 'best' })
+  assert.deepEqual([milk.text, milk.x, milk.y, milk.width, milk.height], ['- milk', 125, 500, 50, 20])
 })
 
 test('the paper around a place becomes white and its letters dark', () => {
@@ -278,6 +286,64 @@ test('rows of another window are marked, also when the system has read the whole
   const empty = async () => [tsv('1\t1\t0\t0\t0\t0\t0\t0\t3000\t780\t-1\t')]
   const found = await readRows('', near, labels(), signal, 'eng', images, empty)
   assert.deepEqual(found.map(({ x, aside }) => [x, aside]), [[150, false], [700, true], [500, false]])
+})
+
+test('words of two windows at the same height are two labels', async () => {
+  const row = (y, words) =>
+    ['1\t1\t0\t0\t0\t0\t0\t0\t1000\t1000\t-1\t']
+      .concat(words.map(([left, word]) => [5, 1, 1, 1, 1, 1, left, y, 50, 20, 96, word].join('\t')))
+      .join('\n')
+  const both = [[488, '-'], [548, 'tent'], [622, 'the'], [682, 'log']]
+  const read = [row(490, both), row(518, both.slice(0, 2))].flatMap(readBoxes)
+  assert.deepEqual(read.map((o) => o.text), ['- tent the log', '- tent'])
+  const found = await readRows('', { x: 540, y: 500 }, read, signal, 'eng', fakeImages(1000, 1000, twoWindows), null)
+  assert.deepEqual(found.map(({ text, x, width, aside }) => [text, x, width, aside]), [
+    ['- tent', 543, 110, false],
+    ['the log', 677, 110, true],
+    ['- tent', 543, 110, false],
+  ])
+  assert.deepEqual(wordPlaces(found[1]).map((o) => o.text), ['the', 'log'])
+})
+
+test('the place of a sign that nobody has read is known', async () => {
+  // A title and three rows. In front of the rows stands a star or the number of a list.
+  const letters = (left) => [0, 14, 28].map((x) => [left + x, left + x + 10, 0, 20])
+  const star = [[100, 108, 2, 10]]
+  const number = [[92, 102, 0, 20], [105, 108, 17, 20]]
+  const places = async (signs) => {
+    const lines = [letters(120), ...signs.map((sign) => [...sign, ...letters(120)])]
+    const isInk = (x, y) => ([a, b, c, d]) => x >= a && x < b && y >= c && y < d
+    const screen = (x, y) => (lines.some((line, i) => line.some(isInk(x, y - 400 - i * 34))) ? 20 : 250)
+    const words = ['list', 'rice', 'salt', 'milk'].map((word, i) => row(word, 120, 400 + i * 34, 38, 20, 92, i + 1))
+    const read = readBoxes(tsv('1\t1\t0\t0\t0\t0\t0\t0\t1000\t1000\t-1\t', ...words))
+    const found = await readRows('', { x: 130, y: 450 }, read, signal, 'eng', fakeImages(1000, 1000, screen), null)
+    assert.deepEqual(found.map(({ text }) => text), ['list', 'rice', 'salt', 'milk'])
+    return found.map(({ mark }) => mark && [Math.round(mark.left), Math.round(mark.right)])
+  }
+  assert.deepEqual(await places([star, star, star]), [undefined, [100, 108], [100, 108], [100, 108]])
+  assert.deepEqual(await places([number, number, number]), [undefined, [92, 108], [92, 108], [92, 108]])
+  // One row alone makes no list.
+  assert.deepEqual(await places([star, [], []]), [undefined, undefined, undefined, undefined])
+})
+
+test('the text cursor does not disturb the reading', async () => {
+  // Two rows, the letters are blocks. The text cursor stands behind the first one, higher and lower than its
+  // letters. The last block of the second row is as thin, but no higher than the other ones.
+  const inks = [
+    [100, 108, 4, 16], [112, 120, 0, 16], [124, 132, 4, 20], [134, 135, -2, 22],
+    [100, 108, 30, 42], [112, 120, 26, 42], [124, 125, 26, 42],
+  ]
+  const screen = (x, y) => (inks.some(([a, b, c, d]) => x >= a && x < b && y >= 500 + c && y < 500 + d) ? 20 : 250)
+  const label = (text, x, y, width) => ({ text, x, y, width, height: 18 })
+  const read = [label('dog', 116, 510, 32), label('dol', 112, 534, 26)]
+  const images = fakeImages(1000, 1000, screen)
+  const empty = async () => [tsv('1\t1\t0\t0\t0\t0\t0\t0\t3000\t780\t-1\t')]
+  await readRows('', { x: 116, y: 510 }, read, signal, 'eng', images, empty)
+  const { pixels, bitmap, crop } = images.seen
+  const zoom = bitmap.width / 1000
+  const at = (x, y) => pixels[(Math.floor((y - crop.y + 0.5) * zoom) * bitmap.width + Math.floor((x + 0.5) * zoom)) * 4]
+  assert.deepEqual([at(134, 500), at(134, 515), at(134, 521)], [255, 255, 255])
+  assert.ok(at(128, 510) < 60 && at(124, 530) < 60 && at(124, 540) < 60, [at(128, 510), at(124, 530), at(124, 540)].join())
 })
 
 test('rows of a window far below the text are marked, too', async () => {

@@ -996,8 +996,10 @@ const host = {
           second ??= [secondReader].flat()[0](frame, signal, config.ocrLang).catch(() => [])
           labels = mergeBoxes(await second, labels)
         }
-        const again = readers.own ? null : undefined
-        return readRows(frame, near, labels, signal, config.ocrLang, nativeImage, again).catch(() => labels)
+        // The Mac's reader misses short rows of small letters. Larger, it finds them.
+        const again = !readers.own ? undefined : windowsOcr ? null : readers.strip
+        const { ocrLang } = config
+        return readRows(frame, near, labels, signal, ocrLang, nativeImage, again, readers.zoom).catch(() => labels)
       },
       changedRows: (place) => changedRows(task.priorEvidence, targets.describeFrame(frame), place),
       screenHeight: control.display.bounds.height,

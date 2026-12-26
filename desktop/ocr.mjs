@@ -415,10 +415,40 @@ export function whitePaper(pixels, size, place, area = { paper: paperAt(pixels, 
 const readBlock = (png, signal, language) =>
   Promise.all(['6', '11'].map((mode) => readTsv(png, signal, language, mode)))
 
+// The text cursor makes the word in front of it unreadable. It is the only thin stroke that begins
+// above all letters of its row, and it ends below those next to it.
+function withoutCursor(pixels, { width, height }, { left, right }, one, tall) {
+  const isDark = (col, y) => pixels[(y * width + col) * 4] < 150
+  const strokes = []
+  for (let col = left; col < right; col++)
+    for (let y = 0, from = -1; y <= height; y++) {
+      if (y < height && isDark(col, y)) from = from < 0 ? y : from
+      else if (from >= 0) {
+        const former = strokes.findLast((o) => o.right === col && Math.abs(o.top - from) + Math.abs(o.bottom - y) <= one)
+        if (former) former.right = col + 1
+        else if (y - from > tall * 0.75 && y - from < tall * 2.5) strokes.push({ left: col, right: col + 1, top: from, bottom: y })
+        from = -1
+      }
+    }
+  for (const { left: from, right: to, top, bottom } of strokes) {
+    if (to - from > 3 * one) continue
+    const isFree = (y, far) => {
+      for (let d = one; d < far; d++)
+        if ((from - d >= left && isDark(from - d, y)) || (to - 1 + d < right && isDark(to - 1 + d, y))) return false
+      return true
+    }
+    const edge = Array.from({ length: Math.max(1, Math.round(one * 0.75)) }, (_, k) => k)
+    if (!edge.every((k) => isFree(top + k, right - left) && isFree(bottom - 1 - k, tall * 1.5))) continue
+    for (let y = Math.max(0, top - one); y < Math.min(height, bottom + one); y++)
+      pixels.fill(255, (y * width + Math.max(0, from - 1)) * 4, (y * width + Math.min(width, to + 1)) * 4)
+  }
+}
+
 // Readers like to miss the dash in front of a line of a list. It is a short stroke at half the
 // height of the letters, about a space before them, and nothing stands right in front of it.
+// Of a star or a number only the place is known (`mark`), not what it says.
 // `row` is where the letters begin, and `tall` how high they are in this text.
-function dashBefore(pixels, { width, height }, row, tall, one) {
+function signBefore(pixels, { width, height }, row, tall, one) {
   const from = Math.max(0, Math.round(row.top - tall * 0.2))
   const to = Math.min(height, Math.round(row.bottom + tall * 0.2))
   const strokes = []
@@ -439,20 +469,48 @@ function dashBefore(pixels, { width, height }, row, tall, one) {
   const signs = strokes.filter((o) => o.right - o.left > 3 * one || o.bottom - o.top < tall * 0.7)
   const at = signs.findIndex((o) => o.right > row.left && !flat(o))
   const [former, dash] = [signs[at - 2], signs[at - 1]]
-  if (!dash || !flat(dash) || signs[at].left - dash.right > tall * 2) return null
-  return former && dash.left - former.right < tall ? null : dash
+  if (dash && flat(dash)) {
+    const isApart = !former || dash.left - former.right >= tall
+    return isApart && signs[at].left - dash.right <= tall * 2 ? { dash } : {}
+  }
+  const before = at < 0 ? [] : strokes.filter((o) => o.right <= signs[at].left)
+  const last = before.at(-1)
+  const room = last ? signs[at].left - last.right : 0
+  if (room < tall * 0.2 || room > tall * 2) return {}
+  const first = before.findLast((o, i) => !i || o.left - before[i - 1].right > tall * 0.35)
+  const next = before[before.indexOf(first) - 1]
+  if (last.right - first.left > tall * 2.5 || (next && first.left - next.right < tall)) return {}
+  return { mark: { left: first.left, right: last.right } }
+}
+
+// How high the letters of this text are.
+function tallOf(labels, size, inPart) {
+  const own = labels.filter((o) => !o.aside && inPart(o).top >= 0 && inPart(o).bottom <= size.height)
+  const heights = own.map((o) => inPart(o).bottom - inPart(o).top).sort((a, b) => a - b)
+  return { own, tall: heights[Math.floor(heights.length * 0.75)] }
 }
 
 // These rows with the dashes that the reader has missed.
 function withDashes(labels, pixels, size, inPart) {
-  const own = labels.filter((o) => !o.aside && inPart(o).top >= 0 && inPart(o).bottom <= size.height)
-  const heights = own.map((o) => inPart(o).bottom - inPart(o).top).sort((a, b) => a - b)
-  const tall = heights[Math.floor(heights.length * 0.75)]
-  const all = labels.map((label) => {
-    const words = own.includes(label) ? wordPlaces(label) : []
-    if (!words.length || !/[\p{L}\p{N}]/u.test(words[0].text)) return label
+  const { own, tall } = tallOf(labels, size, inPart)
+  const signs = own.map((label) => {
+    const words = wordPlaces(label)
+    if (!words.length) return {}
     const { one, top, bottom, across } = inPart(label)
-    const dash = dashBefore(pixels, size, { left: words[0].left * across, top, bottom }, tall, one)
+    const row = { left: words[0].left * across, top, bottom }
+    if (words[1] && /^(?:[^\p{L}\p{N}]|\d{1,3}[.)])$/u.test(words[0].text))
+      return { row, words, mark: { left: row.left }, start: words[1].left * across }
+    if (!/[\p{L}\p{N}]/u.test(words[0].text)) return {}
+    return { row, words, start: row.left, ...signBefore(pixels, size, row, tall, one), isMissed: true }
+  })
+  // Only a list has one in front of more than one row.
+  const isNear = (a, b) => Math.abs(a - b) < tall * 0.4
+  const isList = (o) => (other) => other !== o && other.mark && isNear(other.mark.left, o.mark.left) && isNear(other.start, o.start)
+  const all = labels.map((label) => {
+    const found = signs[own.indexOf(label)] ?? {}
+    const { words, dash, mark, isMissed } = found
+    const { across } = inPart(label)
+    if (mark && isMissed && signs.some(isList(found))) label.mark = { left: mark.left / across, right: mark.right / across }
     if (!dash) return label
     const [left, right] = [dash.left / across, label.x + label.width / 2]
     const more = { ...label, text: '- ' + label.text, x: Math.round((left + right) / 2), width: Math.round(right - left) }
@@ -490,9 +548,28 @@ function joinRows(labels, { width, height }) {
   return all.length < labels.length ? all : labels
 }
 
-// Labels of these rows that stand in another window are marked with `aside`. A system reader
-// (`read` is null) has seen all of them already, so there it is only about these marks.
-export async function readRows(frame, near, labels, signal, language, nativeImage, read = readBlock) {
+// Two windows next to each other can have words at the same height. The reader takes them for one row.
+function cutAt(label, isInside) {
+  const parts = []
+  for (const word of wordPlaces(label)) {
+    const inside = isInside((word.left + word.right) / 2)
+    if (parts.at(-1)?.inside === inside) parts.at(-1).words.push(word)
+    else parts.push({ inside, words: [word] })
+  }
+  if (parts.length < 2) return [label]
+  return parts.map(({ words }) => {
+    const [left, right] = [words[0].left, words.at(-1).right]
+    const text = words.map((o) => o.text).join(' ')
+    const part = { ...label, text, x: Math.round((left + right) / 2), width: Math.round(right - left) }
+    delete part.names
+    places.set(part, words)
+    return part
+  })
+}
+
+// Labels of these rows that stand in another window are marked with `aside`. The reader of
+// Windows has seen all rows already (`read` is null), so there it is only about these marks.
+export async function readRows(frame, near, labels, signal, language, nativeImage, read = readBlock, larger = nearZoom) {
   signal.throwIfAborted()
   const source = nativeImage.createFromDataURL(frame)
   const { width, height } = source.getSize()
@@ -500,21 +577,26 @@ export async function readRows(frame, near, labels, signal, language, nativeImag
   const rows = Math.min(height, 260)
   const y = (near.y * height) / 1000
   const top = Math.round(Math.min(Math.max(y - rows / 2, 0), height - rows))
-  const zoom = read ? nearZoom : 1
+  const zoom = read ? larger : 1
   const part = enlarge(source, { x: 0, y: top, width, height: rows }, zoom)
   if (!part) return labels
   const place = { x: Math.round((near.x * part.size.width) / 1000), y: Math.round((y - top) * zoom) }
   const area = paperArea(part.pixels, part.size, place, zoom)
   const [first, last] = paperRows(source, area, y, zoom)
+  const isInside = (x) => (x * part.size.width) / 1000 >= area.left && (x * part.size.width) / 1000 <= area.right
+  const cut = labels.flatMap((label) => cutAt(label, isInside))
+  if (cut.length > labels.length) labels = cut
   for (const label of labels) {
-    const [col, row] = [(label.x * part.size.width) / 1000, (label.y * height) / 1000]
-    label.aside = col < area.left || col > area.right || row < first || row > last
+    const row = (label.y * height) / 1000
+    label.aside = !isInside(label.x) || row < first || row > last
   }
   const pixels = whitePaper(part.pixels, part.size, place, area)
   const inPart = (o) => {
     const [middle, half] = [((o.y * height) / 1000 - top) * zoom, (o.height * height * zoom) / 2000]
     return { one: zoom, top: middle - half, bottom: middle + half, across: part.size.width / 1000 }
   }
+  const { tall } = tallOf(labels, part.size, inPart)
+  if (tall) withoutCursor(pixels, part.size, area, zoom, tall)
   const lines = (all) => withDashes(joinRows(all, { width, height }), pixels, part.size, inPart)
   if (!read) return lines(labels)
   const tables = await read(nativeImage.createFromBitmap(pixels, part.size).toPNG(), signal, language)

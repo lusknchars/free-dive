@@ -321,13 +321,14 @@ function changing(a, labels, system, about) {
   const [first, last] = [left[0], left.at(-1)]
   if (!to) {
     // The space next to words that go away goes too, or the row if nothing else is in it.
+    // A sign that nobody has read goes with its row, too: only its place is known then.
     const row = left.length === found.words.length && wholeRow(labels, found)
     about.did.row = row
     const next = found.words[start + left.length] ?? found.after
     const former = found.words[start - 1] ?? (row ? undefined : found.before)
     const [x, x2] = next
       ? [first.left, next.left]
-      : [former?.right ?? (row && found.dash ? found.dash : first).left, last.right]
+      : [former?.right ?? ((row && (found.dash ?? found.label.mark)) || first).left, last.right]
     return [
       { name: 'drag', ...at(x), x2: Math.round(x2), y2: found.y, review },
       ...over([press('backspace')]),
