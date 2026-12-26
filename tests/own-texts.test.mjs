@@ -1506,11 +1506,12 @@ test('a line that moves ends up at one place only', async () => {
     [there, change('bread', '', 1)],
   ])
     assert.equal((await edit(text, [...answers, said], move)).text, right)
-  const { asked } = await edit(text, [itself, there, said, change('bread', '', 4)], move)
+  // The second half is clear, so FreeDive does it without another look of the model. It still asks before that.
+  const { asked, steps } = await edit(text, [itself, there, said], move)
   assert.match(asked[1], /Important: "bread" is that line itself, so it needs another line for its new place\./)
-  assert.match(asked[2], /Important: "bread" is there twice now\. To move it, also take it out at its old place: use change/)
-  assert.match(asked[3], /Important: You are not done yet\. "bread" is there twice now\./)
-  await assert.rejects(edit(text, [there, said, said], move), /请检查/)
+  assert.equal(asked.length, 3)
+  assert.match(asked[2], /added "bread" above the line "tea".*taken "bread" out at its old place/s)
+  assert.match(steps, /drag · backspace · backspace$/)
   // In a list with dashes FreeDive knows the line at its top, and puts it there when the model insists.
   const tasks = 'To do\n- iron the shirts\n- water the plants\n- call mom'
   const mom = add('- call mom', 3, 'call mom', 'above')
@@ -1525,6 +1526,85 @@ test('a line that moves ends up at one place only', async () => {
   const twice = await edit(text, [add('bread', 3, 'tea'), said, said], { goal: 'Write tea at the end' })
   assert.deepEqual([twice.text, twice.asked.length], [text + '\ntea', 3])
   assert.match(twice.asked[2], /"tea" is there twice now\. If it should be there only once, .* If both belong there, use done again\./)
+})
+
+test('FreeDive does the clear half of a move itself', async () => {
+  const tasks = 'To do\n- iron the shirts\n- water the plants\n- call mom'
+  const top = 'Move the call to mom to the top of the list'
+  const first = 'To do\n- call mom\n- iron the shirts\n- water the plants'
+  const last = 'Put rice last'
+  for (const [goal, text, answer, right] of [
+    // The line that moves takes the place of another one, or another one takes its place.
+    [top, tasks, change('iron the shirts', 'call mom', 1), first],
+    [top, tasks, change('call mom', 'iron the shirts', 3), first],
+    [last, 'Buy\n- rice\n- charger\n- tea', change('tea', 'rice', 3), 'Buy\n- charger\n- tea\n- rice'],
+    // It is taken out first.
+    [top, tasks, change('call mom', '', 3), first],
+    // Two lines next to each other only change their places.
+    [last, '- rice\n- charger', change('charger', 'rice', 1), '- charger\n- rice'],
+    [last, '- rice\n- charger', change('rice', 'charger', 0), '- charger\n- rice'],
+  ]) {
+    const { text: now, asked } = await edit(text, [answer, said], { goal })
+    assert.deepEqual([now, asked.length], [right, 2], `${goal}: ${answer.old} to ${answer.new}`)
+  }
+  // “Add honey to the top” does not take a line away, and the first try at the wrong end goes away again.
+  const honey = { goal: 'Add honey to the top of the list' }
+  const [low, high] = [add('call mom', 3, 'honey'), add('iron the shirts', 1, 'honey', 'above')]
+  for (const answers of [[change('iron the shirts', 'honey', 1)], [low, low, said, high]])
+    assert.equal((await edit(tasks, [...answers, said], honey)).text, tasks.replace('do', 'do\n- honey'))
+})
+
+test('a line that moves is found in a list that is longer than one look', async () => {
+  // A look only reaches some rows up and down.
+  const words = (now, { y }) => read(now).filter((o) => Math.abs(o.y - y) < 145)
+  const rows = ['honey', 'stamps', 'salt', 'desk', 'beans', 'socks', 'cat', 'rice', 'bread', 'eggs', 'milk']
+  const list = (sign, items) => ['To do', ...items.map((o, i) => (sign === '1' ? `${i + 1}. ${o}` : sign + o))].join('\n')
+  const moved = (item, to) => rows.filter((o) => o !== item).toSpliced(to, 0, item)
+  for (const [goal, answer, right] of [
+    ['Move the eggs to the top of the list', add('honey', 1, 'eggs', 'above'), moved('eggs', 0)],
+    ['Move the salt to the end of the list', add('milk', 11, 'salt'), moved('salt', 10)],
+    ['Put salt last', change('milk', 'salt', 11), moved('salt', 10)],
+  ])
+    for (const sign of ['- ', '* '])
+      assert.equal((await edit(list(sign, rows), [answer, said], { goal, words })).text, list(sign, right), goal)
+  // “salt” is the line “3. salt”, and “eggs” is “10. eggs”. The other numbers stay as they are.
+  const { text } = await edit(list('1', rows), [add('honey', 1, 'eggs', 'above'), said], { goal: 'Put eggs first', words })
+  assert.deepEqual(
+    text.split('\n').map((o) => o.replace(/^\d+\. /, '')),
+    ['To do', ...moved('eggs', 0)],
+  )
+  // Without signs the other line can take the old place.
+  const plain = await edit(list('', rows), [add('honey', 1, 'eggs', 'above'), said], { goal: 'Put eggs first', words })
+  assert.equal(plain.text, list('', moved('eggs', 0)))
+  const swap = await edit(list('', rows), [change('honey', 'milk', 1), said], { goal: 'Move the honey to the end', words })
+  assert.equal(swap.text, list('', ['milk', ...rows.slice(1, -1), 'honey']))
+})
+
+test('a line that moves is not done as long as it stands at the wrong place', async () => {
+  const tasks = 'To do\n1. buy stamps\n2. passport\n3. pay the rent\n4. socks'
+  const goal = 'Put call mom at the end of the list'
+  const early = add('passport', 2, 'call mom')
+  const { text, asked } = await edit(tasks, [early, add('socks', 4, 'call mom'), said], { goal })
+  assert.equal(text, tasks + '\n5. call mom')
+  assert.match(asked[1], /Important: "call mom" would stand next to "2\. passport", and the request wants it at the end/)
+  assert.match(asked[1], /Nothing was written yet\. To put it there, use newLine with line "socks" and where "below"/)
+  // It insists, and then it says that it is done.
+  const wrong = [early, early, said]
+  const { asked: heard } = await edit(tasks, [...wrong, add('socks', 5, 'call mom'), said, said], { goal })
+  assert.match(heard[3], /Important: You are not done yet\. "call mom" is not at the end of the list: "socks" is there\./)
+  await assert.rejects(edit(tasks, [...wrong, said, said], { goal }), /请检查/)
+  // A line that only has to move is there from the beginning. So that says nothing.
+  const move = { goal: 'Move the passport to the end of the list' }
+  const beside = add('buy stamps', 1, 'passport')
+  await assert.rejects(edit(tasks, [beside, said, said], move), /什么都没有改/)
+  await assert.rejects(edit(tasks, [change('pasport office', 'passport', 3), said, said], move), /什么都没有改/)
+  // If it stands there already, nothing is left to do.
+  const there = await edit(tasks, [add('pay the rent', 3, 'socks'), said], { goal: 'Move the socks to the end of the list' })
+  assert.equal(there.text, tasks)
+  assert.match(there.asked[1], /Important: "socks" is at the end of the list already, so that part is done\./)
+  // “In front of the passport” is no end of the list.
+  const front = await edit(tasks, [add('passport', 2, 'call mom', 'above'), said], { goal: 'Put call mom in front of passport' })
+  assert.equal(front.asked.length, 2)
 })
 
 test('the AI hears that a line is gone before it looks for it', async () => {

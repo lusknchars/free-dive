@@ -2,7 +2,7 @@
 // early that it is done, so what the text reader finds on the new picture counts.
 import { because } from '../src/actions.mjs'
 import { wordPlaces } from './ocr.mjs'
-import { around, isDash, isOdd, letters, ownSign, sameWord, signOf, unlike, unspaced } from './own-places.mjs'
+import { around, isDash, isOdd, letters, noSign, ownSign, sameWord, signOf, unlike, unspaced } from './own-places.mjs'
 
 export const undo = { name: 'key', key: 'primary+z', [because]: '上一步没有做对，先撤回' }
 
@@ -20,7 +20,7 @@ function rowOf(labels, label) {
   const sign = signOf(labels, label)
   const words = wordPlaces(label).filter((o) => o !== sign)
   const own = ownSign(labels, label)
-  return { y: label.y, height: label.height, left: words[0]?.left, sign, own, words, text: joined(words) }
+  return { label, y: label.y, height: label.height, left: words[0]?.left, sign, own, words, text: joined(words) }
 }
 
 // Readers tear the number of a line off and give it as a label of its own. Some take "5." for "S.".
@@ -71,6 +71,9 @@ function textOf(labels, line) {
 }
 // Another window next to this one does not count.
 const paperOf = (labels) => labels.filter((o) => !o.aside)
+// The rows with exactly this line, with its sign or without it.
+export const rowsWith = (labels, text) =>
+  size(text) > 1 ? allRows(paperOf(labels)).filter((o) => o.text === letters(noSign(text))) : []
 
 // How far one row is from the next.
 function gapOf(rows, { height }) {
@@ -109,6 +112,34 @@ export function isHeading(all, label) {
 
 export const goesAbove = (a) => /^(?:start|above)$/.test(a.where)
 
+// Whether a line stands right above or below one with these words.
+export function isBeside(all, label, text) {
+  const labels = around(all, label)
+  const { rows } = textOf(labels, rowOf(labels, label))
+  const i = rows.findIndex((o) => o.y === label.y)
+  return [rows[i - 1], rows[i + 1]].some((o) => o?.text === letters(noSign(text)))
+}
+
+// A new line between numbers can stand there without one. Then the row next to it belongs to the list, at
+// first the one on the way to that end.
+export function signedNear(all, { sign, label }, isEnd) {
+  const labels = around(all, label)
+  const { rows, gap } = textOf(labels, rowOf(labels, label))
+  const i = rows.findIndex((o) => o.y === label.y)
+  const isNear = (o) => o?.sign && Math.abs(o.y - label.y) < gap * 1.5
+  return sign ? label : (isEnd ? [1, -1] : [-1, 1]).map((n) => rows[i + n]).find(isNear)?.label
+}
+// Without any signs nobody can tell a list from what stands around it. The line next to this one on the way
+// to that end of the text, if it cannot be a heading.
+export function nextTo(all, label, isEnd) {
+  const labels = around(all, label)
+  const { rows, gap } = textOf(labels, rowOf(labels, label))
+  const i = rows.findIndex((o) => o.y === label.y)
+  const isNear = (a, b) => !!a && !!b && Math.abs(a.y - b.y) < gap * 1.5
+  const [next, more] = [1, 2].map((n) => rows[isEnd ? i + n : i - n])
+  return i >= 0 && isNear(rows[i], next) && (isEnd || (isNear(next, more) && !isMenu(more))) ? spoken(next) : undefined
+}
+
 // Whether another row of the same text stands right below this one.
 export function goesFurther(all, label) {
   const labels = around(all, label)
@@ -119,17 +150,18 @@ export function goesFurther(all, label) {
 }
 
 // A step has written a line that was there already, so it is there twice now: a swap or a move is half
-// done then. The answer is the place where it was before. The rows never change their order.
-export async function leftBehind({ did, label, before }, look) {
-  const line = letters(did.name === 'newLine' ? did.text : did.new)
-  const same = (labels) => allRows(paperOf(labels)).filter((o) => o.text === line)
-  const old = label && size(line) > 1 ? same(before) : []
-  const now = old.length === 1 ? same((await look(label)) ?? []) : []
+// done then. The answer is the place where it was before. The rows never change their order. If the
+// request wants the line at one end of its list (`edge`), the other place is the old one.
+export async function leftBehind({ did, label, before }, look, edge) {
+  const line = did.name === 'newLine' ? did.text : did.new
+  const old = label ? rowsWith(before, line) : []
+  const now = old.length === 1 ? rowsWith((await look(label)) ?? [], line) : []
   if (now.length !== 2) return
-  const isUpper = old[0].y < label.y + (goesAbove(did) ? -0.5 : 0.5) * label.height
-  const { y, words } = now[isUpper ? 0 : 1]
-  return { x: Math.round((words[0].left + words[0].right) / 2), y: Math.round(y) }
+  const isUpper =
+    did.name === 'newLine' && edge ? edge === 'end' : old[0].y < label.y + (goesAbove(did) ? -0.5 : 0.5) * label.height
+  return placeOf(now[isUpper ? 0 : 1])
 }
+export const placeOf = ({ y, words }) => ({ x: Math.round((words[0].left + words[0].right) / 2), y: Math.round(y) })
 
 // Whether typed words are on the picture now. Nobody can read the dots of a password, or some letters
 // drawn by hand, but they leave something new at their place. Two letters are too few to tell.
@@ -536,6 +568,16 @@ export function edgeOf(all, label, isEnd) {
   const [line, next, more] = [rows[i], rows[i + step], rows[i + 2 * step]]
   if (isNear(line, next) && (isEnd || (isNear(next, more) && !isMenu(more)))) return
   return { text: spoken(line), x: Math.round((line.words[0].left + line.words[0].right) / 2), y: line.y }
+}
+
+// The same without signs: the first or the last row of this text without a gap, a heading, too.
+export function lastRow(all, label, isEnd) {
+  const labels = around(all, label)
+  const { rows, gap } = textOf(labels, rowOf(labels, label))
+  let i = rows.findIndex((o) => o.y === label.y)
+  const step = isEnd ? 1 : -1
+  while (rows[i] && rows[i + step] && Math.abs(rows[i + step].y - rows[i].y) < gap * 1.5) i += step
+  return rows[i] && { text: spoken(rows[i]), ...placeOf(rows[i]) }
 }
 
 // How far the words of a row from before have gone to the right.

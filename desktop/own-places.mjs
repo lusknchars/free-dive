@@ -81,9 +81,15 @@ export function findLine(labels, { line, x, y }, above, near) {
     const words = wordPlaces(label)
     if (!words.length || isTurned(label)) return []
     const row = letters(words.map((o) => o.text).join(''))
+    // “salt” is the line “10. salt”, and two of these six letters are no part of its words.
+    const own = isSigned(line) ? row : letters(noSign(words.map((o) => o.text).join(' ')))
     const size = Math.min(row.length, want.length)
     const piece = (text) => (above ? text.slice(0, size) : text.slice(-size))
-    const score = Math.min(unlike(row, want), size > 5 ? 0.1 + unlike(piece(row), piece(want)) : 1)
+    const score = Math.min(
+      unlike(row, want),
+      own === row ? 1 : 0.05 + unlike(own, want),
+      size > 5 ? 0.1 + unlike(piece(row), piece(want)) : 1,
+    )
     const edge = above
       ? (missedDash(around(labels, label), label) ?? words[0]).left
       : Math.min(1000, words.at(-1).right + 5)
@@ -140,6 +146,7 @@ export const goesOver = (labels, label, above) =>
 
 // A line that begins with a dash, a number or the like.
 export const isSigned = (line) => /^\s*(?:[^\p{L}\p{N}\s]|\d{1,3}[.)])\s/u.test(line)
+export const noSign = (line) => (isSigned(line) ? String(line).replace(/^\s*\S+\s+/, '') : String(line ?? ''))
 
 // The same. If the reader has missed it, one of another line of that list tells the place.
 export const signOf = (labels, label) => ownSign(labels, label) ?? missedDash(around(labels, label), label)
@@ -466,4 +473,4 @@ export function wholeRow(labels, { label, before, after, dash }) {
   return (!before || !!dash) && !after && around(labels, label).every(isFree)
 }
 
-export const sameLine = (a, b) => letters(a) === letters(b)
+export const sameLine = (a, b) => letters(noSign(a)) === letters(noSign(b))
