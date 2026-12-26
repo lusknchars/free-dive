@@ -1012,6 +1012,33 @@ test('three rows of small letters on a large screen are a whole text, too', asyn
   assert.equal((await edit('Name', [all], { changed, screenHeight: 1080 })).text, '14')
 })
 
+test('one line for the whole text only corrects the line that it stands for', async () => {
+  const lunch = 'Team lunch on Friday\n12 people\nTable at 1 pm'
+  const write = (text, i) => ({ name: 'write', what: text, ...row(i, 135), text, replace: true, enter: false })
+  const goal = 'We are 14 people now. Change that'
+  const right = await edit(lunch, [write('14 people', 1)], { goal })
+  assert.deepEqual([right.text, right.asked.length], [lunch.replace('12', '14'), 2])
+  // The line of a list keeps its sign.
+  const order = 'Order:\n- 12 large cups\n- 3 small plates'
+  assert.equal((await edit(order, [write('14 large cups', 1)], { goal: '14 cups' })).text, order.replace('12', '14'))
+  // It is another line, or there is only one.
+  const other = await edit(lunch, [write('A table for two', 1), { name: 'wait' }], { goal })
+  assert.equal(other.text, lunch)
+  const field = await edit('12 people', [write('14 people', 0)], { goal })
+  assert.deepEqual([field.text, field.steps], ['14 people', 'click · primary+a · 14 people'])
+})
+
+test('the model gets the lines that are near the words it has not found', async () => {
+  const soup = 'For the soup\n- carrots\n- onions\n- leek\n- salt'
+  const less = await edit(soup, [change('220a - onions', '', 2), change('- onions', '', 2)])
+  assert.equal(less.text.trimEnd(), soup.replace('\n- onions', ''))
+  const lines = /not found .+ These lines are near that place: "- carrots", "- onions", "- leek"\. Copy/
+  assert.match(less.asked[1], lines)
+  const more = await edit(soup, [add('two cabbages', 2, '- beans'), add('- onions', 2, '- beans')])
+  assert.equal(more.text, soup.replace('onions', 'onions\n- beans'))
+  assert.match(more.asked[1], lines)
+})
+
 test('a save alone does not do what the request asks for', async () => {
   const goal = 'Put tea on the list and save it'
   const save = { name: 'key', key: 'primary+s' }

@@ -204,6 +204,22 @@ export function rewritten(labels, text, goal, begun) {
   const unsigned = at.filter((o, i) => o && sign.test(o.text) && !sign.test(lines[i]))
   return { lost: [...gone, ...unsigned].map((o) => o.text), named: rows.some((o) => named(o.text)) }
 }
+// One line for the place of a whole text: it is meant for the line that it corrects there.
+export function corrected(labels, { text, x, y }) {
+  const [line, more] = written(text)
+  if (!line || more) return
+  const rows = labels.filter((o) => !o.aside && letters(o.text))
+  const left = (o) => o.x - o.width / 2
+  const count = (words) => bare(words).trim().split(/\s+/).length
+  const row = rows
+    .filter((o) => Math.abs(o.y - y) < 40 && Math.abs(o.x - x) < o.width / 2 + 40)
+    .filter((o) => count(o.text) === count(line) && related(o.text, line) && !reads(bare(o.text), bare(line)))
+    .sort((a, b) => Math.abs(a.y - y) - Math.abs(b.y - y))[0]
+  // A field with only one line can be written over as a whole.
+  const next = (o) => o !== row && Math.abs(left(o) - left(row)) < 10 && Math.abs(o.y - row.y) < row.height * 4
+  if (!row || !rows.some(next)) return
+  return { name: 'change', old: row.text, new: (row.text.match(sign)?.[0] ?? '') + bare(line).trim(), x: row.x, y: row.y }
+}
 // Whether a text has nothing but words that are there already: then the rest would only go away.
 export const onlyOld = (labels, text) =>
   written(text).every((line) => labels.some((o) => !o.aside && letters(o.text).includes(letters(line))))

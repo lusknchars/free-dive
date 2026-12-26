@@ -4,7 +4,18 @@
 // Somebody who only wants to be shown a place gets other rules and one answer.
 import { caution, describe, parseResult } from '../src/actions.mjs'
 import { emptyLine, hasMoved, isFirst, judge, lineAt } from './own-check.mjs'
-import { far, findLine, findWords, isDash, mentions, onlyOld, rewritten, without } from './own-places.mjs'
+import {
+  corrected,
+  far,
+  findLine,
+  findWords,
+  isDash,
+  letters,
+  mentions,
+  onlyOld,
+  rewritten,
+  without,
+} from './own-places.mjs'
 import { sameLine, seenAt, signOf, wholeRow } from './own-places.mjs'
 
 const text = (maxLength) => ({ type: 'string', maxLength })
@@ -386,13 +397,23 @@ const elsewhere = ({ did }, a, found) =>
     (did.row && Math.abs(did.found.y - found.y) < found.label.height))
 const others = (one, { label }) =>
   `you have already ${one.text}, and that has worked. The same words are also in the line "${brief(label.text, 80)}". If they have to change there too, use change with that whole line as old. If not, go on with what is left, or use done.`
+// What the reader has found around the place that the model meant.
+function near(labels, { x, y }) {
+  const from = (o) => Math.abs(o.y - y) + Math.max(0, Math.abs(o.x - x) - o.width / 2) / 8
+  const lines = (labels ?? [])
+    .filter((o) => !o.aside && letters(o.text) && from(o) < 70)
+    .sort((a, b) => from(a) - from(b))
+    .slice(0, 3)
+    .sort((a, b) => a.y - b.y)
+  return lines.length ? ` These lines are near that place: ${lines.map((o) => `"${brief(o.text, 80)}"`).join(', ')}.` : ''
+}
 const missing = {
-  newLine: (a) =>
+  newLine: (a, labels) =>
     clean(a.text).trim()
-      ? `"${brief(a.line, 80)}" was not found on the picture. Copy one line that is there, from its first to its last word.`
+      ? `"${brief(a.line, 80)}" was not found on the picture.${near(labels, a)} Copy one line that is there, from its first to its last word.`
       : 'newLine needs the text of the new line. To delete a line, use change: old is that line, new is empty.',
-  change: (a) =>
-    `"${brief(a.old, 80)}" was not found in one row of the picture. Copy only the words that have to change, exactly as they are there.`,
+  change: (a, labels) =>
+    `"${brief(a.old, 80)}" was not found in one row of the picture.${near(labels, a)} Copy only the words that have to change, exactly as they are there.`,
 }
 const whole = 'primary+a has just selected a whole text of several lines. '
 const kept =
@@ -647,13 +668,16 @@ export async function planOwn(provider, task, image, signal, send = fetch) {
       const words = clean(answer.action.text)
       const since = (n) => task.history.slice(n).some((a) => a.name === 'type' || /^(?:delete|backspace)$/.test(a.key))
       const done = (note.changed ??= []).filter((o) => since(o.steps)).map((o) => o.old)
-      const line = labels && rewritten(labels, words, without(task.goal, done), since(0))
+      const some = !everything.test(task.goal)
+      const line =
+        labels &&
+        (rewritten(labels, words, without(task.goal, done), since(0)) ??
+          (some ? corrected(labels, { ...answer.action, text: words }) : undefined))
       if (line?.name) answer.action = line
       else if (line && !again && !note.warned) {
         hint = rewrites(line.lost)
         continue
       }
-      const some = !everything.test(task.goal)
       // The request means one line, so the others must not go away with it.
       if (some && line?.named && line.lost.length) throw Error(overAll)
       old = some && labels && !line?.name && !swapped.test(task.goal) && onlyOld(labels, words)
@@ -735,7 +759,7 @@ export async function planOwn(provider, task, image, signal, send = fetch) {
         ? others(other, about.did.found)
         : twice
           ? `you have already ${twice.text}. That has worked, so do not do it again and do not take it back. Go on with what is left, or use done.`
-          : (about.unclear ?? missing[action.name](action))
+          : (about.unclear ?? missing[action.name](action, about.before))
   }
 }
 
