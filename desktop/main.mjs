@@ -236,6 +236,7 @@ let win,
   voiceShortcut = ''
 const speech = new SpeechPool()
 const ocr = createOcrReader(readers.screen)
+globalThis.labLabels = (frame) => everyWord.scan(frame, AbortSignal.timeout(20000), config.ocrLang)
 const everyWord = macOcr ? createOcrReader(readers.every) : ocr
 const stepCheck = createStepCheck({
   // Without the permission, macOS would open its question at every look.
@@ -1011,7 +1012,15 @@ const host = {
         const { ocrLang } = config
         const known = knownRows.get(task.activity) ?? []
         knownRows.set(task.activity, known)
-        return readRows(frame, near, labels, signal, ocrLang, nativeImage, again, readers.zoom, known).catch(() => labels)
+        const rows = await readRows(frame, near, labels, signal, ocrLang, nativeImage, again, readers.zoom, known).catch(() => labels)
+        if (process.env.FREEDIVE_LAB_ROWS) {
+          const { appendFileSync } = await import('node:fs')
+          const { wordPlaces } = await import('./ocr.mjs')
+          const parts = (o) => (wordPlaces(o) ?? []).map(({ text, left, right }) => [text, +left.toFixed(1), +right.toFixed(1)])
+          const seen = rows.map((o) => [o.text, o.x, o.y, o.width, o.height, o.aside ? 1 : 0, parts(o), o.mark ?? null, o.cursor ?? null])
+          appendFileSync(process.env.FREEDIVE_LAB_ROWS, JSON.stringify({ at: Date.now(), near, closer: !!closer, own: readers.own, seen }) + '\n')
+        }
+        return rows
       },
       changedRows: (place) => changedRows(task.priorEvidence, targets.describeFrame(frame), place),
       screenHeight: control.display.bounds.height,
