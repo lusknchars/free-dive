@@ -129,7 +129,7 @@ export function ownGap({
     if (major < 22 || (major === 22 && minor < 4)) return 'oldMac'
   }
   // A computer sold with 12 GB reports a little less.
-  if (memory < 11 * gigabyte) return 'memory'
+  if (memory < 6 * gigabyte) return 'memory'
   if (missing && free != null && free < missing + gigabyte) return 'disk'
 }
 
