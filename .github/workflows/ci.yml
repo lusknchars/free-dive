@@ -1,24 +1,31 @@
 name: CI
 
+# Tries FreeDive's own part of the free AI on Windows many times, to find out why the app went
+# away twice, and keeps what Windows says about it (temporary branch).
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  actions: read
 
 jobs:
-  test:
-    name: Unit tests and offline canvas
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
+  check:
+    name: Hands on ${{ matrix.runner }} ${{ matrix.kind }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: win32-x64, runner: windows-latest, kind: alone-1, seed: 324, letters: '1', size: 1920 1080 100, alone: '1', lose: '0.15' }
+          - { target: win32-x64, runner: windows-latest, kind: alone-2, seed: 325, letters: '1', size: 1920 1080 100, alone: '1', lose: '0.15' }
+          - { target: win32-x64, runner: windows-latest, kind: alone-3, seed: 326, letters: '1', size: 1920 1080 100, alone: '1', lose: '0.15' }
+          - { target: win32-x64, runner: windows-latest, kind: large-1, seed: 327, letters: '1', size: 1920 1080 100, lose: '0.15' }
+          - { target: win32-x64, runner: windows-latest, kind: large-2, seed: 328, letters: '1', size: 1920 1080 100, lose: '0.15' }
+          - { target: win32-x64, runner: windows-latest, kind: large-3, seed: 329, letters: '1', size: 1920 1080 100, lose: '0.15' }
+          - { target: win32-x64, runner: windows-latest, kind: plain-1, seed: 330, letters: '1', size: 1920 1080 100 }
+          - { target: win32-x64, runner: windows-latest, kind: plain-2, seed: 331, letters: '1', size: 1920 1080 100 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,63 +34,52 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - name: Install locked dependencies without package scripts
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test
-      - name: Verify the downloadable HTML matches the sources
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Get the installer of the round where it happened
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 51937571602 -R ${{ github.repository }} -n free-dive-${{ matrix.target }} -D built
+      - name: Keep what a crash leaves behind
+        shell: pwsh
         run: |
-          npm run build:demo -- --docs
-          git diff --exit-code -- docs/free-dive.html docs/field-guide.html docs/field-guide-zh.html
-      - name: Exercise both languages on desktop and mobile layouts
-        run: PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome)" npm run test:ui
+          $k = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting'
+          Set-ItemProperty -Path $k -Name Disabled -Type DWord -Value 0
+          Set-ItemProperty -Path $k -Name DontShowUI -Type DWord -Value 1
+          New-Item -Path "$k\LocalDumps" -Force | Out-Null
+          New-Item -Path C:\dumps -ItemType Directory -Force | Out-Null
+          New-ItemProperty -Path "$k\LocalDumps" -Name DumpFolder -PropertyType ExpandString -Value 'C:\dumps' -Force | Out-Null
+          New-ItemProperty -Path "$k\LocalDumps" -Name DumpType -PropertyType DWord -Value 1 -Force | Out-Null
+          New-ItemProperty -Path "$k\LocalDumps" -Name DumpCount -PropertyType DWord -Value 4 -Force | Out-Null
+      - name: Set the screen
+        if: matrix.size
+        run: node tools/set-scale.mjs ${{ matrix.size }}
+      - run: node tools/check-own-hands.mjs built pictures
+        env:
+          FREEDIVE_SEED: ${{ matrix.seed }}
+          FREEDIVE_ALONE: ${{ matrix.alone }}
+          FREEDIVE_LAB_LOSE: ${{ matrix.lose }}
+          FREEDIVE_DARK: ${{ matrix.dark }}
+          FREEDIVE_LAB_ROWS: ${{ github.workspace }}/pictures/rows.jsonl
+          FREEDIVE_LAB_DEATH: ${{ github.workspace }}/pictures/death.txt
+          ELECTRON_ENABLE_LOGGING: file
+          ELECTRON_LOG_FILE: ${{ github.workspace }}/pictures/chromium.txt
+          FREEDIVE_LETTERS: ${{ matrix.letters }}
+          FREEDIVE_SELECT: '1'
+      - name: What Windows says about programs that ended
+        if: always()
+        shell: pwsh
+        run: |
+          Get-Content pictures/death.txt -Tail 12 -ErrorAction SilentlyContinue
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-45) } -ErrorAction SilentlyContinue |
+            Where-Object { $_.ProviderName -in 'Application Error', 'Windows Error Reporting', 'Application Hang' } |
+            Select-Object -First 8 | Format-List TimeCreated, ProviderName, Id, Message | Out-String -Width 300
+          Get-ChildItem C:\dumps -ErrorAction SilentlyContinue | Format-Table Name, Length
+          Copy-Item C:\dumps pictures\dumps -Recurse -ErrorAction SilentlyContinue
+          Get-Content pictures/chromium.txt -Tail 15 -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: pictures-${{ matrix.runner }}-${{ matrix.kind }}
+          path: pictures
 
-  test-windows:
-    name: Unit tests on Windows
-    runs-on: windows-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-      - name: Install locked dependencies without package scripts
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test
-
-  # Only when you start it by hand. GitHub often has no free Mac, and a run that
-  # gets none counts as failed. Before a release, release.yml runs these tests too.
-  test-macos:
-    name: Unit tests on macOS
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: macos-15-intel
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-      - name: Install locked dependencies without package scripts
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test
-
-  test-linux-arm:
-    name: Unit tests on Linux arm64
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-      - name: Install locked dependencies without package scripts
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test
