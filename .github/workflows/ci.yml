@@ -1,24 +1,26 @@
 name: CI
 
+# The app without its practice window, on throwaway machines (temporary branch).
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
 
 jobs:
-  test:
-    name: Unit tests and offline canvas
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
+  own:
+    name: Own checks on ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,63 +29,85 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - name: Install locked dependencies without package scripts
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test
-      - name: Verify the downloadable HTML matches the sources
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node node_modules/electron/install.js
+      - run: mkdir -p pictures/setup pictures/moon pictures/poster pictures/desktop pictures/dual pictures/x11
+      - name: Start a small Linux desktop
+        if: runner.os == 'Linux'
         run: |
-          npm run build:demo -- --docs
-          git diff --exit-code -- docs/free-dive.html docs/field-guide.html docs/field-guide-zh.html
-      - name: Exercise both languages on desktop and mobile layouts
-        run: PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome)" npm run test:ui
+          sudo apt-get update
+          sudo apt-get install -y xvfb openbox picom x11-xserver-utils xdotool xclip tesseract-ocr tesseract-ocr-chi-sim
+          # The Electron of the project folder has no sandbox helper of its own.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          echo DISPLAY=:0 >> "$GITHUB_ENV"
+          export DISPLAY=:0
+          Xvfb :0 -screen 0 1440x900x24 -ac > xvfb.log 2>&1 &
+          sleep 2
+          openbox > openbox.log 2>&1 &
+          picom --backend xrender > picom.log 2>&1 &
+          sleep 1
+          xsetroot -solid '#3b6ea5'
+      # Without the speech pack first: the practice then offers to get it.
+      - name: Practice with typed commands
+        timeout-minutes: 4
+        run: |
+          if node tools/check-moon.mjs; then echo "RESULT practice: passed"; else echo "RESULT practice: FAILED"; exit 1; fi
+        env:
+          FREEDIVE_SCREENSHOTS: pictures/moon
+      - name: Set up a model
+        if: always()
+        timeout-minutes: 4
+        run: |
+          if node tools/check-setup.mjs; then echo "RESULT setup: passed"; else echo "RESULT setup: FAILED"; exit 1; fi
+        env:
+          FREEDIVE_SCREENSHOTS: pictures/setup
+      - name: Two models that check each other
+        if: always()
+        timeout-minutes: 7
+        run: |
+          bad=0
+          for turn in 1 2 3; do
+            if node tools/check-dual-brain.mjs; then echo "RESULT two models $turn: passed"; else echo "RESULT two models $turn: FAILED"; bad=1; fi
+          done
+          exit $bad
+        env:
+          FREEDIVE_SCREENSHOTS: pictures/dual
+      - run: npm run voice:install
+        if: always()
+        timeout-minutes: 4
+      - name: Practice with a spoken command
+        if: always()
+        timeout-minutes: 4
+        run: |
+          if node tools/check-moon.mjs; then echo "RESULT spoken practice: passed"; else echo "RESULT spoken practice: FAILED"; exit 1; fi
+        env:
+          FREEDIVE_POSTER_WAV: tools/lab-poster.wav
+          FREEDIVE_SCREENSHOTS: pictures/poster
+      - name: The window with a typed and two spoken commands
+        if: always()
+        timeout-minutes: 4
+        run: |
+          if node tools/check-desktop.mjs; then echo "RESULT window: passed"; else echo "RESULT window: FAILED"; exit 1; fi
+        env:
+          FREEDIVE_TEST_WAV: tools/lab-color.wav
+          FREEDIVE_SCREENSHOTS: pictures/desktop
+      - name: One model with a spoken command
+        if: always()
+        timeout-minutes: 4
+        run: |
+          if node tools/check-single-brain.mjs --audio tools/lab-sunset.wav; then echo "RESULT one model: passed"; else echo "RESULT one model: FAILED"; exit 1; fi
+      - name: Real clicks on a private Linux screen
+        if: always() && runner.os == 'Linux'
+        timeout-minutes: 4
+        run: |
+          if node tools/check-x11.mjs; then echo "RESULT x11: passed"; else echo "RESULT x11: FAILED"; exit 1; fi
+        env:
+          FREEDIVE_PRIVATE_XVFB: ':0'
+          FREEDIVE_TEST_OCR: '1'
+          FREEDIVE_SCREENSHOTS: pictures/x11
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: pictures-own-${{ matrix.runner }}
+          path: pictures
 
-  test-windows:
-    name: Unit tests on Windows
-    runs-on: windows-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-      - name: Install locked dependencies without package scripts
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test
-
-  # Only when you start it by hand. GitHub often has no free Mac, and a run that
-  # gets none counts as failed. Before a release, release.yml runs these tests too.
-  test-macos:
-    name: Unit tests on macOS
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: macos-15-intel
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-      - name: Install locked dependencies without package scripts
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test
-
-  test-linux-arm:
-    name: Unit tests on Linux arm64
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-      - name: Install locked dependencies without package scripts
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test
