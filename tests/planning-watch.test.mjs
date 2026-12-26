@@ -11,11 +11,13 @@ function picture(kind = 'base', width = 160) {
   const bitmap = Buffer.alloc(width * height * 4, 255)
   for (let y = 0; y < height; ++y) {
     for (let x = 0; x < width; ++x) {
-      const ink = kind !== 'covered' && Math.abs(x - 80) <= 4 && Math.abs(y - 50) <= 2
+      const ink = !/covered|word/.test(kind) && Math.abs(x - 80) <= 4 && Math.abs(y - 50) <= 2
       const clock = kind === 'clock' && x < 8 && y < 5
       const modal = kind === 'modal' && x > 20 && x < 140 && y > 22 && y < 80
+      const letters = kind.startsWith('word') && x > 68 && x < 81 && x % 2 && y > 46 && y < 54
+      const cursor = kind === 'word with cursor' && x === 83 && y > 44 && y < 57
       const ring = kind === 'preview' && Math.abs(Math.hypot(x - 80, y - 50) - 5) < 1
-      const value = ink || clock || modal || ring ? 24 : 240
+      const value = ink || clock || modal || letters || cursor || ring ? 24 : 240
       bitmap.fill(value, (y * width + x) * 4, (y * width + x) * 4 + 3)
     }
   }
@@ -33,6 +35,7 @@ const stable = {
   signal: new AbortController().signal,
   evidence: (f) => f,
   intervalMs: 10,
+  blinkMs: 60,
 }
 
 test('noise at the edge is ignored, but a new dialog, target occlusion, missing pixels or resize revokes once', async () => {
@@ -51,6 +54,26 @@ test('noise at the edge is ignored, but a new dialog, target occlusion, missing 
     await watcher.check()
     await watcher.check()
     assert.deepEqual(events, [reason])
+  }
+})
+
+test('a text cursor that blinks at the place of the click does not end the plan', async () => {
+  for (const [seen, now] of [
+    ['word', 'word with cursor'],
+    ['word with cursor', 'word'],
+  ]) {
+    const events = []
+    let looks = 0
+    const watcher = watchPlanning({
+      ...stable,
+      baseline: picture(seen),
+      read: async () => picture(++looks < 4 ? now : seen),
+      invalidate: (r) => events.push(r),
+    })
+    await watcher.check()
+    watcher.stop()
+    assert(looks > 3)
+    assert.deepEqual(events, [])
   }
 })
 
@@ -77,7 +100,7 @@ test('the final check acquires after an earlier in-flight sample and evaluates t
   const final = watcher.check()
   first.resolve(base)
   await Promise.all([inFlight, final])
-  assert.equal(calls, 2)
+  assert(calls > 2)
   assert.deepEqual(events, ['target'])
 })
 

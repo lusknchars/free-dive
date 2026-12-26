@@ -13,10 +13,11 @@ export function watchPlanning({
   action,
   invalidate,
   intervalMs = 100,
+  blinkMs = 800,
 }) {
   const controller = new AbortController()
   const active = controller.signal
-  let timer, timeout, flight, lastFrame, lastEvidence
+  let timer, timeout, flight, lastFrame, lastEvidence, different
   function stop() {
     clearTimeout(timer)
     clearTimeout(timeout)
@@ -52,16 +53,18 @@ export function watchPlanning({
     const candidate = action()
     const change = compareEvidence(baseline, current, candidate, { bodyFraction: 0.03 })
     if (change.body) return stale('body')
-    if (change.target) return stale('target')
     // Compare fine details of a click only when it was originally legible.
     // A clock tick elsewhere must not invalidate a blank, as-yet unknown point.
-    if (
-      change.changed &&
-      ['click', 'doubleClick', 'rightClick'].includes(candidate?.name) &&
-      inspectTarget(baseline, baseline, candidate) &&
-      !inspectTarget(baseline, current, candidate)
-    )
-      return stale('target')
+    const target =
+      change.target ||
+      (change.changed &&
+        ['click', 'doubleClick', 'rightClick'].includes(candidate?.name) &&
+        inspectTarget(baseline, baseline, candidate) &&
+        !inspectTarget(baseline, current, candidate))
+    // After a line has gone away the text cursor blinks in the line above, right where the next
+    // click goes. Only a place that stays different for longer than the cursor does has changed.
+    if (!target) different = undefined
+    else if (performance.now() - (different ??= performance.now()) >= blinkMs) stale('target')
   }
   function sample() {
     if (active.aborted) return
@@ -83,6 +86,10 @@ export function watchPlanning({
     // acquisition as a final barrier, then check the newly known target.
     if (flight) await flight
     await sample()
+    while (different !== undefined && !active.aborted) {
+      await new Promise((resolve) => setTimeout(resolve, intervalMs))
+      await sample()
+    }
   }
   signal.addEventListener('abort', stop, { once: true })
   if (signal.aborted) stop()

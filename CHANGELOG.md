@@ -65,6 +65,7 @@ FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive)
 - **FreeDive says why it stopped.** If it can no longer tell when you use the mouse yourself, it stops, and the pill comes back with the reason. Before, the practice canvas opened. And when a start from the page for the setup fails, you now always see its message.
 - **On a Mac, the pill also shows above apps in full screen.** At a quick start, macOS kept the pill behind them. Now it is in front, and your app stays in full screen when you open FreeDive once more, for example with Spotlight. The Dock can still show FreeDive's symbol among the apps that you used last, as it does with every app.
 - **On a Mac, your app has the keyboard again after the start.** When FreeDive had started, or when you closed its page for the setup, the Finder often got the keyboard. Now the app that you used before gets it back, so “type hello” goes there at once.
+- **A blinking text cursor is no change of the screen.** When the cursor blinked right where the next click goes, FreeDive often asked the AI for a new plan, or stopped with “The screen keeps changing”.
 - **A slow computer is no hand on the mouse.** When a computer was busy, FreeDive could take its own mouse move for yours and pause the task.
 - **Clearer questions.** For a click by name, the pill now names the button it wants to click. Before, it showed only the position.
 - **No question left behind.** When an AI app took a step back at once, the pill could still show its question. Now it goes away.
