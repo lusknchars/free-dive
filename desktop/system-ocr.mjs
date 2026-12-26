@@ -410,6 +410,8 @@ export function textReaders(system, { full = recognize, narrow = readStrip, last
       return convert(table)
     }
   }
+  const look = (bytes, image, signal, language, scale) =>
+    read(bytes, signal, language, readBoxes, () => full(image, signal, language, scale))
   return {
     get own() {
       return own
@@ -423,9 +425,11 @@ export function textReaders(system, { full = recognize, narrow = readStrip, last
     get slow() {
       return own && last
     },
-    screen: (image, signal, language, scale) =>
-      read(forSystem(image, scale), signal, language, readBoxes, () => full(image, signal, language, scale)),
-    // Another look of Windows, for a name that its first one has missed.
+    screen: (image, signal, language, scale) => look(forSystem(image, scale), image, signal, language, scale),
+    // For an AI model that works with the words and needs every row. At its usual look the Mac's
+    // reader misses some short ones of small letters.
+    every: (image, signal, language) => look({ ...forSystem(image), again: true }, image, signal, language),
+    // Another look of Windows or a Mac, for a name that the first one has missed.
     again: async (image, signal, language) => {
       const table = await bySystem({ ...forSystem(image), again: true }, signal, language)
       if (!table) throw Error('The system cannot read this picture')

@@ -4,13 +4,23 @@ import { EventEmitter } from 'node:events'
 import { fork } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { crc32, deflateSync } from 'node:zlib'
+import { crc32, deflateSync, inflateSync } from 'node:zlib'
 import { matchingLabels, nearZoom, readBoxes } from '../desktop/ocr.mjs'
 import { SystemOcr, joinParts, languageCodes, partsOf, separateWords, textReaders, toTsv } from '../desktop/system-ocr.mjs'
 import { clock } from './clock.mjs'
 
 const signal = new AbortController().signal
 const word = (text, x, w, y = 10, h = 14) => ({ text, x, y, w, h, confidence: 100 })
+
+// The pixels of a screen from a gray PNG that this project has written: one part, rows without a filter.
+function grayPixels(png) {
+  const [width, height] = [png.readUInt32BE(16), png.readUInt32BE(20)]
+  const rows = inflateSync(png.subarray(41, 41 + png.readUInt32BE(33)))
+  const pixels = Buffer.alloc(width * height * 4, 255)
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) pixels.fill(rows[y * (width + 1) + x + 1], (y * width + x) * 4, (y * width + x) * 4 + 3)
+  return { pixels, width, height }
+}
 
 // A white picture with black words. Each word is a row of letters, 6 pixels
 // wide with 2 pixels between them.
@@ -387,7 +397,7 @@ test('the screen and the strip are read by the system, and by Tesseract when it 
   await assert.rejects(stopped.screen(image, stop.signal, 'eng'), /abort/i)
 })
 
-test('the system gets the pixels of the screen, and Windows looks a second time in another way', async () => {
+test('the system gets the pixels of the screen, and it can look a second time in another way', async () => {
   const table = toTsv([[word('Save', 100, 40)]], 400, 40)
   const asked = []
   let answer = table
@@ -402,8 +412,13 @@ test('the system gets the pixels of the screen, and Windows looks a second time 
     { pixels: 'of a part', width: 400, height: 40, scale: 2 },
     { pixels: 'of screen', width: 400, height: 40, scale: 1.5, again: true },
   ])
+  // An AI model that needs every row gets the second look at once.
+  assert.deepEqual(await readers.every('screen', signal, 'eng'), readBoxes(table))
+  assert.deepEqual(asked.at(-1), { pixels: 'of screen', width: 400, height: 40, scale: 1.5, again: true })
   answer = null
   assert.equal(await readers.screen('screen', signal, 'eng'), 'by Tesseract')
+  assert.equal(await readers.every('screen', signal, 'eng'), 'by Tesseract')
+  assert.equal(readers.own, false)
   await assert.rejects(readers.again('screen', signal, 'eng'), /cannot read/)
 })
 
@@ -521,6 +536,12 @@ test('a Mac reads a real picture with nothing installed', { skip: process.platfo
   const sized = whitePng(1024, 768)
   for (let i = 0; i < 3; i++) assert.deepEqual(readBoxes(await ocr.read(sized, signal, 'eng')), [])
   assert.equal(ocr.usable(), true)
+
+  // A shopping list in small letters. The closer look finds every short row.
+  const list = grayPixels(readFileSync(new URL('./short-rows.png', import.meta.url)))
+  const found = readBoxes(await ocr.read({ ...list, again: true }, signal, 'eng')).map((o) => o.text)
+  for (const row of ['batteries', 'lamp', 'cheese', 'maps', 'coffee', 'phone cable', 'bananas', 'guitar', 'soap'])
+    assert.ok(found.some((text) => text.includes(row)), `${row} in ${JSON.stringify(found)}`)
 
   // A look that nobody needs any more ends after the part that is being read.
   const { openMacOcr } = await import('../desktop/mac-ocr.mjs')

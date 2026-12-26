@@ -42,7 +42,10 @@ export function openMacOcr() {
   const contextCreate = cg.func(
     'void *CGBitmapContextCreate(void *, size_t, size_t, size_t, size_t, void *, uint32_t)',
   )
+  const order = 6 | (2 << 12) // Blue, green, red and one unused byte
   const drawImage = cg.func('CGContextDrawImage', 'void', ['void *', Rect, 'void *'])
+  const setQuality = cg.func('void CGContextSetInterpolationQuality(void *, int)')
+  const drawnImage = cg.func('void *CGBitmapContextCreateImage(void *)')
 
   const classNamed = objc.func('void *objc_getClass(const char *)')
   const selector = objc.func('void *sel_registerName(const char *)')
@@ -129,8 +132,6 @@ export function openMacOcr() {
       const fits = () => width > 0 && height > 0 && width * height <= 64e6
       const wrong = () => Error('Unexpected picture size')
       if (pixels && !(fits() && pixels.length === width * height * 4)) throw wrong()
-      // Blue, green, red and one unused byte.
-      const order = 6 | (2 << 12)
       const rgb = hold(colours(), 'prepare colours')
       // For a part at the right edge the text reader copies whole rows, and so it goes past the end of
       // the last one. At some sizes, like 1024 × 768, that would end this process. So the memory of
@@ -160,9 +161,25 @@ export function openMacOcr() {
     }
   }
 
+  // One part of the picture, `zoom` times as large.
+  function cutOut(image, part, zoom) {
+    const small = partOf(image, part)
+    if (!small || zoom === 1) return small
+    const [width, height] = [part.width * zoom, part.height * zoom]
+    const rgb = colours()
+    const canvas = rgb && contextCreate(null, width, height, 8, 0, rgb, order)
+    if (canvas) {
+      setQuality(canvas, 3) // The best one
+      drawImage(canvas, { x: 0, y: 0, width, height }, small)
+    }
+    const large = canvas && drawnImage(canvas)
+    for (const o of [canvas, rgb, small]) if (o) release(o)
+    return large
+  }
+
   // The lines in one part of the picture, with the place of each word on the whole of it.
-  function linesIn(image, part, codes) {
-    const cut = partOf(image, part)
+  function linesIn(image, part, codes, zoom) {
+    const cut = cutOut(image, part, zoom)
     if (!cut) throw Error('Could not cut the picture')
     let request, handler
     try {
@@ -207,10 +224,13 @@ export function openMacOcr() {
     if (!codes) return null
     const picture = pooled(() => open(given))
     const { width, height, image } = picture
+    // Lists have short rows of small letters. The reader leaves out one in twenty of them, now and then
+    // a whole group. Twice as large it finds them all, but it also needs twice the time for that.
+    const zoom = given.again ? 2 : 1
     try {
       const read = []
       for (const part of partsOf(width, height, picture.gray)) {
-        read.push({ part, lines: pooled(() => linesIn(image, part, codes)) })
+        read.push({ part, lines: pooled(() => linesIn(image, part, codes, zoom)) })
         await new Promise(setImmediate) // Lets a message come through.
         if (!wanted()) return null
       }

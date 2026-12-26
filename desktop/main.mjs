@@ -157,12 +157,15 @@ function shown(frame) {
   const picture = nativeImage.createFromDataURL(frame)
   return { pixels: picture.toBitmap({ scaleFactor: 1 }), ...picture.getSize() }
 }
+const macOcr = process.platform === 'darwin' && !intelMac && !!systemOcr
 const readers = textReaders(systemOcr, { full: sharpReader(shown), last: intelMac, shown })
-// For a name that the first look has missed. On most Macs that is a look with Tesseract,
-// if it is there. Windows looks again itself before that. Everywhere else Tesseract looks
+// For a name that the first look has missed. Windows and most Macs look again themselves, a Mac
+// twice as close. After them Tesseract looks, if it is there. Everywhere else Tesseract looks
 // again, twice as close.
 const closer = sharpReader(shown, { larger: !systemOcr || intelMac || !!windowsOcr })
-const secondReader = windowsOcr ? [readers.again, closer] : closer
+const secondReader = windowsOcr || macOcr ? [readers.again, closer] : closer
+// The free AI has had the close look of a Mac already.
+const otherReader = windowsOcr ? readers.again : closer
 const clear = clearImages(nativeImage, shown)
 
 // A spoken control name resolved through the accessibility tree, or null.
@@ -233,6 +236,7 @@ let win,
   voiceShortcut = ''
 const speech = new SpeechPool()
 const ocr = createOcrReader(readers.screen)
+const everyWord = macOcr ? createOcrReader(readers.every) : ocr
 const stepCheck = createStepCheck({
   // Without the permission, macOS would open its question at every look.
   ready: () =>
@@ -445,7 +449,7 @@ async function textScene(signal, task) {
   }
   const frame = task ? await observeFrame(task, signal, false) : await image(signal)
   task?.watchFrame(frame, false)
-  const labels = await ocr.scan(frame, signal, config.ocrLang)
+  const labels = await everyWord.scan(frame, signal, config.ocrLang)
   return { labels: labels.slice(0, 160), id: digest(frame) }
 }
 
@@ -686,7 +690,7 @@ const host = {
     if (stream.active) stream.invalidate()
     mark({ name: 'clearPreview' })
   },
-  forget: () => ocr.clear(),
+  forget: () => [ocr, everyWord].forEach((o) => o.clear()),
   anchors: () => (control ? null : geometry),
   async locate(command, signal, near) {
     const started = performance.now()
@@ -991,9 +995,9 @@ const host = {
       // For the free AI: the words around a place, and how much its last step has changed.
       // `closer` is a second look, for what the first one has missed.
       words: async (near, closer) => {
-        let labels = await ocr.scan(frame, signal, config.ocrLang)
+        let labels = await everyWord.scan(frame, signal, config.ocrLang)
         if (closer) {
-          second ??= [secondReader].flat()[0](frame, signal, config.ocrLang).catch(() => [])
+          second ??= otherReader(frame, signal, config.ocrLang).catch(() => [])
           labels = mergeBoxes(await second, labels)
         }
         // The Mac's reader misses short rows of small letters. Larger, it finds them.
@@ -1972,7 +1976,7 @@ async function openBridge(port, token) {
         throw error
       }
     },
-    read: (image, signal, language) => ocr.scan(image, signal, language || config.ocrLang),
+    read: (image, signal, language) => everyWord.scan(image, signal, language || config.ocrLang),
     annotate: (a) => {
       mayAct()
       if (!overlay || overlay.isDestroyed()) throw Error(controlOff)
