@@ -67,6 +67,8 @@ The same builds as [for 0.6.0](#what-we-checked-for-060), and the same tries wit
 - **Ask only before risky steps** and **Approve a whole list at once** work on Windows without Tesseract now, on x64 and on Arm, and on Ubuntu and the Mac with an Apple chip. The steps in a text editor need one yes, and “Send” still asks. On the Intel Mac, without Tesseract, both switches say what is missing, and FreeDive asks before each step.
 - **A spoken command** with three steps, after a click on the microphone: a click on a button, a text, and Ctrl+S or Command+S. FreeDive did all three, with a yes for each.
 - **Hands-free:** the name and a command were enough for the same three steps, without a click and without a question. The saved text had to be right.
+- **Everyday work without a question.** An AI app went through a shop, a mail page, forms and settings in a browser, and through a text editor. This was on Windows and Ubuntu on x64, on macOS 26, and on macOS 15 with an Apple chip and with an Intel chip, there with Tesseract. No usual step asked, and each step that sends, deletes or pays did.
+- **Its own AI for long requests.** The real model worked in the installed app on Windows and Ubuntu, on x64 and without a graphics chip. 49 of 52 small changes to lists and notes came out right. No text was lost, and each step asked first. On web pages it was 29 of 44. GitHub's Macs are too slow for the model, so a script gave the answers there: 27 of 27 changes came out right. On a Mac with an M4 Pro chip, each look at the screen takes 5 to 7 seconds.
 
 A computer voice spoke into a made-up microphone. On these Macs the script that starts FreeDive has the permissions to click and to see the screen.
 

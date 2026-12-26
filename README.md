@@ -20,7 +20,7 @@
 
 > **New in 0.8.0: total hands-free.** Say “FreeDive, scroll down” and it does it. Yes, no and stop work by voice too, so after one switch there is nothing left to touch. [How it works](docs/getting-started.md#hands-free) With a second switch, FreeDive clicks and types by itself and asks [only before risky steps](docs/getting-started.md#alone). Both are off until you turn them on. So far we have tested hands-free with computer voices only, not with people talking into a real microphone.
 >
-> **Also new:** a calm grey look with a wave of small coloured squares, which shows what FreeDive is doing. On Windows, Linux and Intel Macs, FreeDive finds many more buttons by their name. On a Mac, a click right after your yes now also works on red buttons and in texts. [What changed](CHANGELOG.md) · [Updating](docs/packaging.md#update)
+> **Also new:** a calm grey look with a wave of small coloured squares, which shows what FreeDive is doing. On Windows, Linux and Intel Macs, FreeDive finds many more buttons by their name. On a Mac, a click right after your yes now also works on red buttons and in texts. For long requests, FreeDive can download a [free AI](docs/getting-started.md#own-ai) that runs on your own computer. [What changed](CHANGELOG.md) · [Updating](docs/packaging.md#update)
 >
 > **Since 0.7.0**, one yes can cover [a whole list of steps](docs/getting-started.md#lists), if you turn that on. 0.6.1 made clicks by name up to twice as fast, and 0.6.0 brought the pill, [one line for any AI agent](#agents) and the dark look.
 >
@@ -116,9 +116,9 @@ Skydive is OpenAI's tool for using a computer by voice, inside the ChatGPT app. 
 | Starts on the first step while you are still talking ² | ✓ | ✓ |
 | Move the mouse to take over, stop with the Esc key ³ | ✓ | ✓ |
 | Clicks and types without asking first, except before risky steps ⁴ | ✓ | ✓ |
-| Comes with its own AI for long requests | ✓ | — |
+| Comes with its own AI for long requests ⁵ | ✓ | ✓ |
 | Sees your screen as live video | ✓ | — |
-| Full support on Mac and Windows | ✓ | — |
+| Full support on Mac and Windows ⁶ | ✓ | ✓ |
 | Free, with no subscription and no account | — | ✓ |
 | No weekly limit | — | ✓ |
 | Runs on Linux | — | ✓ |
@@ -127,18 +127,20 @@ Skydive is OpenAI's tool for using a computer by voice, inside the ChatGPT app. 
 | Turns your voice into words on your own computer | — | ✓ |
 | Short commands work without internet | — | ✓ |
 | Starts when you say its name ⁴ | — | ✓ |
-| You approve every click and everything it types ⁵ | — | ✓ |
+| You approve every click and everything it types ⁷ | — | ✓ |
 | You pick the AI model, or use none | — | ✓ |
 | Other AI apps can use it too, such as Claude and Cursor | — | ✓ |
 | Open source | — | ✓ |
 
-¹ In FreeDive, short commands such as “circle Save” do this without an AI model. For open questions, you add one.<br>
+¹ In FreeDive, short commands such as “circle Save” do this without an AI model. Open questions need one: its own ⁵ or one that you add.<br>
 ² In FreeDive this needs an AI model that you add. A click still waits for your yes, or, with “Ask only before risky steps”, for the end of your sentence.<br>
 ³ Once in FreeDive, twice in Skydive.<br>
 ⁴ In FreeDive this is off until you turn it on.<br>
-⁵ This is how FreeDive comes. For fewer questions, turn on [hands-free](docs/getting-started.md#hands-free), [Ask only before risky steps](docs/getting-started.md#alone) or [one yes for a whole list](docs/getting-started.md#lists).
+⁵ In FreeDive this is [a small AI that runs on your computer](docs/getting-started.md#own-ai), after one download of 3.7 GB. It needs 12 GB of memory, better 16, and does not run on Macs with an Intel chip. Without a strong graphics chip, each look at the screen takes a minute or longer. It suits requests with a few steps.<br>
+⁶ We installed and tried FreeDive on fresh computers with macOS 26, macOS 15 and Windows. The installers have no signature from Apple or Microsoft, so [the first start needs one more click](#download).<br>
+⁷ This is how FreeDive comes. For fewer questions, turn on [hands-free](docs/getting-started.md#hands-free), [Ask only before risky steps](docs/getting-started.md#alone) or [one yes for a whole list](docs/getting-started.md#lists).
 
-- **Pick Skydive if** you already pay for ChatGPT Pro and want long tasks done without adding an AI model yourself.
+- **Pick Skydive if** you already pay for ChatGPT Pro and want long tasks done with few questions.
 - **Pick FreeDive if** you want it free, use Linux or an older Mac, live in the EU, the UK or Switzerland, or like to approve every click.
 
 **Price.** Skydive comes with [ChatGPT Pro](https://help.openai.com/en/articles/9793128-about-chatgpt-pro-tiers), from $100 a month, and with ChatGPT Business Premium seats. OpenAI says the smallest Pro plan covers about [5 hours of Skydive a week](https://openai.com/index/meet-skydive/) if you use it for nothing else. Until January 2, 2027, ChatGPT Plus and Business Standard can [try it for up to an hour a week](https://help.openai.com/en/articles/20001753-skydive-holiday-promo).
@@ -147,7 +149,7 @@ Skydive is OpenAI's tool for using a computer by voice, inside the ChatGPT app. 
 
 **Your screen and voice.** Skydive sends live video of your screen and your voice to OpenAI. OpenAI says it [stores neither](https://openai.com/index/meet-skydive/) and [does not train on them](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows). It may keep a text record if its safety checks raise a concern. FreeDive understands your voice on your own computer. If you connect an online AI model or an AI app, pictures of your main screen and your words go to that service, which may charge you.
 
-**What to know about FreeDive.** Long requests need [an AI model that you add](docs/getting-started.md#model), online or on your own computer. Speech needs one download of 134 MB and works in English and Mandarin. FreeDive goes by what it reads on the screen, so it can click the wrong thing. Check each step, and use the new switches for work that you can undo. Linux needs X11.
+**What to know about FreeDive.** Long requests need an AI model: the [free one](docs/getting-started.md#own-ai) that runs on your own computer, or [one that you add](docs/getting-started.md#model). The free one is small, slow without a strong graphics chip, and makes mistakes. Speech needs one download of 134 MB and works in English and Mandarin. FreeDive goes by what it reads on the screen, so it can click the wrong thing. Check each step, and use the new switches for work that you can undo. Linux needs X11.
 
 **Not checked.** We did not try the two side by side, so this page does not say which one is faster or makes fewer mistakes. OpenAI's pages do not say which languages Skydive understands. We tested hands-free with computer voices, not yet with people talking into a real microphone.
 
@@ -189,7 +191,7 @@ FreeDive started from version 0.4.0. Open Skydive has published newer versions s
   - **Tool keys and spoken numbers.** “Press F” and “press T” pick tools. Speech recognition writes numbers as words, so “click five hundred, seven hundred” and “type forty” now become digits.
   - **An open list beats the field above it.** With the font style list open, “click bold” picks the list entry, not the current value shown in the field.
   - **Control keeps running when the Dock or Stage Manager moves.** Only a change to the screen's size, scale or rotation ends it now, or locking the screen.
-- **Use any AI model, or none.** The pill works without AI: built-in commands such as “click Save”, “scroll down” or “new tab”. For longer requests, click the logo, then **Add**, and paste one key for OpenAI, Anthropic, Gemini, DeepSeek, OpenRouter or another compatible service. Ollama and LM Studio run a model on your own computer, free and private.
+- **Use any AI model, or none.** The pill works without AI: built-in commands such as “click Save”, “scroll down” or “new tab”. For longer requests, download the [free AI](docs/getting-started.md#own-ai) that runs on your own computer, with no key and no account. Or click the logo, then **Add**, and paste one key for OpenAI, Anthropic, Gemini, DeepSeek, OpenRouter or another compatible service. Ollama and LM Studio run a model on your own computer, free and private.
 - **Plug into your AI apps.** Use [one line](#agents) anywhere, or one click in the pill for Claude Code, Claude Desktop, Cursor, ChatGPT & Codex, VS Code and Gemini CLI. The setup holds no password, and one switch cuts every app off.
 - **Your Open Skydive setup keeps working.** Old `SKYDIVE_*` settings in `.env` or launchers are still read, and an already downloaded speech pack is reused instead of fetched again.
 - **MCP tool names changed** from `skydive_*` to `freedive_*`. Update any agent prompts that name the tools. [MCP guide](docs/mcp.md)

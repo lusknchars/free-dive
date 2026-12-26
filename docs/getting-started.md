@@ -156,8 +156,6 @@ When goal checks are enabled, the verifier evaluates the goal against current OC
 
 ### A free AI on your own computer
 
-*This comes with the version after 0.7.0. If you want it now, [run FreeDive from source](../README.md#build).*
-
 FreeDive can download a small AI model that runs on your computer. It costs nothing and needs no account and no key. Click the logo, then **Download · 3.7 GB** next to **Free AI on this computer**. It starts by itself when it is ready. If you stop the download, it goes on from there later.
 
 Then ask in your own words, for example “Make this page dark, my eyes hurt” or “Look up the article about coffee and open it”. You approve every click and everything it types, as always. A question such as “Where can I change the language?” gets a ring around the place and a short answer, without a click.
@@ -166,9 +164,9 @@ Then ask in your own words, for example “Make this page dark, my eyes hurt” 
 - **What it needs:** a Mac with an Apple chip and macOS 13.3 or newer, or a PC with Windows or Linux (Ubuntu 22.04 or newer). The computer should have 12 GB of memory, better 16. While the AI works, it uses about 4.5 GB of it on a Mac, and it used 6 GB on the Windows computer we tried. After five minutes without a request it gives nearly all of that back.
 - **A PC with an ARM processor** also needs a graphics chip that the AI can use, and with Linux it needs Ubuntu 24.04 or newer. FreeDive checks that before the big download.
 - **How long it takes:** on a Mac with an M4 Pro chip, 5 to 7 seconds for each look at the screen. Most requests need two to five looks. Without a strong graphics chip, or if the AI cannot use it, one look takes a minute or longer. On computers with four processor cores it was mostly one to two minutes. After five minutes FreeDive gives up.
-- **It makes mistakes.** We tried it with English requests: 18 of 22 came out right on web pages, and 15 of 18 in a simple text editor. Sometimes it says that it is done when it is not. So check the result, and use it for things that you can undo.
+- **It makes mistakes.** We tried it with English requests: 29 of 44 came out right on web pages, and 49 of 52 in a simple text editor. Sometimes it says that it is done when it is not. So check the result, and use it for things that you can undo.
 - **Look at the ring before you approve.** It shows where FreeDive wants to click. It can be a little off, and once it was on another window. Click **Cancel** then.
-- **In a text that is already there,** it adds lines, corrects words and takes lines out, and leaves the rest as it is. Taking out a whole line was its weak spot in our tries, so look at the result before you go on. On Windows and Linux, it needs [Tesseract](packaging.md#tesseract) to correct words or take lines out. Without Tesseract, a new line can also land in the wrong place.
+- **In a text that is already there,** it adds lines, corrects words and takes lines out, and leaves the rest as it is. It can also move a line in a list, or swap two lines. Read each question before you approve it: it says which words go away. FreeDive looks at the text again before it says that it is done. On Linux, it needs [Tesseract](packaging.md#tesseract) to correct words or take lines out. Without Tesseract, a new line can also land in the wrong place.
 - **A longer text comes line by line.** FreeDive asks for each line and for each Enter in between, because in many apps Enter sends a message.
 - **An open menu can close when you click Approve** (Windows and Linux). FreeDive then looks at the screen again. On Linux the first click only closes the menu, so click **Approve** once more.
 - **Keep the screen still.** FreeDive looks again whenever something on the screen changes. A video that plays next to your work stops it. While it looks, you can move the mouse. If you click or type yourself, it pauses until you click **Resume**.

@@ -101,9 +101,9 @@ Skydive 是 OpenAI 推出的工具，在 ChatGPT 应用里用语音操作电脑�
 | 你还没说完，就开始执行第一步 ² | ✓ | ✓ |
 | 移动鼠标即可接管，用 Esc 键停止 ³ | ✓ | ✓ |
 | 点击和输入不用先问，只在有风险的步骤前询问 ⁴ | ✓ | ✓ |
-| 自带 AI，能处理较长的请求 | ✓ | — |
+| 自带 AI，能处理较长的请求 ⁵ | ✓ | ✓ |
 | 以实时视频查看你的屏幕 | ✓ | — |
-| 完整支持 Mac 和 Windows | ✓ | — |
+| 完整支持 Mac 和 Windows ⁶ | ✓ | ✓ |
 | 免费，无需订阅，也无需账号 | — | ✓ |
 | 没有每周用量限制 | — | ✓ |
 | 可在 Linux 上运行 | — | ✓ |
@@ -112,18 +112,20 @@ Skydive 是 OpenAI 推出的工具，在 ChatGPT 应用里用语音操作电脑�
 | 在你自己的电脑上把语音转成文字 | — | ✓ |
 | 简短指令不联网也能用 | — | ✓ |
 | 说出它的名字就能开始 ⁴ | — | ✓ |
-| 每次点击和输入都由你确认 ⁵ | — | ✓ |
+| 每次点击和输入都由你确认 ⁷ | — | ✓ |
 | AI 模型由你选，也可以不用 | — | ✓ |
 | 其他 AI 应用也能使用它，例如 Claude 和 Cursor | — | ✓ |
 | 开源 | — | ✓ |
 
-¹ 在 FreeDive 中，“圈出保存”这类简短指令不需要 AI 模型。要回答开放式的问题，需要你自己添加一个。<br>
+¹ 在 FreeDive 中，“圈出保存”这类简短指令不需要 AI 模型。要回答开放式的问题，可以用它自带的 ⁵，也可以自己添加一个。<br>
 ² 在 FreeDive 中，这需要你自己添加一个 AI 模型。点击仍会等你同意；打开“只在有风险的步骤前询问”后，则会等你把整句话说完。<br>
 ³ 在 FreeDive 中按一次，在 Skydive 中按两次。<br>
 ⁴ 在 FreeDive 中默认关闭，由你自己打开。<br>
-⁵ 这是 FreeDive 的默认方式。想少一些询问，可以打开[完全免手操作](docs/getting-started.zh-CN.md#hands-free)、[只在有风险的步骤前询问](docs/getting-started.zh-CN.md#alone)或[一次同意整个列表](docs/getting-started.zh-CN.md#lists)。
+⁵ 在 FreeDive 中，这是[在你自己的电脑上运行的小型 AI](docs/getting-started.zh-CN.md#own-ai)，需要下载一次，大小为 3.7 GB。它需要 12 GB 内存，最好有 16 GB，不能在使用 Intel 芯片的 Mac 上运行。没有较强的显卡时，每看一次屏幕要一分钟或更久。它适合只有几步的请求。<br>
+⁶ 我们在装有 macOS 26、macOS 15 和 Windows 的全新电脑上安装并试用过。安装包没有苹果或微软的签名，所以[第一次打开时要多点一下](#download)。<br>
+⁷ 这是 FreeDive 的默认方式。想少一些询问，可以打开[完全免手操作](docs/getting-started.zh-CN.md#hands-free)、[只在有风险的步骤前询问](docs/getting-started.zh-CN.md#alone)或[一次同意整个列表](docs/getting-started.zh-CN.md#lists)。
 
-- **选 Skydive：** 如果你已经订阅了 ChatGPT Pro，希望不用自己添加 AI 模型就能完成较长的任务。
+- **选 Skydive：** 如果你已经订阅了 ChatGPT Pro，希望较长的任务中途很少询问。
 - **选 FreeDive：** 如果你想免费使用，用的是 Linux 或较旧的 Mac，住在欧盟、英国或瑞士，或者希望每次点击都由自己决定。
 
 **价格。** Skydive 包含在 [ChatGPT Pro](https://help.openai.com/en/articles/9793128-about-chatgpt-pro-tiers)（每月 100 美元起）和 ChatGPT Business 的 Premium 席位里。OpenAI 表示，最便宜的 Pro 套餐如果全部用在 Skydive 上，[每周大约能用 5 小时](https://openai.com/index/meet-skydive/)。在 2027 年 1 月 2 日之前，ChatGPT Plus 和 Business Standard 用户[每周最多可以试用一小时](https://help.openai.com/en/articles/20001753-skydive-holiday-promo)。
@@ -132,9 +134,9 @@ Skydive 是 OpenAI 推出的工具，在 ChatGPT 应用里用语音操作电脑�
 
 **你的屏幕和语音。** Skydive 会把屏幕的实时视频和你的语音发送给 OpenAI。OpenAI 表示[两者都不保存](https://openai.com/index/meet-skydive/)，也[不会用来训练模型](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows)。如果安全检查发现问题，它可能会保留一份文字记录。FreeDive 在你自己的电脑上识别语音。如果你连接了在线 AI 模型或 AI 应用，主屏截图和你说的话会发给该服务，对方可能会收费。
 
-**使用 FreeDive 前请了解。** 较长的请求需要[你自己添加的 AI 模型](docs/getting-started.zh-CN.md#model)，可以是在线服务，也可以在你自己的电脑上运行。语音功能需要下载一次，大小为 134 MB，支持英语和普通话。在 Mac 和 Windows 上控制桌面仍属实验功能，请核对每一步，新开关只用在可以撤销的工作上。Linux 需要 X11。
+**使用 FreeDive 前请了解。** 较长的请求需要 AI 模型：可以用在你自己的电脑上运行的[免费 AI](docs/getting-started.zh-CN.md#own-ai)，也可以[自己添加一个](docs/getting-started.zh-CN.md#model)。免费的这个比较小，没有较强的显卡时很慢，也会出错。语音功能需要下载一次，大小为 134 MB，支持英语和普通话。FreeDive 根据屏幕上读到的文字操作，可能会点错。请核对每一步，新开关只用在可以撤销的工作上。Linux 需要 X11。
 
-**尚未验证。** 我们没有把两者放在一起实测，所以这里不说哪个更快、哪个出错更少。OpenAI 的页面没有说明 Skydive 能听懂哪些语言。免手操作只用电脑合成的语音测试过，还没有请真人对着麦克风试过。在一台装有 macOS 15、使用 Intel 芯片的测试 Mac 上，FreeDive 在其他应用里完成了点击、输入和保存。在使用 Apple 芯片的 macOS 15 上，我们还没有试过。
+**尚未验证。** 我们没有把两者放在一起实测，所以这里不说哪个更快、哪个出错更少。OpenAI 的页面没有说明 Skydive 能听懂哪些语言。免手操作只用电脑合成的语音测试过，还没有请真人对着麦克风试过。在 GitHub 的测试 Mac 上（macOS 26 和 macOS 15，Apple 芯片和 Intel 芯片），FreeDive 在其他应用里完成了点击、输入和保存。
 
 以上内容于 2026 年 12 月 24 日根据 OpenAI 的公开页面核对。横线表示没有，或页面上没有说明。FreeDive 与 OpenAI 无隶属关系。
 
