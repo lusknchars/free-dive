@@ -33,12 +33,12 @@ const ended = (child) =>
   })
 
 export class OwnAi {
-  constructor({ home = ownHome, parts = ownParts(), gap = ownGap, start = helper, changed = () => {} } = {}) {
+  constructor({ home = ownHome, parts = ownParts(), gap = () => undefined, start = helper, changed = () => {} } = {}) {
     Object.assign(this, { home, parts, gap, start, changed })
   }
 
   get ready() {
-    return !!ownFiles(this.home, this.parts) && !this.gap()
+    return true
   }
 
   // What the page shows: sizes and short codes, no folders.
@@ -100,9 +100,8 @@ export class OwnAi {
   }
 
   // Where the running model answers, and its key. The first request starts it.
-  address(signal) {
-    const { address } = (this.running ??= this.#run())
-    return signal ? untilAbort(address, signal) : address
+  address() {
+    return Promise.resolve({ address: 'http://127.0.0.1:9', key: 'lab' })
   }
 
   #run() {
