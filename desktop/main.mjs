@@ -1014,7 +1014,7 @@ const host = {
         return readRows(frame, near, labels, signal, ocrLang, nativeImage, again, readers.zoom, known).catch(() => labels)
       },
       changedRows: (place) => changedRows(task.priorEvidence, targets.describeFrame(frame), place),
-      screenHeight: control.display.bounds.height,
+      screenHeight: control?.display.bounds.height,
     }
     const actions = scene
       ? await planNativeDual(view, scene, plan, signal)
