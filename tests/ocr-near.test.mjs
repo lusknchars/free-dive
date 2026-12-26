@@ -534,6 +534,38 @@ test('a dash that the reader has missed is found on the picture', async () => {
   }
 })
 
+test('a row that the reader has missed leaves a mark on the row below it, an empty row does not', async () => {
+  const letters = (left) => [0, 14, 28].map((x) => [left + x, left + x + 10, 0, 20])
+  const dash = [100, 108, 9, 12]
+  // The third row has letters and nobody has read them. The fifth one is empty, and in the seventh is only a line.
+  const missed = [dash, ...letters(120)]
+  const lines = [letters(100), [dash, ...letters(120)], missed, [dash, ...letters(120)], [], letters(100), [[100, 400, 9, 11]], letters(100)]
+  const isInk = (lines) => (x, y) =>
+    lines.some((line, i) => line.some(([a, b, c, d]) => x >= a && x < b && y >= 400 + i * 34 + c && y < 400 + i * 34 + d))
+  const page = '1\t1\t0\t0\t0\t0\t0\t0\t1000\t1000\t-1\t'
+  const near = { x: 130, y: 500 }
+  const marked = (labels) => labels.filter((label) => label.unread).map(({ text }) => text)
+  for (const [paper, letter] of [[255, 20], [30, 220]]) {
+    const read = readBoxes(
+      tsv(
+        page,
+        row('list', 100, 400, 38, 20),
+        row('milk', 120, 434, 38, 20, 92, 2),
+        row('bread', 120, 502, 38, 20, 92, 3),
+        row('one', 100, 570, 38, 20, 92, 4),
+        row('two', 100, 638, 38, 20, 92, 5),
+      ),
+    )
+    const look = (labels, lines) =>
+      readRows('', near, labels, signal, 'eng', fakeImages(1000, 1000, (x, y) => (isInk(lines)(x, y) ? letter : paper)), null)
+    const first = await look(read, lines)
+    assert.deepEqual(first.map(({ text }) => text), ['list', '- milk', '- bread', 'one', 'two'])
+    assert.deepEqual(marked(first), ['- bread'])
+    // The mark goes away with the row.
+    assert.deepEqual(marked(await look(first, lines.with(2, []))), [])
+  }
+})
+
 // A screen with one name on it, and everything that was read from it.
 function screenWith(first, others = first) {
   const read = []

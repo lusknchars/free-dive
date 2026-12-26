@@ -305,8 +305,9 @@ function adding(a, last, labels, system, about) {
     .split('\n')
   // A small model likes to give the line that is there once more.
   if (rows.length > 1 && sameLine(rows.at(above ? -1 : 0), a.line)) rows.splice(above ? -1 : 0, 1)
-  // It also likes to put a space in front of the dash of a list.
-  const text = typing(rows.map((row) => row.replace(dash, '')).join('\n'))
+  // It also likes to put a space in front of the dash of a list, or of the words.
+  const space = list ? /^\s+/ : /^ (?=[\p{L}\p{N}])/u
+  const text = typing(rows.map((row) => row.replace(dash, '').replace(space, '')).join('\n'))
   // The cursor is still behind a line that was typed just now.
   if (!above && last?.name === 'type' && sameLine(last.text, a.line)) return [press('enter'), ...text]
   if (!text.length || (labels && !edge && (system === 'darwin' || seenAt(labels, a)))) return
@@ -907,6 +908,8 @@ async function asAsked(task, note, a, isOwn) {
   const there = lines.find((o) => Math.abs(o.y - row.y) * 2 < o.height || isAbove(o))
   const place = placeAt(row, edge)
   if (there && !other) {
+    // With room for one more row in front of it nobody knows, as long as nothing was written.
+    if (row.isApart && !note.whole.some((o) => o.right)) return
     const isIn =
       isOwn ||
       (a.name === 'write' ? isSaid(there.line) : named && labels.some((o) => !o.aside && sameLine(o.text, named)))

@@ -574,6 +574,35 @@ function withDashes(labels, pixels, size, inPart) {
   return added.length ? all.filter((o) => added.includes(o) || /[\p{L}\p{N}]/u.test(o.text) || !inside(o)) : labels
 }
 
+// A reader can miss a whole row in the middle of a text. Then there are letters in the room between the rows
+// above and below it, and the lower one is marked (`unread`).
+function withUnread(labels, pixels, size, inPart) {
+  for (const label of labels) delete label.unread
+  const { own, tall } = tallOf(labels, size, inPart)
+  const rows = own.flatMap((label) => {
+    const words = wordPlaces(label)
+    const { top, bottom, across } = inPart(label)
+    return words.length ? [{ label, top, bottom, left: words[0].left * across, right: words.at(-1).right * across }] : []
+  })
+  for (const { label, left, top } of rows) {
+    const above = rows.filter((o) => o.bottom <= top && Math.abs(o.left - left) < tall * 2)
+    const from = Math.round(Math.max(...above.map((o) => o.bottom)))
+    const [begin, end] = [Math.max(0, Math.round(left - tall / 2)), Math.min(size.width, Math.round(left + tall * 8))]
+    const isBetween = (o) => o.top + o.bottom > from * 2 && o.top + o.bottom < top * 2 && o.left < end && o.right > begin
+    if (!above.length || top - from < tall * 1.2 || rows.some(isBetween)) continue
+    let inked = new Set()
+    for (let y = from + 1, run = 0; y < top - 1 && !label.unread; y++) {
+      const before = inked.size
+      let isInked = false
+      for (let x = begin; x < end; x++) if (pixels[(y * size.width + x) * 4] < 190) isInked = !!inked.add(x)
+      run = isInked ? run + 1 : 0
+      if (!isInked && before) inked = new Set()
+      if (run >= tall * 0.5 && inked.size >= tall * 0.8) label.unread = true
+    }
+  }
+  return labels
+}
+
 // A reader can tear a row apart. What stands as close together as the words of a line is one.
 function joinRows(labels, { width, height }) {
   const start = (o) => o.x - o.width / 2
@@ -742,7 +771,7 @@ export async function readRows(frame, near, labels, signal, language, nativeImag
       const own = cursors.find((o) => o.top + o.bottom > top * 2 && o.top + o.bottom < bottom * 2)
       label.cursor = own && own.left / across
     }
-    return known ? withKnown(all, pixels, part.size, inPart, known, cursors) : all
+    return withUnread(known ? withKnown(all, pixels, part.size, inPart, known, cursors) : all, pixels, part.size, inPart)
   }
   const tables = await read(nativeImage.createFromBitmap(pixels, part.size).toPNG(), signal, language)
   signal.throwIfAborted()
@@ -755,7 +784,7 @@ export async function readRows(frame, near, labels, signal, language, nativeImag
   }
   // Where it has read only a piece of the words, such as the bar between two links, the look at
   // the whole screen was the better one.
-  return lines(closerBoxes(found, labels))
+  return withUnread(lines(closerBoxes(found, labels)), pixels, part.size, inPart)
 }
 
 // Re-read one approved label in place, in a new frame, right before the click.

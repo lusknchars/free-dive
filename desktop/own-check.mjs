@@ -414,6 +414,9 @@ const isPart = (words, all) =>
   Math.abs(words.at(-1).right - all.at(-1).right) < 4 &&
   words.every((o) => all.some((old) => Math.abs(old.left - o.left) < 4 && sameWord(o.text, old.text)))
 
+// Whether two rows end at the same place.
+const isAtEnd = (a, b) => Math.abs(a.words.at(-1).right - b.words.at(-1).right) < 4
+
 // A row that was there before and has to be there still. Where no room was left for it, it
 // can have moved out of the window. `mine` is what FreeDive has typed.
 function lost({ before, labels, old, now, i, gap, bubble }, moved, mine) {
@@ -422,7 +425,7 @@ function lost({ before, labels, old, now, i, gap, bubble }, moved, mine) {
   // Of a short row one letter can be wrong, or the reader had only seen its first word, if no
   // other row reads like that.
   // With the first words that the reader had missed, a row still ends at the same place.
-  const isWhole = (row, o) => row.text.endsWith(o.text) && Math.abs(row.words.at(-1).right - o.words.at(-1).right) < 4
+  const isWhole = (row, o) => row.text.endsWith(o.text) && isAtEnd(row, o)
   const there = (o) => (row) =>
     alike(row.text, o.text) ||
     isWhole(row, o) ||
@@ -442,8 +445,11 @@ function lost({ before, labels, old, now, i, gap, bubble }, moved, mine) {
     const from = old.findLastIndex((other, k) => k < j && isThere(other))
     const to = old.findIndex((other, k) => k > j && isThere(other))
     const top = from < 0 ? from : now.findIndex(there(old[from]))
-    // A line that moves is there twice after its first step, and the upper one does not count here.
-    const end = to < 0 ? to : now.findIndex((row, n) => n > top && there(old[to])(row))
+    // A line that moves is there twice after its first step, and so is a line that takes the place of another
+    // one. Here the one counts that stands where it was before.
+    const far = (row) => Math.abs(row.y - old[to].y - moved)
+    const lower = to < 0 ? [] : now.filter((row, n) => n > top && there(old[to])(row))
+    const end = now.indexOf(lower.reduce((best, row) => (best && far(best) < far(row) ? best : row), undefined))
     const near = (row) => (top >= 0 && end >= 0) || Math.abs(row.y - o.y - moved) < gap * 1.5
     const others = now.slice(top + 1, end < 0 ? now.length : end).filter((row) => isNew(row) && near(row))
     const missing = old.slice(from + 1, to < 0 ? old.length : to).filter((other) => other !== old[i])
@@ -608,9 +614,10 @@ export function edgeOf(all, label, isEnd) {
       ((textLeft(o) > o.left || !!next?.sign || isSecond(before)) && rows.some((row) => isInLine(o, row))))
   let i = rows.findIndex((o) => o.y === label.y)
   const isPart = (n) => isIn(rows[n], rows[n + step], rows[n - step])
-  // Between “4.” and “6.” there is a line that the reader has not seen at all.
+  // Between “4.” and “6.” there is a line that the reader has not seen at all, or it has marked that place.
   const count = (o) => (isNumber(o?.sign) ? parseInt(o.sign.text) : undefined)
-  const isOver = (a, b) => !!b && Math.abs(a.y - b.y) < gap * 2.5 && count(b) === count(a) + 2 * step
+  const isOver = (a, b) =>
+    !!b && ((count(b) === count(a) + 2 * step && Math.abs(a.y - b.y) < gap * 2.5) || missesRow(a, b, gap))
   if (i >= 0 && !isPart(i)) i++
   if (!isPart(i)) return
   while ((isNear(rows[i], rows[i + step]) || isOver(rows[i], rows[i + step])) && isPart(i + step)) i += step
@@ -622,7 +629,8 @@ export function edgeOf(all, label, isEnd) {
   if (!isEnd && next && !isNear(line, next) && count(line) > 1 && count(rows[i + 1]) === count(line) + 1) return
   const x = Math.round((line.words[0].left + line.words[0].right) / 2)
   // The words of a title can stand by chance where those of a line stand. Its own sign makes a line sure.
-  return { text: spoken(line), x, y: line.y, ...(line.own || isCounted ? hasRoom(line, next, gap) : { hasRoom: true }) }
+  const isOpen = !line.own && !isCounted
+  return { text: spoken(line), x, y: line.y, ...hasRoom(line, next, gap), ...(isOpen && { hasRoom: true }) }
 }
 // “6.” has five lines above it. So the first line is known, also when nobody has read the numbers of those five.
 function countedUp(rows, i, isNear) {
@@ -634,8 +642,15 @@ function countedUp(rows, i, isNear) {
   if (rows[first - 1] && isInList(rows[first - 1], first - 1)) return
   return rows.slice(first, i).every((o, k) => isInList(o, first + k)) ? first : undefined
 }
-// A whole row that the reader has missed leaves room for one, and the text goes on right behind it.
-const hasRoom = (line, next, gap) => (next && Math.abs(next.y - line.y) < gap * 2.6 ? { hasRoom: true } : {})
+// A whole row that the reader has missed leaves room for one, and the text goes on right behind it. `isApart` is
+// such room, and not only the usual one below a heading.
+function hasRoom(line, next, gap) {
+  const far = next ? Math.abs(next.y - line.y) : 0
+  const isApart = far > gap * 1.5
+  return far && far < gap * 2.6 ? { hasRoom: true, ...(isApart && { isApart }) } : {}
+}
+// Between these two rows there is one more that nobody has read, see `withUnread` in ocr.mjs.
+const missesRow = (a, b, gap) => Math.abs(a.y - b.y) < gap * 2.5 && !!(a.y > b.y ? a : b).label.unread
 
 // The same for a list of short lines without signs. There only the letters tell which row is its heading: it ends
 // with a colon, has the name of the list, or begins with a capital letter while no row below it does. If that is
@@ -643,7 +658,7 @@ const hasRoom = (line, next, gap) => (next && Math.abs(next.y - line.y) < gap * 
 export function plainEdge(all, label, isEnd, isName) {
   const labels = around(all, label)
   const { rows, gap } = textOf(labels, rowOf(labels, label))
-  const isNear = (a, b) => !!a && !!b && Math.abs(a.y - b.y) < gap * 1.5
+  const isNear = (a, b) => !!a && !!b && (Math.abs(a.y - b.y) < gap * 1.5 || missesRow(a, b, gap))
   let from = rows.findIndex((o) => o.y === label.y)
   let to = from
   if (from < 0) return
@@ -708,15 +723,17 @@ function added({ did, typed, before, labels, line, old, now, i, gap, mends, show
     return { mend: [undo], shown: { ...shown, undone: undone + 1 } }
   }
   const above = /^(?:start|above)$/.test(did.where)
-  const anchor = again(now, line)
+  // The reader had missed the first words of the line next to it, and now it reads them.
+  const place = line.y + (above ? gap * typed.length : 0)
+  const isWhole = (row) => row.text.endsWith(line.text) && isAtEnd(row, line) && Math.abs(row.y - place) < gap / 2
+  const anchor = again(now, line) ?? (size(line.text) > 3 ? now.find(isWhole) : undefined)
   const count = (rows, text) => rows.filter((o) => alike(o.text, text)).length
   if (!anchor) {
     // If all rows of the text have gone, the whole text was selected, and the new words have replaced it.
     const all = typed.every((words) => count(now, letters(words)) > count(old, letters(words)))
     const none = all && !old.some((o) => now.some((row) => alike(row.text, o.text)))
-    const at = line.y + (above ? gap * typed.length : 0)
     const words = spoken(line)
-    return { wrong: wrong.lost(words), done: all, at, ...(none ? { astray: typed[0], gone: words } : {}) }
+    return { wrong: wrong.lost(words), done: all, at: place, ...(none ? { astray: typed[0], gone: words } : {}) }
   }
   const at = now.indexOf(anchor)
   // A click that has not worked leaves the text cursor somewhere else, and the words go there. So no

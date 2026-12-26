@@ -2328,3 +2328,76 @@ test('a word that the reader misreads before a move does not stop it half way', 
     assert.deepEqual([page.failed, page.text, page.saved], [undefined, moved, moved], platform)
   }
 })
+
+test('a row that nobody has read does not make another line the first one', async () => {
+  const say = { name: 'done', text: 'Done.' }
+  const store = { name: 'key', key: 'primary+s' }
+  // Windows' reader did not see “- eggs” at all. “bread” stood alone below that room, and FreeDive said that the
+  // work was done.
+  const without = (words, isMarked) => (now) => {
+    const all = read(now)
+    const at = all.findIndex((label) => label.text.includes(words))
+    if (at < 0) return all
+    const [{ y }] = all.splice(at, 1)
+    const next = all.find((label) => label.y > y)
+    if (next && isMarked) next.unread = true
+    return all
+  }
+  const text = 'Shopping\n- milk\n- eggs\n- bread\n'
+  const whole = { name: 'write', what: 'text', x: 150, y: 250, text: 'bread\nmilk\neggs', replace: true }
+  const goal = 'Put the bread first and save it'
+  for (const platform of ['win32', 'linux', 'darwin']) {
+    const list = await edit(text, [whole, whole, store, say, say], { goal, platform, words: without('eggs', true) })
+    const right = 'Shopping\n- bread\n- milk\n- eggs\n'
+    assert.deepEqual([list.failed, list.text, list.saved], [undefined, right, right], platform)
+    // Without the mark there is only room for a row. Then nobody knows, and that is said.
+    const open = { goal, platform, words: without('eggs', false) }
+    await assert.rejects(edit(text, [whole, whole, say, say], open), /避免丢字已停下/, platform)
+  }
+})
+
+test('a line that was misread before the first half does not stop a swap', async () => {
+  const say = { name: 'done', text: 'Done.' }
+  const store = { name: 'key', key: 'primary+s' }
+  const text = 'Shopping list\n- milk\n- eggs\n- tea\n'
+  const both = { name: 'write', what: 'text', x: 150, y: 250, text: 'swap milk and tea', replace: true, enter: true }
+  for (const platform of ['win32', 'linux', 'darwin']) {
+    const list = await edit(text, [both, store, say], {
+      goal: 'Swap the milk and the tea and save it',
+      platform,
+      // “eggs” was “eus” in one look and right in the next one. Then “tea” is there twice.
+      words: (now) => read(now, (word) => (now === text && word === 'eggs' ? 'eus' : word)),
+    })
+    const right = 'Shopping list\n- tea\n- eggs\n- milk\n'
+    assert.deepEqual([list.failed, list.text, list.saved], [undefined, right, right], platform)
+  }
+})
+
+test('a new line has no needless blank in front, and code keeps its own', async () => {
+  const say = { name: 'done', text: 'Done.' }
+  const store = { name: 'key', key: 'primary+s' }
+  const list = await edit('Shopping\n- milk\n- tea\n', [add('tea', 2, ' honey', 'below'), store, say], {
+    goal: 'Add honey below the tea and save it',
+  })
+  assert.deepEqual([list.failed, list.saved], [undefined, 'Shopping\n- milk\n- tea\n- honey\n'])
+  const code = await edit('def sum(a, b):\n    c = a + b', [add('c = a + b', 1, '    return c', 'below'), store, say], {
+    goal: 'Add a line that gives back c and save it',
+  })
+  assert.deepEqual([code.failed, code.saved], [undefined, 'def sum(a, b):\n    c = a + b\n    return c'])
+})
+
+test('a neighbour whose first words come back later is still the same line', async () => {
+  const say = { name: 'done', text: 'Done.' }
+  const store = { name: 'key', key: 'primary+s' }
+  // Tesseract saw “the shirts” before the step, also from near, and “- iron the shirts” after it.
+  const text = 'Things to do\n- iron the shirts\n- buy stamps\n- call mom\n- feed the cat'
+  for (const platform of ['linux', 'win32', 'darwin']) {
+    const page = await edit(text, [add('call mom', 2, 'call mom', 'start'), store, say, say], {
+      goal: 'Move the call to mom to the top of the list and save it',
+      platform,
+      words: (now) => read(now, (word) => (now === text && word === 'iron' ? '' : word)),
+    })
+    const right = 'Things to do\n- call mom\n- iron the shirts\n- buy stamps\n- feed the cat'
+    assert.deepEqual([page.failed, page.text, page.saved], [undefined, right, right], platform)
+  }
+})
