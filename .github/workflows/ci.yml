@@ -1,24 +1,23 @@
 name: CI
 
+# The repairs on throwaway machines: everyday work with real clicks
+# on three kinds of Macs (temporary branch).
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  test:
-    name: Unit tests and offline canvas
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
+  mac:
+    name: Everyday work on ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-15-intel, macos-15]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,63 +26,32 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - name: Install locked dependencies without package scripts
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test
-      - name: Verify the downloadable HTML matches the sources
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node tools/build-installers.mjs "darwin-$(node -p process.arch)"
+      - name: Install Tesseract
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          FROM: https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-1/micromamba-osx-64
+          SUM: 0d6a447ffb45a422089b10da0ee284a975e3c511e8445d561ce527626c542324
         run: |
-          npm run build:demo -- --docs
-          git diff --exit-code -- docs/free-dive.html docs/field-guide.html docs/field-guide-zh.html
-      - name: Exercise both languages on desktop and mobile layouts
-        run: PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome)" npm run test:ui
-
-  test-windows:
-    name: Unit tests on Windows
-    runs-on: windows-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+          if [ "$(uname -m)" = arm64 ]; then
+            brew install tesseract
+          else
+            # Homebrew builds it from source on an Intel Mac, which takes too long.
+            curl -fsSLo "$RUNNER_TEMP/micromamba" "$FROM"
+            echo "$SUM  $RUNNER_TEMP/micromamba" | shasum -a 256 -c
+            chmod +x "$RUNNER_TEMP/micromamba"
+            "$RUNNER_TEMP/micromamba" create -y -q -p "$RUNNER_TEMP/tess" -c conda-forge tesseract
+            printf '#!/bin/sh\nexec "%s" "$@"\n' "$RUNNER_TEMP/tess/bin/tesseract" > "$RUNNER_TEMP/start"
+            chmod +x "$RUNNER_TEMP/start"
+            sudo mv "$RUNNER_TEMP/start" /usr/local/bin/tesseract
+          fi
+          tesseract --list-langs | head -3
+      - run: node tools/lab-alone.mjs out pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
         with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-      - name: Install locked dependencies without package scripts
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test
-
-  # Only when you start it by hand. GitHub often has no free Mac, and a run that
-  # gets none counts as failed. Before a release, release.yml runs these tests too.
-  test-macos:
-    name: Unit tests on macOS
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: macos-15-intel
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-      - name: Install locked dependencies without package scripts
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test
-
-  test-linux-arm:
-    name: Unit tests on Linux arm64
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-      - name: Install locked dependencies without package scripts
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test
+          name: pictures-${{ matrix.runner }}-mac
+          path: pictures
