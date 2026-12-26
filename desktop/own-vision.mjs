@@ -634,8 +634,13 @@ async function lookAgain(note, task) {
   return { hint: one.wrong }
 }
 async function compared(one, task) {
-  const { x, y } = one.label ?? {}
-  return judge(one, one.label && (await task.words?.({ x, y }, one.late).catch(() => null)))
+  const look = async (y) =>
+    judge(one, one.label && (await task.words?.({ x: one.label.x, y }, one.late).catch(() => null)))
+  const found = await look(one.label?.y)
+  if (!one.late || !found.at) return found
+  // The reader can miss a row that is there. From a place next to it, it often reads that row.
+  const other = await look(found.at)
+  return other.wrong || other.unsure ? found : other
 }
 
 // “… and save it” at the end of a request, a small model likes to forget.

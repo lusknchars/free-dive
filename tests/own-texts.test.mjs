@@ -1358,6 +1358,25 @@ test('a word that was not read this time is not gone when the others have not mo
   }
 })
 
+test('a row that the reader misses twice is looked for at its own place', async () => {
+  const before = 'To buy\n- eggs\n- beans\n- milk\n- rice'
+  for (const [action, missed, place, after] of [
+    [change('- eggs', '', 1), 'milk', 190, 'To buy\n- beans\n- milk\n- rice'],
+    [add('- eggs', 1, 'salt'), 'beans', 230, 'To buy\n- eggs\n- salt\n- beans\n- milk\n- rice'],
+  ]) {
+    const looks = []
+    const words = (now, near, closer) => {
+      if (closer) looks.push(Math.round(near.y))
+      const isThere = (o) => now === before || !o.text.includes(missed) || (closer && Math.abs(near.y - o.y) < 10)
+      return read(now).filter(isThere)
+    }
+    const page = await edit(before, [action], { words })
+    assert.equal(page.text, after)
+    assert.ok(looks.includes(place), String(looks))
+    assert.ok(!page.asked.join().includes('is not on the picture now'), missed)
+  }
+})
+
 test('words that have moved are selected once more, and FreeDive says why', async () => {
   let moved = false
   // A bar at the top goes away just before FreeDive selects the words.

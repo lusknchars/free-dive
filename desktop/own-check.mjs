@@ -343,8 +343,12 @@ function added({ did, typed, before, labels, line, old, now, i, gap, mends, syst
   const taken = above && line.own && !anchor.own
   if (taken && found.some(({ words }, k) => dashed(words.at(-1).text) && !dashed(typed[k])))
     return { wrong: wrong.added(typed[0]), astray: typed[0] }
-  const gone = lost({ before, labels, old, now, i, gap, bubble }, anchor.y - line.y, found.map((o) => o.text))
-  if (gone) return { wrong: wrong.lost(spoken(gone)), done: true }
+  const moved = anchor.y - line.y
+  const gone = lost({ before, labels, old, now, i, gap, bubble }, moved, found.map((o) => o.text))
+  if (gone) {
+    const room = above ? gone.y < line.y && -gap : gone.y > line.y && gap
+    return { wrong: wrong.lost(spoken(gone)), done: true, at: gone.y + moved + room * typed.length }
+  }
   // A word processor puts the dash of a list in front of a new line by itself, a plain text
   // does not: then the words begin where the dash of the line next to them stands.
   const { sign } = line
@@ -414,7 +418,7 @@ function changed({ did, before, labels, label, line, old, now, i, gap, mends, sh
     if (!up || up.y > next.y + moved - gap / 2) return { wrong: wrong.stays(did.old.trim()) }
   }
   const gone = lost({ before, labels, old, now, i, gap, bubble }, moved, want ? [want] : [])
-  if (gone) return { wrong: wrong.lost(spoken(gone)), done: true }
+  if (gone) return { wrong: wrong.lost(spoken(gone)), done: true, at: gone.y + moved - (!want && gone.y > line.y && gap) }
   if (to) return right.there(to)
   // The reader can miss the last letters of a word. They stay, and stand behind the row above then.
   const left = above?.text.startsWith(former.text) ? above.text.slice(former.text.length) : ''
