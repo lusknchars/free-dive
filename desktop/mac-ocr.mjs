@@ -3,6 +3,7 @@
 // no network. The answer has the same shape as Tesseract's table, so the rest
 // of FreeDive does not care which reader was used.
 import koffi from 'koffi'
+import { roughly } from './ocr.mjs'
 import { joinParts, languageCodes, partsOf, separateWords, toTsv } from './system-ocr.mjs'
 
 // The word “Open” in 56 × 24 pixels.
@@ -208,6 +209,7 @@ export function openMacOcr() {
         joinParts(read, width, height).flatMap((words) => separateWords(words, picture)),
         width,
         height,
+        roughly,
       )
     } finally {
       picture.done()

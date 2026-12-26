@@ -75,11 +75,15 @@ export const wordPlaces = (label) => places.get(label) ?? []
 // Enough for a large screen full of small text.
 const mostLabels = 400
 
+// The note of a reader that knows the widths of the words only roughly.
+export const roughly = 'roughly'
+
 // Local OCR reduces a frame to labeled boxes. Nothing from the child process
 // is persisted, and the model cannot supply a command or a file path.
 export function readBoxes(tsv) {
   let width = 0,
-    height = 0
+    height = 0,
+    exact = true
   const groups = new Map()
   for (const row of tsv.split('\n')) {
     const fields = row.split('\t')
@@ -87,6 +91,7 @@ export function readBoxes(tsv) {
     if (level === 1) {
       width = w
       height = h
+      exact = fields[11]?.trim() !== roughly
     }
     if (
       level !== 5 ||
@@ -106,7 +111,7 @@ export function readBoxes(tsv) {
   }
   if (![width, height].every((n) => Number.isFinite(n) && n > 0))
     throw Error('OCR did not return image dimensions')
-  rightSigns([...groups.values()].flat())
+  rightSigns([...groups.values()].flat(), exact)
   function box(words) {
     const left = Math.min(...words.map((o) => o.x)),
       top = Math.min(...words.map((o) => o.y))

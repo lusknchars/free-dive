@@ -230,9 +230,9 @@ function join(line, next) {
   })
 }
 
-// The columns of Tesseract's own table: one page row, then one row per word.
-export function toTsv(lines, width, height) {
-  const rows = [[1, 1, 0, 0, 0, 0, 0, 0, width, height, -1, '']]
+// The columns of Tesseract's own table: one page row, which can have a note, then one row per word.
+export function toTsv(lines, width, height, note = '') {
+  const rows = [[1, 1, 0, 0, 0, 0, 0, 0, width, height, -1, note]]
   lines.forEach((words, line) =>
     words.forEach((o, i) =>
       rows.push([

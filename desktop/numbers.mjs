@@ -88,14 +88,26 @@ function fits(one, numbers) {
   return row.some((o) => o.sign === rule.sign) || (alike.length >= 6 && higher > 0 && higher < alike.length)
 }
 
+// “1250” is as wide as “12.50” when a sign is there that the reader has missed. In some fonts a 1
+// is narrower than the other digits, so the second widest ones of the column count.
+function hasRoom(one, alike) {
+  if (alike.length <= enough || alike.length * 3 < one.column.length) return false
+  const digits = (o) => o.groups.join('').length + 0.7 * (o.before + o.after).length
+  const wide = (o) => o.word.w / (digits(o) + 0.5 * o.signs.length)
+  return one.word.w > (digits(one) + 0.3) * alike.map(wide).sort((a, b) => b - a)[1]
+}
+
 // The same digits with the signs of the column, or null when they are right or unclear.
-function written(one, numbers) {
+function written(one, numbers, exact) {
   const { groups, signs, column, rule } = one
   const { sign, sure } = rule
   if (!sign) return null
   if (sign === ':') {
-    const hours = column.some((o) => o.sign === ':' && o.groups[0].length === groups[0].length)
-    return one.sign !== ':' && one.time && hours && fits(one, numbers) ? groups.join(':') : null
+    const times = column.filter((o) => o.sign === ':')
+    const like = (hours) => times.some((o) => o.groups[0].length === hours.length)
+    if (one.sign) return one.sign !== ':' && one.time && like(groups[0]) && fits(one, numbers) ? groups.join(':') : null
+    const [, hours, minutes] = (!signs.length && /^(\d\d?)([0-5]\d)$/.exec(groups[0])) || []
+    return exact && hours < 24 && like(hours) && hasRoom(one, times) ? hours + ':' + minutes : null
   }
   // “06:30”: no price begins with a zero and one more digit.
   if (one.sense && one.sign === ':' && /^0\d/.test(groups[0])) return null
@@ -112,19 +124,16 @@ function written(one, numbers) {
   // “52,24250”: three digits follow a thousands sign, never five.
   const whole = groups.slice(1, -1).every((group) => group.length === 3)
   if (signs.length) return whole && last.length === 3 + decimals ? split() : null
-  // “1250” is as wide as “12.50” when a sign is there that the reader has missed.
-  if (alike.length < column.length || alike.length <= enough) return null
-  const wide = (o) => o.word.w / (o.groups.join('').length + 0.5 * o.signs.length + 0.7 * (o.before + o.after).length)
-  const digit = alike.reduce((sum, o) => sum + wide(o), 0) / alike.length
-  return one.word.w > (last.length + 0.3 + 0.7 * (one.before + one.after).length) * digit ? split() : null
+  return exact && hasRoom(one, alike) ? split() : null
 }
 
-// Gives numbers the signs that their column has. `words` have a text and a place in pixels.
-export function rightSigns(words) {
+// Gives numbers the signs that their column has. `words` have a text and a place in pixels. Only
+// with exact widths a number can show that it has lost its sign.
+export function rightSigns(words, exact = true) {
   const numbers = words.flatMap(numberIn)
   for (const one of numbers) one.column = columnOf(one, numbers)
   for (const one of numbers) one.rule = signOf(one.column)
-  const right = numbers.map((one) => written(one, numbers))
+  const right = numbers.map((one) => written(one, numbers, exact))
   numbers.forEach((one, i) => {
     if (right[i]) one.word.text = one.before + right[i] + one.after
   })

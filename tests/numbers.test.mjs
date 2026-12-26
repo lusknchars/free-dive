@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { rightSigns } from '../desktop/numbers.mjs'
-import { readBoxes } from '../desktop/ocr.mjs'
+import { readBoxes, roughly } from '../desktop/ocr.mjs'
 import { toTsv } from '../desktop/system-ocr.mjs'
 
 // A digit is 8 pixels wide and a sign 4.
@@ -30,8 +30,28 @@ test('a sign that the reader has misread or missed is the one of the column', ()
     signs(['12,50', '3:99', '1.299:00', '5,40', '45.95', '1.048,20', '7,10', '99,00', '14,85']),
     ['12,50', '3,99', '1.299,00', '5,40', '45,95', '1.048,20', '7,10', '99,00', '14,85'],
   )
-  assert.deepEqual(signs(['12.50', '3.99', '12_50', '8.25', '7.10']), ['12.50', '3.99', '12.50', '8.25', '7.10'])
   assert.deepEqual(signs(["1'299:00", "2'450.50", "12'100.00", "1'080.75"]), ["1'299.00", "2'450.50", "12'100.00", "1'080.75"])
+})
+
+test('a lost sign shows in the width of the number', () => {
+  assert.deepEqual(
+    signs(['12.50', '3.99', '12_50', '8.25', '1250', '7.10', '1_45', '2,250_00', '2026', '6.30']),
+    ['12.50', '3.99', '12.50', '8.25', '1250', '7.10', '1.45', '2,250.00', '2026', '6.30'],
+  )
+  assert.deepEqual(
+    signs(['10:15', '10_15', '09:30', '2015', '08:45', '20_15', '12:00', '18_75']),
+    ['10:15', '10:15', '09:30', '2015', '08:45', '20:15', '12:00', '1875'],
+  )
+  // A 1 is narrow in many fonts, so “4800” is wider than the numbers around it.
+  const narrow = ['12.10', '4.80', '21.10', '4800', '6.99', '11.40', '3_80'].map((text, i) => {
+    const w = [...text].reduce((sum, letter) => sum + ({ 1: 6, '.': 4, _: 4 }[letter] ?? 8.2), 0)
+    return { text: text.replace('_', ''), x: 100 - w, y: 40 + i * 24, w, h: 12 }
+  })
+  assert.deepEqual(rightSigns(narrow).map((o) => o.text), ['12.10', '4.80', '21.10', '4800', '6.99', '11.40', '3.80'])
+  // Some readers know the width of a word only roughly.
+  const rough = table(['12.50', '3.99', '12_50', '8.25', '3:99', '7.10', '22,24250'])
+  const texts = rightSigns(rough, false).map((o) => o.text)
+  assert.deepEqual(texts, ['12.50', '3.99', '1250', '8.25', '3.99', '7.10', '22,242.50'])
 })
 
 test('a colon that could stand in a time is a point in a table of prices and in a long list of them', () => {
@@ -104,11 +124,14 @@ test('numbers that do not stand in one column say nothing about each other', () 
 })
 
 test('the labels of a screen have the right signs', () => {
-  const rows = [['Tea', '3:99'], ['Coffee', '4.20'], ['Cake', '5,75'], ['Bread', '12.10'], ['Total', '26.04']]
+  const names = ['Tea', 'Coffee', 'Cake', 'Rice', 'Milk', 'Bread', 'Total']
+  const rows = ['3:99', '4.20', '5.75', '1_25', '2.10', '12.10', '29.39'].map((sum, i) => [names[i], sum])
   const lines = rows.map(([name, sum], i) => [
     { text: name, x: 20, y: 40 + i * 24, w: 40, h: 12, confidence: 100 },
     { ...word(sum, 200, 40 + i * 24), confidence: 100 },
   ])
-  const labels = readBoxes(toTsv(lines, 400, 300)).map((o) => o.text)
-  assert.deepEqual(labels.filter((text) => /\d/.test(text)), ['3.99', '4.20', '5.75', '12.10', '26.04'])
+  const texts = (note) => readBoxes(toTsv(lines, 400, 300, note)).map((o) => o.text)
+  const sums = (note) => texts(note).filter((text) => /\d/.test(text))
+  assert.deepEqual(sums(), ['3.99', '4.20', '5.75', '1.25', '2.10', '12.10', '29.39'])
+  assert.deepEqual(sums(roughly), ['3.99', '4.20', '5.75', '125', '2.10', '12.10', '29.39'])
 })
