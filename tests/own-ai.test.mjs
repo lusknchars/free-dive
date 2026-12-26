@@ -9,7 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { loadConfig, modelMenu, selectModel } from '../desktop/config.mjs'
 import { executionSettings, nativePlanner } from '../desktop/native-route.mjs'
-import { OwnAi, runnerArgs } from '../desktop/own-ai.mjs'
+import { OwnAi, runnerArgs, withoutChip } from '../desktop/own-ai.mjs'
 import { asksPlace, guideSchema, ownQuestion, planOwn, schema } from '../desktop/own-vision.mjs'
 import { needsReview, ocrTarget } from '../src/actions.mjs'
 import { plainPlan } from '../src/fast.mjs'
@@ -154,7 +154,7 @@ const server = `
   let asked = 0
   createServer((request, response) => {
     if (request.url === '/health') return response.writeHead(asked++ ? 200 : 503).end()
-    response.end(JSON.stringify({ pid: process.pid, env: process.env }))
+    response.end(JSON.stringify({ pid: process.pid, env: process.env, args: process.argv.slice(2) }))
   }).listen(0, '127.0.0.1', function () {
     console.error('main: server is listening on http://127.0.0.1:' + this.address().port)
   })
@@ -193,10 +193,33 @@ test('the helper starts the model without foreign keys, and ends it when FreeDiv
   assert(await gone(pid), 'the model must not stay in memory')
 })
 
+test('when the graphics chip ends the model at its start, it runs without that chip', async (t) => {
+  const file = join(folder(t), 'server.mjs')
+  writeFileSync(file, `if (!process.argv.includes('none')) process.exit(134)\n` + server)
+  const child = fork(fileURLToPath(new URL('../desktop/own-runner.mjs', import.meta.url)), [], {
+    stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+  })
+  t.after(() => child.kill('SIGKILL'))
+  child.send({ program: process.execPath, args: [file, '--jinja'], spare: withoutChip, key: 'a key', limit: 20000 })
+  const [{ address }] = await once(child, 'message')
+  const { pid, args } = await (await fetch(address)).json()
+  assert.deepEqual(args, ['--jinja', '--device', 'none', '--no-mmproj-offload'])
+  child.disconnect()
+  await once(child, 'exit')
+  assert(await gone(pid), 'the model must not stay in memory')
+})
+
 test('the helper ends with a model that does not start, or not in time', async (t) => {
   const file = join(folder(t), 'silent.mjs')
   writeFileSync(file, 'setInterval(() => {}, 1000)')
-  for (const program of [{ program: join(file, 'none'), args: [], limit: 20000 }, { program: process.execPath, args: [file], limit: 200 }]) {
+  const broken = join(folder(t), 'broken.mjs')
+  writeFileSync(broken, 'process.exit(1)')
+  const node = { program: process.execPath, spare: withoutChip }
+  for (const program of [
+    { program: join(file, 'none'), args: [], limit: 20000 },
+    { ...node, args: [file], limit: 200 },
+    { ...node, args: [broken], limit: 20000 },
+  ]) {
     const child = fork(fileURLToPath(new URL('../desktop/own-runner.mjs', import.meta.url)), [], {
       stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
     })

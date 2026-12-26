@@ -7,9 +7,9 @@ import { emptyLine, hasMoved, isBack, isFirst, judge, lineAt, remains, spoiled, 
 import {
   corrected,
   far,
+  findApart,
   findLine,
   findWords,
-  isDash,
   letters,
   mentions,
   namesToo,
@@ -295,18 +295,9 @@ function changing(a, labels, system, about) {
   let old = a.old.trim().split(/\s+/)
   let words = clean(a.new).trim().split(/ +/)
   const found = findWords(labels, a)
-  // The reader may see the dash of a list apart from its line, or not at all.
-  if (!found && old[1] && isDash(old[0]) && (!words[0] || words[0] === old[0])) {
-    about.sign = old[0]
+  if (!found && (!words[0] || words[0] === old[0]) && findApart(labels, a))
     return changing({ ...a, old: old.slice(1).join(' '), new: words.slice(1).join(' ') }, labels, system, about)
-  }
   if (!found) return
-  if (about.sign) {
-    // Then the words have to begin the line, and it is another line if it has another number.
-    const there = found.before ?? signOf(labels, found.label)
-    if (there && !isDash(there.text)) return
-    if (/\d/.test(about.sign) && there?.text !== about.sign) return
-  }
   // A small model points beside words, too. If the request names them and they are in one line
   // only, that is the one.
   const named = !found.other && mentions(about.goal, a.old, true)
@@ -445,13 +436,14 @@ const into = (line, a) =>
 // they are read once more around the text. What the reader misses with its first look, it may
 // find with a second one. A small model also points a little too high, into the menu above the
 // text: then nothing is found there, but a bit below or above.
-async function wordsAt(task, a, find) {
+async function wordsAt(task, a, find, weak) {
   let labels = await task.words?.(a)
   let found = labels && find(labels)
   if (labels && (!found || found.off)) {
     const closer = await task.words(a, true)
     const other = closer && find(closer)
     if (other && !(found && other.off)) [labels, found] = [closer, other]
+    else if (!found && closer && !weak?.(labels) && weak?.(closer)) return closer
   }
   if (found) return found.label.aside ? task.words({ x: found.label.x, y: found.label.y }) : labels
   for (const y of labels ? [a.y + 60, a.y - 60] : []) {
@@ -477,7 +469,8 @@ async function steps({ action: a }, last, task, note, about) {
       return adding(a, last, about.before, system, about)
     }
     case 'change': {
-      about.before = (await wordsAt(task, a, (labels) => findWords(labels, withoutOdd(labels, a)))) ?? []
+      const find = (how) => (labels) => how(labels, withoutOdd(labels, a))
+      about.before = (await wordsAt(task, a, find(findWords), find(findApart))) ?? []
       Object.assign(a, withoutOdd(about.before, a))
       const all = changing(a, about.before, system, about)
       const [first] = all ?? []

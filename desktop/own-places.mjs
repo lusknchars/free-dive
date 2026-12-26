@@ -252,6 +252,32 @@ export function withoutOdd(labels, a) {
   return findWords(labels, plain)?.before ? a : plain
 }
 
+// The numbers of the lines next to it tell the number of a line that the reader has missed.
+function isCounted(labels, label, sign) {
+  if (ownSign(labels, label)) return false
+  const rows = around(labels, label).flatMap((other) => {
+    const own = other !== label && Math.abs(other.y - label.y) <= 8 * label.height && ownSign(labels, other)
+    const [one, two] = wordPlaces(other)
+    return own && Math.abs((own === one ? two : one).left - wordPlaces(label)[0].left) <= 4 ? [{ y: other.y, own }] : []
+  })
+  const above = rows.filter((o) => o.y < label.y).toSorted((a, b) => b.y - a.y)[0]
+  const below = rows.filter((o) => o.y > label.y).toSorted((a, b) => a.y - b.y)[0]
+  const fits = (row, k) => !row || row.own.text === sign.replace(/\d+/, (n) => +n + k)
+  return !!(above ?? below) && fits(above, -1) && fits(below, 1)
+}
+
+// The words of a line, if the reader has given its dash or its number apart from them, or missed it.
+export function findApart(labels, a) {
+  const [sign, ...rest] = a.old.trim().split(/\s+/)
+  const found = rest[0] && isDash(sign) && findWords(labels, { ...a, old: rest.join(' ') })
+  if (!found) return
+  // Then the words have to begin the line, and it is another line if it has another number.
+  const there = found.before ?? signOf(labels, found.label)
+  if (there && !isDash(there.text)) return
+  if (/\d/.test(sign) && there?.text !== sign && !isCounted(labels, found.label, sign)) return
+  return found
+}
+
 // Some words that stand next to each other in one row.
 export function findWords(labels, { old, x, y }) {
   const want = old.trim().split(/\s+/)

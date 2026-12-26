@@ -1327,6 +1327,27 @@ test('a number that the model has made up does not hide the line it means', asyn
   assert.equal((await edit(parts, [change('80 - nails', '', 3)])).text, parts)
 })
 
+test('the number of a line counts when only the closer look or the lines next to it have it', async () => {
+  // The reader of Windows gives a number as a label of its own, and it can miss it or add a digit.
+  const torn = (text, number = (word) => word) =>
+    [true, false].flatMap((sign) =>
+      read(text, (word) => (/^\d+\.$/.test(word) !== sign ? ' ' : sign ? number(word) : word)),
+    )
+  const before = 'To buy\n9. chairs\n10. camera\n11. onions'
+  const after = before.replace('10. camera\n', '')
+  const wrong = (word) => (word === '10.' ? '110.' : word)
+  const missed = (word) => (word === '10.' ? ' ' : word)
+  for (const [words, line, text] of [
+    [(now, near, closer) => torn(now, closer ? undefined : wrong), '10. camera', after],
+    [(now) => torn(now, wrong), '10. camera', before],
+    [(now) => torn(now, missed), '10. camera', after],
+    [(now) => torn(now, missed), '12. camera', before],
+    [(now) => torn(now, missed), '9. camera', before],
+  ])
+    for (const platform of ['win32', 'linux', 'darwin'])
+      assert.equal((await edit(before, [change(line, '', 2)], { words, platform })).text, text, line + ' ' + platform)
+})
+
 test('a word that was not read this time is not gone when the others have not moved', async () => {
   const before = 'File Edit View\nTo do\n- batteries\n- milk'
   const after = (gone) => (text) => read(text, (word) => (word === gone && text.includes('rice') ? '' : word))

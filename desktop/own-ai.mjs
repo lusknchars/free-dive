@@ -23,6 +23,8 @@ export const runnerArgs = ({ model, eyes }) => [
   '--jinja', '--reasoning', 'off', '--no-ui', '--no-slots', '--offline', '--cache-ram', '0',
   '--sleep-idle-seconds', '300',
 ]
+// If the graphics chip or its driver ends the program at its start, the processor does all the work.
+export const withoutChip = ['--device', 'none', '--no-mmproj-offload']
 
 const ended = (child) =>
   new Promise((resolve) => {
@@ -117,7 +119,7 @@ export class OwnAi {
       })
     })
     running.address.catch(() => {})
-    child.send({ program: files.runner, args: runnerArgs(files), key, limit: 180000 })
+    child.send({ program: files.runner, args: runnerArgs(files), spare: withoutChip, key, limit: 180000 })
     return running
   }
 
