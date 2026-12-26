@@ -4,6 +4,7 @@ import { EventEmitter } from 'node:events'
 import { fork } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { crc32, deflateSync } from 'node:zlib'
 import { matchingLabels, nearZoom, readBoxes } from '../desktop/ocr.mjs'
 import { SystemOcr, joinParts, languageCodes, partsOf, separateWords, textReaders, toTsv } from '../desktop/system-ocr.mjs'
 import { clock } from './clock.mjs'
@@ -23,6 +24,22 @@ function draw(...words) {
   return { gray, width, height }
 }
 const seen = (lines) => lines.map((line) => line.map((o) => [o.text, o.x, o.w]))
+// A white PNG with red, green, blue and alpha.
+function whitePng(width, height) {
+  const part = (name, data) => {
+    const all = Buffer.concat([Buffer.alloc(4), Buffer.from(name), data, Buffer.alloc(4)])
+    all.writeUInt32BE(data.length, 0)
+    all.writeUInt32BE(crc32(all.subarray(4, -4)), data.length + 8)
+    return all
+  }
+  const head = Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, 8, 6, 0, 0, 0])
+  head.writeUInt32BE(width, 0)
+  head.writeUInt32BE(height, 4)
+  const row = Buffer.concat([Buffer.alloc(1), Buffer.alloc(width * 4, 255)])
+  const rows = deflateSync(Buffer.concat(Array(height).fill(row)))
+  const sign = Buffer.from('\x89PNG\r\n\x1a\n', 'latin1')
+  return Buffer.concat([sign, part('IHDR', head), part('IDAT', rows), part('IEND', Buffer.alloc(0))])
+}
 
 test('Tesseract language names become the names of the system, or are left to Tesseract', () => {
   const supported = ['en-US', 'fr-FR', 'pt-BR', 'zh-Hans', 'zh-Hant', 'ja-JP']
@@ -55,6 +72,21 @@ test('words of one name stay together, each at its own place', () => {
       ['note', 58, 30],
     ],
   ])
+})
+
+test('in typewriter letters a space is as wide as a letter, and the row stays whole', () => {
+  // Lines of 14 pixels. A gap of 13 would part two names, but here the letters are 10 pixels apart.
+  const wide = (letters) => letters.flatMap((x) => [[x, 1], [x + 3, 1]])
+  const read = [word('sun', 20, 40), word('cream', 60, 60)]
+  const letters = [20, 30, 40, 62, 72, 82, 92, 102]
+  assert.deepEqual(seen(separateWords(read, draw(...wide(letters)))), [
+    [
+      ['sun', 20, 29],
+      ['cream', 62, 49],
+    ],
+  ])
+  // Two names further apart stay two.
+  assert.equal(separateWords(read, draw(...wide(letters.map((x) => (x > 50 ? x + 8 : x))))).length, 2)
 })
 
 test('an icon that was read as a sign is not a part of the name', () => {
@@ -483,6 +515,11 @@ test('a Mac reads a real picture with nothing installed', { skip: process.platfo
   pixels.fill(0, width * 4 * 90, width * 4 * 92)
   assert.deepEqual(readBoxes(await ocr.read({ pixels, width, height }, signal, 'eng')), [])
   assert.equal(await ocr.read({ pixels, width, height: 300 }, signal, 'eng'), null)
+  assert.equal(ocr.usable(), true)
+
+  // Apple's reader goes past the last row, and at this size nothing would stand behind it.
+  const sized = whitePng(1024, 768)
+  for (let i = 0; i < 3; i++) assert.deepEqual(readBoxes(await ocr.read(sized, signal, 'eng')), [])
   assert.equal(ocr.usable(), true)
 
   // A look that nobody needs any more ends after the part that is being read.

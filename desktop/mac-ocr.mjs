@@ -125,21 +125,30 @@ export function openMacOcr() {
     const done = () => held.reverse().forEach((pointer) => release(pointer))
     try {
       const { pixels } = given
-      const bytes = pixels ?? given
-      if (pixels && pixels.length !== given.width * given.height * 4) throw Error('Unexpected picture size')
-      const data = hold(dataCreate(null, bytes, bytes.length), 'copy the picture')
-      let image
-      if (pixels) {
-        const { width, height } = given
-        const from = hold(provider(data), 'open the picture')
-        // Blue, green, red and one unused byte.
-        const order = 6 | (2 << 12)
-        image = imageOf(width, height, 8, 32, width * 4, hold(colours(), 'prepare colours'), order, from, null, false, 0)
-      } else image = imageCreate(hold(sourceCreate(data, null), 'open the picture'), 0, null)
-      hold(image, 'decode the picture')
-      const width = Number(imageWidth(image))
-      const height = Number(imageHeight(image))
-      if (!(width > 0 && height > 0 && width * height <= 64e6)) throw Error('Unexpected picture size')
+      let { width, height } = given
+      const fits = () => width > 0 && height > 0 && width * height <= 64e6
+      const wrong = () => Error('Unexpected picture size')
+      if (pixels && !(fits() && pixels.length === width * height * 4)) throw wrong()
+      // Blue, green, red and one unused byte.
+      const order = 6 | (2 << 12)
+      const rgb = hold(colours(), 'prepare colours')
+      // For a part at the right edge the text reader copies whole rows, and so it goes past the end of
+      // the last one. At some sizes, like 1024 × 768, that would end this process. So the memory of
+      // each picture has room for one more row.
+      let bytes
+      if (pixels) bytes = Buffer.concat([pixels, Buffer.alloc(width * 4)])
+      else {
+        const file = hold(dataCreate(null, given, given.length), 'copy the picture')
+        const packed = hold(imageCreate(hold(sourceCreate(file, null), 'open the picture'), 0, null), 'decode the picture')
+        width = Number(imageWidth(packed))
+        height = Number(imageHeight(packed))
+        if (!fits()) throw wrong()
+        bytes = Buffer.alloc((height + 1) * width * 4, 255)
+        const canvas = hold(contextCreate(bytes, width, height, 8, width * 4, rgb, order), 'decode the picture')
+        drawImage(canvas, { x: 0, y: 0, width, height }, packed)
+      }
+      const from = hold(provider(hold(dataCreate(null, bytes, bytes.length), 'copy the picture')), 'open the picture')
+      const image = hold(imageOf(width, height, 8, 32, width * 4, rgb, order, from, null, false, 0), 'open the picture')
       const gray = Buffer.alloc(width * height)
       const space = hold(grayCreate(), 'prepare gray pixels')
       const context = hold(contextCreate(gray, width, height, 8, width, space, 0), 'prepare gray pixels')

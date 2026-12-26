@@ -41,6 +41,8 @@ export function languageCodes(language, supported) {
   return codes.every(Boolean) ? codes : null
 }
 
+const widestSpace = 1.8 // in letters
+
 // The Mac returns one box for a line and spreads the words over it evenly, so
 // the wide gap between two menu names (“Edit   View”) is lost, and the middle
 // of a word can be several pixels off. The picture itself knows better: find
@@ -103,13 +105,17 @@ export function separateWords(words, { gray, width, height }) {
     .sort((a, b) => b.to - b.from - (a.to - a.from))
     .slice(0, words.length - 1)
     .sort((a, b) => a.from - b.from)
-  const wide = Math.max(8, (bottom - top) * 0.8)
-  const lines = [[]]
-  words.forEach((word, i) => {
+  const placed = words.map((word, i) => {
     const from = left + (i ? between[i - 1].to : first)
-    const to = left + (between[i]?.from ?? last + 1)
+    return { ...word, x: from, w: left + (between[i]?.from ?? last + 1) - from }
+  })
+  // In the letters of a typewriter or of code, a space is as wide as they are.
+  const letter = placed.reduce((sum, o) => sum + o.w, 0) / placed.reduce((sum, o) => sum + [...o.text].length, 0)
+  const wide = Math.max(8, (bottom - top) * 0.8, letter * widestSpace)
+  const lines = [[]]
+  placed.forEach((word, i) => {
     if (i && between[i - 1].to - between[i - 1].from > wide) lines.push([])
-    lines.at(-1).push({ ...word, x: from, w: to - from })
+    lines.at(-1).push(word)
   })
   return lines.flatMap(withoutIcons)
 }
