@@ -116,6 +116,38 @@ function darkOnWhite(ink, area, width) {
   return bytes
 }
 
+// The empty box to tick, square or round, whose line goes through this place, or nothing.
+function boxAround(place, { ink, width, height, scale }) {
+  const within = (n, most) => Math.max(0, Math.min(most - 1, Math.round(n)))
+  const queue = [],
+    seen = new Set()
+  const add = (col, row) => {
+    const i = row * width + col
+    if (col < 0 || row < 0 || col >= width || row >= height || ink[i] <= 40 || seen.has(i)) return
+    seen.add(i)
+    queue.push([col, row])
+  }
+  for (let row = within(place.top, height); row <= within(place.bottom, height); row++)
+    for (let col = within(place.left, width); col <= within(place.right, width); col++) add(col, row)
+  const box = { left: width, right: -1, top: height, bottom: -1 }
+  while (queue.length) {
+    const [col, row] = queue.pop()
+    box.left = Math.min(box.left, col)
+    box.right = Math.max(box.right, col)
+    box.top = Math.min(box.top, row)
+    box.bottom = Math.max(box.bottom, row)
+    if (box.right - box.left > 26 * scale || box.bottom - box.top > 26 * scale) return null
+    for (let down = -1; down <= 1; down++) for (let on = -1; on <= 1; on++) add(col + on, row + down)
+  }
+  const wide = box.right - box.left + 1,
+    high = box.bottom - box.top + 1
+  if (wide < 9 * scale || Math.abs(wide - high) > 2 * scale) return null
+  for (let row = Math.ceil(box.top + high / 4); row <= box.bottom - high / 4; row++)
+    for (let col = Math.ceil(box.left + wide / 4); col <= box.right - wide / 4; col++)
+      if (ink[row * width + col] > 40) return null
+  return box
+}
+
 // Icons and torn words are read as a few short letters: "BB GG". Few names are.
 const short = new Set(
   (
@@ -143,10 +175,14 @@ const joined = (boxes) =>
 // Why a click on the point of a picture needs its own yes, or '', and what is
 // written there. `inside` are the words that were read in the control alone,
 // `around` those of the whole picture, as boxes in its pixels.
-function judge(picture, { area, ink, inside, around }) {
+function judge(picture, { area, ink, inside: read, around }) {
   const { bytes, width, height, scale, x, y, edge = {}, hidden = [] } = picture
   const nothing = { risk: 'unknown', name: '' }
   if (!area) return nothing
+  // Readers take the line of an empty box to tick for a sign, such as “•” or “_”, and often
+  // only one side of it. The sign stands for the whole box, so no word is missing there.
+  const boxed = (o) => ({ ...o, ...boxAround(o, { ink, width, height, scale }) })
+  const inside = read.map((o) => (/[\p{L}\p{N}]/u.test(o.text) ? o : boxed(o)))
   const closed = (area.left > 0 || edge.left) && (area.right < width - 1 || edge.right)
   const low =
     (area.top > 0 || edge.top) &&
@@ -203,10 +239,11 @@ function judge(picture, { area, ink, inside, around }) {
       if (ink[row * width + col] > 40) return true
     return false
   }
-  // The first column with something in it that nobody has read.
+  // The first column with something in it that nobody has read. The box of a word can end
+  // a little too early, in the soft edge of its last letter.
   const unread = (from, to, high = top, deep = bottom) => {
-    const read = (col) =>
-      inside.some((o) => o.bottom > high && o.top < deep && col >= o.left - scale && col <= o.right + scale)
+    const on = (o, col) => col >= o.left - 1.5 * scale && col <= o.right + 1.5 * scale
+    const read = (col) => inside.some((o) => o.bottom > high && o.top < deep && on(o, col))
     for (let col = Math.max(0, Math.round(from)); col <= Math.min(width - 1, to); col++)
       if (!read(col) && inked(col, high, deep)) return col
     return -1
@@ -346,17 +383,22 @@ function judge(picture, { area, ink, inside, around }) {
 // x, y, edge, hidden }: four bytes per pixel, `scale` pixels per point of the
 // screen, the point itself, which sides are sides of the screen too, and what the
 // pill covers. `read(bytes)` returns the words in such a picture as boxes { text,
-// left, right, top, bottom }. The answer says why a click there needs its own yes,
-// or '', what is written there, and which words are around.
-export async function lookAt(picture, read) {
+// left, right, top, bottom }. `again(bytes)` does the same from closer, for a name that the
+// first look has missed. The answer says why a click there needs its own yes, or '', what is
+// written there, and which words are around.
+export async function lookAt(picture, read, again) {
   const area = backgroundOf(picture)
   const ink = area && inkOn(picture, area)
-  const [inside, around] = await Promise.all([
-    area ? read(darkOnWhite(ink, area, picture.width)) : [],
-    read(picture.bytes),
-  ])
-  const words = [...inside, ...around].map((o) => o.text)
-  return { ...judge(picture, { area, ink, inside, around }), words, area, picture }
+  const alone = area && darkOnWhite(ink, area, picture.width)
+  async function look(read) {
+    const [inside, around] = await Promise.all([alone ? read(alone) : [], read(picture.bytes)])
+    const words = [...inside, ...around].map((o) => o.text)
+    return { ...judge(picture, { area, ink, inside, around }), words, area, picture }
+  }
+  const found = await look(read)
+  if (!again || !area || found.name || found.risk !== 'unknown') return found
+  const closer = await look(again)
+  return closer.name ? closer : found
 }
 
 // Whether a place still looks exactly as it did in that earlier look.

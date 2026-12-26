@@ -22,12 +22,13 @@ function screen(buttons, { words = [], ...rest } = {}) {
       return points.map(({ x }) => {
         const name = state.buttons[x] ?? ''
         const picture = drawing([[160, 60, 160, 40, state.shade], ...letters(name, 200, 75, 255)])
-        known.set(picture, reader(picture, name ? [box(name, 200, 75)] : []))
+        known.set(picture, reader(picture, name && !state.misses ? [box(name, 200, 75)] : []))
         return picture
       })
     },
     screenWords: async () => state.words,
     read: (bytes, picture) => (state.reads++, known.get(picture)(bytes)),
+    again: state.closer && (async () => (state.again = (state.again ?? 0) + 1) && state.closer),
     secure: () => state.secure,
   })
   return { check, state }
@@ -43,6 +44,25 @@ test('a list is looked at once, and each risky place has its own reason', async 
   assert.deepEqual(names, ['Save draft', 'Delete', '', '', 'Buy now', 'Pages'])
   assert.deepEqual([...seen.keys()], [steps[0], steps[1], steps[4], steps[5]])
   assert.equal(state.looks, 1)
+})
+
+test('a name that the first look has missed is looked for once more, from closer', async () => {
+  // The first look sees that something is written there and cannot read it.
+  for (const [closer, risk, name] of [
+    [[box('Pages', 200, 75)], '', 'Pages'],
+    [[box('Delete', 200, 75)], reasons.delete, 'Delete'],
+    [[], reasons.unknown, ''],
+  ]) {
+    const { check, state } = screen({ 1: 'Pages', 2: 'Pages' }, { closer, misses: true })
+    const steps = [click(1)]
+    const { risks, names } = await check.survey(steps[0], steps, signal)
+    assert.deepEqual([risks, names], [[risk], [name]])
+    assert.ok(state.again > 0)
+  }
+  // What the first look can read is not read again.
+  const { check, state } = screen({ 1: 'Pages' }, { closer: [box('Delete', 200, 75)] })
+  assert.deepEqual((await check.survey(click(1), [click(1)], signal)).names, ['Pages'])
+  assert.equal(state.again, undefined)
 })
 
 test('what the step itself says needs no look: a found name, a review, a risky key', async () => {

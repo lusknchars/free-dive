@@ -35,7 +35,7 @@ FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive)
 - **An AI app asks once before its first step.** It asks again after you say no, stop it or take over, and when you have gone to another window. No AI app and no voice can turn the switch on.
 - **It can click the wrong thing.** Nobody looks at the usual steps before they happen, so use it for work that you can undo.
 - **A question now always waits for you.** Before, with some choices under **All settings** and an AI model that sees pictures, a plain click ran 2.5 seconds after the question unless you stopped it. That is gone, and so is the old option **Click without asking me (risky)**. The new switch takes its place.
-- **A better look before each step.** This helps one yes for a whole list, too. A small cross or picture at the end of a name now counts as a button of its own, so it asks. And there are fewer needless questions: about a quarter fewer in our test with button names in 41 languages.
+- **A better look before each step.** This helps one yes for a whole list, too. A small cross or picture at the end of a name now counts as a button of its own, so it asks. And there are fewer needless questions: about a quarter fewer in our test with button names in 41 languages. On a Mac, FreeDive now also knows the names next to empty boxes to tick, and looks a second time, twice as close, before it says that it cannot tell what is there.
 - **One yes for a whole list has moved.** You find **Approve a whole list at once** under **All settings → Speech and action options**. The small card shows it only while it is on.
 
 ### A free AI on your own computer

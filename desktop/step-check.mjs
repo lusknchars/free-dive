@@ -57,8 +57,8 @@ export async function listGap(locale, reader, installed) {
 
 // Reads the words in a small picture of the screen, as boxes in its pixels. The
 // text reader of a Mac likes the picture as it is, and that of Windows enlarges it
-// itself. Tesseract wants it enlarged.
-export function pixelReader(nativeImage, readers, language) {
+// itself. Tesseract wants it enlarged. `look` is the name of the reader to use.
+export function pixelReader(nativeImage, readers, language, look = 'screen') {
   return async (bytes, { width, height, scale }, signal) => {
     let picture = nativeImage.createFromBitmap(bytes, { width, height })
     const zoom = readers.own ? 1 : Math.max(1, 3 / scale)
@@ -68,7 +68,7 @@ export function pixelReader(nativeImage, readers, language) {
         height: Math.round(height * zoom),
         quality: 'best',
       })
-    const words = await readers.screen(picture.toDataURL(), signal, language(), zoom * scale)
+    const words = await readers[look](picture.toDataURL(), signal, language(), zoom * scale)
     const across = (n) => (n * width) / 1000,
       down = (n) => (n * height) / 1000
     return words.map((o) => ({
@@ -86,8 +86,9 @@ export function pixelReader(nativeImage, readers, language) {
 // closeUps(points, signal) the pictures around them, as lookAt() wants them
 // screenWords(signal)      all texts on the screen
 // read(bytes, picture, signal)  see pixelReader
+// again(bytes, picture, signal) the same from closer, where the first look can miss a short name
 // secure()                 whether the system knows that a password is typed now
-export function createStepCheck({ ready, place, pointer, closeUps, screenWords, read, secure }) {
+export function createStepCheck({ ready, place, pointer, closeUps, screenWords, read, again, secure }) {
   // What is at the points of these steps, as { why, name, … }. `why` is the reason
   // for a question, or ''. Typing happens wherever the last click was.
   async function look(steps, signal, pictures) {
@@ -105,7 +106,15 @@ export function createStepCheck({ ready, place, pointer, closeUps, screenWords, 
       for (let i = 0; i < parts.length; i += 3)
         looks.push(
           ...(await Promise.all(
-            parts.slice(i, i + 3).map((picture) => lookAt(picture, (bytes) => read(bytes, picture, signal))),
+            parts
+              .slice(i, i + 3)
+              .map((picture) =>
+                lookAt(
+                  picture,
+                  (bytes) => read(bytes, picture, signal),
+                  again && ((bytes) => again(bytes, picture, signal)),
+                ),
+              ),
           )),
         )
       signal.throwIfAborted()

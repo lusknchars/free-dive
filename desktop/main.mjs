@@ -249,6 +249,8 @@ const stepCheck = createStepCheck({
   screenWords: async (signal) =>
     (await ocr.scan(await image(signal), signal, config.ocrLang)).map((o) => o.text),
   read: pixelReader(nativeImage, readers, () => config.ocrLang),
+  // A Mac can miss a short line of small letters. From closer it finds it.
+  again: macOcr && pixelReader(nativeImage, readers, () => config.ocrLang, 'every'),
   secure: () => host.secureField(),
 })
 let mic = false,
