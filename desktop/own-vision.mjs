@@ -618,7 +618,11 @@ async function lookAgain(note, task) {
   one.repair = null
   // The waits and the small repairs in between belong to it.
   one.end = history.length
-  const { mend, wrong, unsure, now, done, shown, last, astray } = await compared(one, task)
+  const { mend, uncover, wrong, unsure, now, done, shown, last, astray } = await compared(one, task)
+  if (uncover) {
+    one.uncovered = true
+    return { next: remember(note, history, uncover) }
+  }
   if (!mend && !wrong) Object.assign(one, { seen: true, right: !unsure, now })
   else if (!one.late) {
     one.late = true

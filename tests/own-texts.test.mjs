@@ -32,14 +32,16 @@ const read = (text, misread = (word) => word) =>
 // `undoes` says what one undo takes back: the last step, a `word`, or `all` that was typed since
 // the last click. Notepad does the last one only `once`, and then it puts the words back again.
 // One like TextEdit (`corrects`) looks at a word when Enter ends it, and the line then breaks behind
-// the sign that stands right behind the word.
-function editor(text, platform, lists, { undoes, misses, corrects } = {}) {
+// the sign that stands right behind the word. One on a Mac can show its idea for a word that is being
+// typed in a bubble, which `covers` the next two rows until the text cursor moves.
+function editor(text, platform, lists, { undoes, misses, corrects, covers } = {}) {
   const [windows, mac] = [platform === 'win32', platform === 'darwin']
   let from = 0
   let to = 0
   let former = []
   let saved
   let typed = false
+  let bubble
   let undo = []
   // The selected part of each row.
   const selected = () => {
@@ -91,6 +93,7 @@ function editor(text, platform, lists, { undoes, misses, corrects } = {}) {
     get saved() {
       return saved
     },
+    isFree: (o) => bubble === undefined || ![1, 2].includes(Math.round((o.y - 110) / 40) - bubble),
     // The rows that look different after a selection, in thousandths of the screen's height.
     changed: () => selected().filter((part, i) => part !== (former[i] ?? '')).length * 30,
     perform(a) {
@@ -100,11 +103,14 @@ function editor(text, platform, lists, { undoes, misses, corrects } = {}) {
       const edits = /^(?:enter|delete|backspace)$/.test(a.key) || a.name === 'type'
       if (edits && !(typed && /all|once/.test(undoes))) undo.push(text)
       typed = edits || (typed && missed)
-      if (a.name === 'type')
+      bubble = undefined
+      if (a.name === 'type') {
         a.text.split(undoes === 'word' ? /(?<= )/ : /(?!)/).forEach((word, i) => {
           if (i) undo.push(text)
           insert(word)
         })
+        if (covers && /\p{L}$/u.test(a.text)) bubble = text.slice(0, from).split('\n').length - 1
+      }
       else if (a.name === 'key') keys[a.key]()
       // Left of the text is another window.
       else if (a.name === 'click') from = to = missed || a.x < 90 ? to : at(a.x, a.y)
@@ -138,7 +144,9 @@ async function edit(text, answers, more = {}) {
     return Response.json({ choices: [{ finish_reason: 'stop', message: { content } }] })
   }
   const task = { goal, history: [], memory: [], config: {}, activity: {}, platform, screenHeight }
-  if (reader) task.words = async (near, closer) => (words ? words(page.text, near, closer) : read(page.text))
+  if (reader)
+    task.words = async (near, closer) =>
+      (words ? words(page.text, near, closer) : read(page.text))?.filter(page.isFree)
   task.changedRows = (place) => (changed ? changed(page, place) : page.changed())
   for (;;) {
     const next = await planOwn(provider, task, image, undefined, send)
@@ -768,6 +776,26 @@ test('the idea of a Mac for a word does not hide a line from the check', async (
   assert.match(mac.asked[1], /and that has worked/)
   // Elsewhere there is no such bubble, so a row has gone.
   await assert.rejects(edit(text, [step, said, said], { words: covered, platform: 'linux' }), /请检查/)
+})
+
+test('a bubble on a Mac that nobody can read is closed before the lines are compared', async () => {
+  const text = 'Packing\n- water bottle\n- guitar\n- flour\n- honey'
+  const mac = { platform: 'darwin', covers: true }
+  const below = await edit(text, [add('- water bottle', 1, 'cheese')], mac)
+  assert.equal(below.text, text.replace('bottle', 'bottle\n- cheese'))
+  assert.equal(below.steps, 'click · enter · cheese · primary+left · wait · primary+left · - ')
+  const above = await edit(text, [add('- guitar', 2, 'cheese', 'above')], mac)
+  assert.equal(above.text, text.replace('- guitar', '- cheese\n- guitar'))
+  const other = await edit(text, [change('water bottle', 'camera', 1)], mac)
+  assert.equal(other.text, text.replace('water bottle', 'camera'))
+  assert.match(other.steps, /camera · primary\+left$/)
+  // At the end of the text there is nothing to cover.
+  const last = await edit(text.replaceAll('- ', ''), [add('honey', 4, 'cheese')], mac)
+  assert.equal(last.steps, 'click · enter · cheese')
+  for (const result of [below, above, other, last]) {
+    assert.equal(result.asked.length, 2)
+    assert.match(result.asked[1], /and that has worked/)
+  }
 })
 
 test('a row that the reader has only read in part at first is not lost', async () => {

@@ -187,6 +187,22 @@ function bubbleOf(typed, labels, next, gap) {
   return here.map((a) => here.find(under(a))).find(Boolean)
 }
 
+// If the one or two rows below the word that was typed last are not read: either that bubble was,
+// or there is a hole that is just as high as these rows. The hole of a row that has gone is closed.
+function isCovered({ did, typed }, old, now, i, gap) {
+  const above = did.name === 'newLine' && /^(?:start|above)$/.test(did.where)
+  const words = joined([typed?.at(-1) || did.new || ''])
+  const row = now.findLast((o) => (did.name === 'newLine' ? alike(o.text, words) : o.text.includes(words)))
+  const rest = old.slice(above ? i : i + 1)
+  if (!words || !row || !rest.length) return false
+  const lower = now.filter((o) => o.y > row.y)
+  const find = (o) => lower.find((next) => alike(next.text, o.text))
+  const k = rest.findIndex(find)
+  if (k < 0) return rest.length < 3
+  const down = above ? gap + rest[k].y - old[i].y : rest[k].y - old[i].y
+  return k > 0 && k < 3 && Math.abs(find(rest[k]).y - row.y - down) < gap / 2
+}
+
 // A row that was there before and has to be there still. Where no room was left for it, it
 // can have moved out of the window. `mine` is what FreeDive has typed.
 function lost(before, old, now, i, moved, gap, bubble, mine) {
@@ -244,8 +260,9 @@ const right = {
 
 // `change` is what the model wanted, the texts that FreeDive has typed for it, the labels from
 // before and the one that it was about. The answer is empty if all is as it should be. Else it
-// has the steps that mend it or what is wrong, or it says that nobody can tell.
-export function judge({ did, typed, before: all, label, mends, shown, closed, system }, seen) {
+// has the steps that mend it or what is wrong, or it says that nobody can tell. A bubble that
+// covers some rows goes away when the text cursor moves.
+export function judge({ did, typed, before: all, label, mends, shown, closed, system, uncovered }, seen) {
   if (!label || !seen?.length) return { unsure: true }
   const before = around(all, label)
   const labels = paperOf(seen)
@@ -255,6 +272,8 @@ export function judge({ did, typed, before: all, label, mends, shown, closed, sy
   const i = old.findIndex((o) => o.y === line.y && o.left === line.left)
   const gap = gapOf(old, line)
   if (i < 0) return { unsure: true }
+  if (system === 'darwin' && !uncovered && isCovered({ did, typed }, old, now, i, gap))
+    return { uncover: [{ name: 'key', key: 'primary+left' }] }
   const bubble = system === 'darwin' && bubbleOf(typed?.at(-1) || did.new || '', labels, old[i + 1], gap)
   return did.name === 'newLine'
     ? added({ did, typed, before, line, old, now, i, gap, mends, system, bubble })
