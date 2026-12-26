@@ -113,6 +113,8 @@ const wrong = {
   changed: (words) => `"${words}" was typed, but it is not on the picture. Look what is there now.`,
   lost: (words) =>
     `the line "${words}" was there before the last change and is not on the picture now. If it is gone, take the last change back with the key primary+z.`,
+  rest: (line) =>
+    `the end of the deleted line is still there, behind the line above it: "${line}". Use change to take it away: old is that whole line, new is the line without it.`,
 }
 // Shown to the person when FreeDive asks before that step.
 export const emptyLine = '删除空行'
@@ -255,6 +257,10 @@ function changed({ did, before, labels, label, line, old, now, i, gap, mends, sh
   const gone = lost(before, old, now, i, moved, gap, bubble, want ? [want] : [])
   if (gone) return { wrong: wrong.lost(spoken(gone)), done: true }
   if (to) return right.there(to)
+  // The reader can miss the last letters of a word. They stay, and stand behind the row above then.
+  const left = above?.text.startsWith(former.text) ? above.text.slice(former.text.length) : ''
+  if (left && !want && letters(did.old).endsWith(left) && !/^[il1]$/.test(left))
+    return { wrong: wrong.rest(spoken(above)), done: true }
   if (want || !did.row) return right.gone([])
   if (closed) return right.gone([former, next])
   // The row itself has to go too, with its dash: the one below it takes its place.

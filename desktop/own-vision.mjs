@@ -248,12 +248,20 @@ function adding(a, last, labels, system, about) {
   // The cursor is still behind a line that was typed just now.
   if (!above && last?.name === 'type' && sameLine(last.text, a.line)) return [press('enter'), ...text]
   if (!text.length || (labels && !edge && (system === 'darwin' || seenAt(labels, a)))) return
+  // Its places are hardly ever more than a row beside the line that it means. So this is a line
+  // with the same words in another window, or it has mixed up two of them.
+  if (edge && Math.abs(edge.label.y - a.y) > Math.max(60, edge.label.height * 4))
+    return void (about.unclear = strayed(a, edge.label))
   // Of a short line the model may name the edge, and the window can end right there.
   const go = edge
     ? [{ name: 'click', x: edge.x, y: edge.y }]
     : [{ name: 'click', x: Math.min(1000, a.x + 15), y: a.y }, press(above ? 'home' : 'end')]
   return above ? [...go, ...text, press('enter')] : [...go, press('enter'), ...text]
 }
+
+const strayed = ({ line, x, y }, label) =>
+  `the line "${brief(line, 80)}" was only found at x ${Math.round(label.x)}, y ${Math.round(label.y)}, and that is not at your place (x ${x}, y ${y}), so nothing was written yet. ` +
+  'It may be in another window. Use newLine again: line is one that is there in the text that the request means, x and y are its place.'
 
 const unclear = ({ old }, { label, other }) =>
   (other

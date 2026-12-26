@@ -777,6 +777,30 @@ test('words that went to another place are not called done', async () => {
     await assert.rejects(edit(text, [add(line, i, 'tea', where), said, said], { opened }), /请检查/)
 })
 
+test('letters that a removal leaves behind go away, too', async () => {
+  const text = 'What we need:\n- cheese\n- rice'
+  // The reader misses the last letter of a word next to the text cursor.
+  const words = (now) => read(now.replace('cheese', 'chees'))
+  const answers = [change('- cheese', '', 1), change('What we need:e', 'What we need:', 0), said]
+  const { text: now, asked } = await edit(text, answers, { words })
+  assert.equal(now, 'What we need:\n- rice')
+  assert.match(asked[1], /the end of the deleted line is still there, behind the line above it: "What we need:e"/)
+})
+
+test('a line of another window is not taken for one of the text', async () => {
+  const text = 'Groceries\n- rice\n- salt'
+  // A terminal below the text shows a list, too.
+  const words = (now) => [
+    ...read(now),
+    ...read('$ npm test\n- tea\n- milk 2').map((o) => Object.assign(o, { x: o.x + 500, y: o.y + 400 })),
+  ]
+  const { text: now, asked } = await edit(text, [add('milk 2', 2, '- tea', 'end'), add('salt', 2, '- tea', 'end')], { words })
+  assert.equal(now, 'Groceries\n- rice\n- salt\n- tea')
+  assert.match(asked[1], /"milk 2" was only found at x \d+, y 590, and that is not at your place/)
+  // If it stays with that line, nothing is written.
+  await assert.rejects(edit(text, Array(2).fill(add('milk 2', 2, '- tea', 'end')), { words }), /屏幕上找不到/)
+})
+
 test('a new line gets its sign, whatever the reader makes of the signs next to it', async () => {
   // A stray sign beside the new words is not the one of their row.
   const stray = (now) => {
