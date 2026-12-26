@@ -1010,7 +1010,15 @@ const host = {
         // The Mac's reader misses short rows of small letters. Larger, it finds them.
         const again = !readers.own ? undefined : windowsOcr ? null : readers.strip
         const { ocrLang } = config
-        return readRows(frame, near, labels, signal, ocrLang, nativeImage, again, readers.zoom).catch(() => labels)
+        const rows = await readRows(frame, near, labels, signal, ocrLang, nativeImage, again, readers.zoom).catch(() => labels)
+        if (process.env.FREEDIVE_LAB_ROWS) {
+          const { appendFileSync } = await import('node:fs')
+          const { wordPlaces } = await import('./ocr.mjs')
+          const parts = (o) => (wordPlaces(o) ?? []).map(({ text, left, right }) => [text, +left.toFixed(1), +right.toFixed(1)])
+          const seen = rows.map((o) => [o.text, o.x, o.y, o.width, o.height, o.aside ? 1 : 0, parts(o), o.mark ?? null, o.cursor ?? null])
+          appendFileSync(process.env.FREEDIVE_LAB_ROWS, JSON.stringify({ at: Date.now(), near, closer: !!closer, own: readers.own, seen }) + '\n')
+        }
+        return rows
       },
       changedRows: (place) => changedRows(task.priorEvidence, targets.describeFrame(frame), place),
       screenHeight: control.display.bounds.height,
