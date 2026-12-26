@@ -2,9 +2,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readBoxes } from '../desktop/ocr.mjs'
-import { lineAt, spoiled } from '../desktop/own-check.mjs'
-import { findLine } from '../desktop/own-places.mjs'
+import { hasMoved, judge, lineAt, spoiled } from '../desktop/own-check.mjs'
+import { findLine, findWords } from '../desktop/own-places.mjs'
 import { planOwn } from '../desktop/own-vision.mjs'
+import { because } from '../src/actions.mjs'
 import { english } from '../ui/words.mjs'
 
 const image = 'data:image/jpeg;base64,QUJDRA=='
@@ -30,7 +31,9 @@ const read = (text, misread = (word) => word) =>
 // A word processor (`lists`) puts the dash of a list in front of a new line by itself.
 // `undoes` says what one undo takes back: the last step, a `word`, or `all` that was typed since
 // the last click. Notepad does the last one only `once`, and then it puts the words back again.
-function editor(text, platform, lists, { undoes, misses } = {}) {
+// One like TextEdit (`corrects`) looks at a word when Enter ends it, and the line then breaks behind
+// the sign that stands right behind the word.
+function editor(text, platform, lists, { undoes, misses, corrects } = {}) {
   const [windows, mac] = [platform === 'win32', platform === 'darwin']
   let from = 0
   let to = 0
@@ -58,7 +61,15 @@ function editor(text, platform, lists, { undoes, misses } = {}) {
     from = to = from + words.length
   }
   const keys = {
-    enter: () => insert('\n' + ((lists && text.slice(0, from).split('\n').at(-1).match(/^- (?=.)/)?.[0]) || '')),
+    enter: () => {
+      const sign = corrects && /[\p{L}\p{N}]$/u.test(text.slice(0, from)) && text.slice(to).match(/^[^\s\p{L}\p{N}]+/u)
+      if (sign) from = to = to + sign[0].length
+      insert('\n' + ((lists && text.slice(0, from).split('\n').at(-1).match(/^- (?=.)/)?.[0]) || ''))
+    },
+    up: () => {
+      const start = text.lastIndexOf('\n', from - 1) + 1
+      from = to = start ? Math.min(start - 1, text.lastIndexOf('\n', start - 2) + 1 + from - start) : 0
+    },
     delete: () => ((to = from === to ? to + 1 : to), insert('')),
     'primary+s': () => (saved = text),
     'primary+z': () => {
@@ -139,6 +150,7 @@ async function edit(text, answers, more = {}) {
         steps: task.history.map((a) => a.text ?? a.key ?? a.name).join(' · '),
         places: task.history.map((a) => a.x),
         reviews: task.history.map((a) => a.review ?? ''),
+        reasons: task.history.map((a) => a[because] ?? ''),
       }
     // FreeDive looks again when the screen has changed before a step.
     if (dropped?.(next)) continue
@@ -1228,4 +1240,73 @@ test('a line that is there already does not take the place of the whole text', a
   assert.equal(only.text, 'guitar')
   assert.deepEqual(only.reviews.filter(Boolean).map(english), ['Replaces the whole text.'])
   assert.deepEqual((await edit('Name', [{ ...one, ...row(0) }])).reviews.join(''), '')
+})
+
+test('a new line above another one leaves the dash of that line alone', async () => {
+  const [before, after] = ['Trip\n- olive oil\n- celery', 'Trip\n- stamps\n- olive oil\n- celery']
+  const above = () => [add('- olive oil', 1, 'stamps', 'above')]
+  // On a Mac the words get an empty line first.
+  const mac = await edit(before, above(), { platform: 'darwin', corrects: true })
+  assert.equal(mac.text, after)
+  assert.equal(mac.steps, 'click · enter · up · stamps · wait · primary+left · - ')
+  const two = await edit(before, [add('- olive oil', 1, '- stamps\n- soap', 'above')], { platform: 'darwin', corrects: true })
+  assert.equal(two.text, 'Trip\n- stamps\n- soap\n- olive oil\n- celery')
+  assert.equal((await edit(before, above())).text, after)
+  // Where an editor does the same on another system, FreeDive sees it. These places are from a real try.
+  const seen = (rows) =>
+    readBoxes(
+      ['1\t1\t0\t0\t0\t0\t0\t0\t1000\t1000\t-1\t', ...rows.flat()]
+        .map((o) => (Array.isArray(o) ? [5, 1, o[1], 1, 1, 1, o[0], o[1], o[2].length * 5, 14, 96, o[2]].join('\t') : o))
+        .join('\n'),
+    )
+  const first = [[80, 100, 'Trip']]
+  const last = (y) => [[80, y, '-'], [87, y, 'celery']]
+  const was = seen([first, [[80, 120, '-'], [87, 120, 'olive'], [114, 120, 'oil']], last(140)])
+  const is = seen([first, [[80, 120, 'Stamps-']], [[84, 140, 'olive'], [111, 140, 'oil']], last(160)])
+  const did = add('- olive oil', 1, 'stamps', 'above')
+  const label = was.find((o) => o.text.includes('olive'))
+  assert.equal(judge({ did, typed: ['stamps'], before: was, label, system: 'linux' }, is).astray, 'stamps')
+})
+
+test('a new line gets the number after the last one, also if that one was not read', async () => {
+  const rows = ['rice', 'beans', 'salt', 'tea', 'soap', 'milk', 'bread', 'eggs', 'jam']
+  const before = 'List\n' + rows.map((row, i) => `${i + 1}. ${row}`).join('\n')
+  const missed = (text) => read(text, (word) => (word === '9.' ? '' : word))
+  for (const text of ['10. book', 'book'])
+    for (const words of [undefined, missed])
+      assert.equal((await edit(before, [add('9. jam', 9, text)], { words })).text, before + '\n10. book')
+})
+
+test('a number that was read in pieces goes away with its line', async () => {
+  const row = (parts) =>
+    parts.map(([word, x, w], i) => [5, 1, 1, 1, 1, i + 1, x, 200, w, 20, 96, word].join('\t')).join('\n')
+  const labels = (parts) => readBoxes('1\t1\t0\t0\t0\t0\t0\t0\t1000\t1000\t-1\t\n' + row(parts))
+  const old = { old: '1. bus tickets', x: 150, y: 210 }
+  const [apart] = labels([['1', 100, 8], ['.', 112, 3], ['bus', 125, 30], ['tickets', 165, 70]])
+  assert.equal(apart.text, '1. bus tickets')
+  assert.equal(findWords([apart], old).words[0].left, 100)
+  // Here the number was not read at all, and it must not stay behind alone.
+  assert.equal(findWords(labels([['.', 112, 3], ['bus', 125, 30], ['tickets', 165, 70]]), old), undefined)
+  assert.equal(labels([['3', 100, 8], ['.', 160, 3], ['x', 172, 8]])[0].text.startsWith('3.'), false)
+})
+
+test('words that have moved are selected once more, and FreeDive says why', async () => {
+  let moved = false
+  // A bar at the top goes away just before FreeDive selects the words.
+  const words = (text) => read(moved ? text : 'One moment\n' + text)
+  const dropped = (next) => void (moved ||= next.some((a) => a.name === 'drag'))
+  const before = 'Trip\n- red scarf\n- green tea\n- blue jacket'
+  const page = await edit(before, [change('- red scarf', '', 2)], { words, dropped })
+  assert.equal(page.text, 'Trip\n- green tea\n- blue jacket')
+  const why = page.reasons.filter(Boolean)
+  assert.deepEqual(why, ['文字移动了，再选一次'])
+  assert.notEqual(english(why[0]), why[0])
+})
+
+test('words have only moved when they are in another row', () => {
+  const at = (y, h) => readBoxes(`1\t1\t0\t0\t0\t0\t0\t0\t1000\t1000\t-1\t\n5\t1\t1\t1\t1\t1\t100\t${y - h / 2}\t80\t${h}\t96\tbatteries`)
+  const [label] = at(366, 6)
+  // The closer look at small letters does not give quite the same place.
+  assert.equal(hasMoved({ label, before: [label] }, at(364, 12)), false)
+  assert.equal(hasMoved({ label, before: [label] }, at(380, 12)), true)
 })

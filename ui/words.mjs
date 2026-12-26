@@ -81,6 +81,7 @@ const translations = {
   '有文字写进了别的行，请检查': 'Some words went into another line. Please check it.',
   '文字总是写进别的行，已撤回': 'The words kept going into another line, so I took them back.',
   '上一步没有做对，先撤回': 'The last step went wrong, so this takes it back.',
+  '文字移动了，再选一次': 'The words have moved, so this selects them again.',
   '它想重写整段文字，为避免丢字已停下':
     'I stopped: the AI wanted to write the whole text again, and other lines could get lost.',
   '本机 AI 已停止，请重试': 'The free AI has stopped. Try again.',

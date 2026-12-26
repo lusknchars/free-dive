@@ -43,6 +43,8 @@ function sameWord(read, word) {
   const [a, b] = [letters(read), letters(word)]
   const [m, n] = [a.replace(/\D/g, ''), b.replace(/\D/g, '')]
   if (!/[\p{L}\p{N}]/u.test(b)) return true
+  // A dot alone is only the end of "3.", and the number would stay where it is.
+  if (!/[\p{L}\p{N}]/u.test(a)) return false
   if (n && m.length === n.length && m !== n) return false
   const size = Math.max(a.length, b.length)
   return alike(a, b) * size <= Math.max(1, size * 0.34)
@@ -119,11 +121,15 @@ function missedDash(labels, label) {
   }
 }
 
-// The dash or the number in front of a line.
-export function signOf(labels, label) {
+// The dash or the number that was read in front of a line.
+export function ownSign(labels, label) {
   const [one, two] = wordPlaces(label)
-  return two && isDash(one.text) ? one : missedDash(around(labels, label), label)
+  if (two && isDash(one.text)) return one
+  return one && !isDash(one.text) ? dashApart(around(labels, label), label) : undefined
 }
+
+// The same. If the reader has missed it, one of another line of that list tells the place.
+export const signOf = (labels, label) => ownSign(labels, label) ?? missedDash(around(labels, label), label)
 
 // If the request names these words, or at least one of them: "take the train off the list"
 // means "book the train". Nothing is known of a language that has no spaces between its words.

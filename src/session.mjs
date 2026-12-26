@@ -83,6 +83,8 @@ function repeatedInput(history, a) {
     const last = history.findLastIndex((b) => b.name === 'type' && b.text === a.text)
     if (last < 0) return false
     const since = history.slice(last + 1).filter((b) => isInput(b) && b.key !== 'primary+a')
+    // FreeDive has taken these words back, so they are not there any more.
+    if (since.some((b) => b[because] && b.key === 'primary+z')) return false
     if (!since.length) return true
     // The same words once more, into the same field.
     const field = lastClick(history.slice(0, last))
@@ -140,6 +142,8 @@ function checkModelStep(task, a, config) {
       throw Error('尚未执行操作，无法确认结果，请检查屏幕')
     return
   }
+  // What FreeDive does by itself to correct a step may look the same several times. It has its own limits.
+  if (a[because]) return
   const last = task.history.slice(-2)
   const repeated =
     !clicks.has(a.name) && last.length === 2 && last.every((old) => describe(old) === describe(a))
@@ -183,7 +187,8 @@ function modelBatch(batch, adaptive, before, frame) {
 
 function batchSignature(task) {
   const signature = JSON.stringify(task.pending.map((a) => [describe(a), a[ocrTarget]]))
-  if (task.previousBatch === signature && (task.repeatedBatch || task.pending.some((a) => a.name === 'type')))
+  const twice = task.previousBatch === signature && !task.pending.some((a) => a[because])
+  if (twice && (task.repeatedBatch || task.pending.some((a) => a.name === 'type')))
     throw Error('检测到连续重复的动作，请接管或换个说法')
   return signature
 }

@@ -2,7 +2,7 @@
 // early that it is done, so what the text reader finds on the new picture counts.
 import { because } from '../src/actions.mjs'
 import { wordPlaces } from './ocr.mjs'
-import { around, isDash, letters, signOf, unlike, unspaced } from './own-places.mjs'
+import { around, isDash, letters, ownSign, signOf, unlike, unspaced } from './own-places.mjs'
 
 export const undo = { name: 'key', key: 'primary+z', [because]: '上一步没有做对，先撤回' }
 
@@ -19,7 +19,8 @@ const alike = (row, words, limit = 0.3) =>
 function rowOf(labels, label) {
   const sign = signOf(labels, label)
   const words = wordPlaces(label).filter((o) => o !== sign)
-  return { y: label.y, height: label.height, left: words[0]?.left, sign, words, text: joined(words) }
+  const own = ownSign(labels, label)
+  return { y: label.y, height: label.height, left: words[0]?.left, sign, own, words, text: joined(words) }
 }
 
 // Readers tear the number of a line off and give it as a label of its own. Some take "5." for "S.".
@@ -266,7 +267,7 @@ export function hasMoved({ label, before }, seen) {
   const same = (o) => !o.aside && alike(letters(o.text), letters(label.text))
   const [there, twin] = (seen ?? []).filter(same)
   if (!there || twin || before.filter(same).length > 1) return false
-  return Math.abs(there.y - label.y) * 4 > Math.min(there.height, label.height)
+  return Math.abs(there.y - label.y) * 2 > Math.max(there.height, label.height)
 }
 
 // The row that was there before, in the new picture.
@@ -304,21 +305,33 @@ function added({ did, typed, before, line, old, now, i, gap, mends, system, bubb
   // They can be there all the same, but not next to that line.
   const isThere = missing && count(now, letters(missing)) > count(old, letters(missing))
   if (missing) return { wrong: wrong.added(missing), astray: isThere ? missing : undefined }
+  // An editor that corrects a word when the line ends can take the dash behind it along: "Milk-", and
+  // then " bread" without its dash.
+  const dashed = (text) => /[-–—~•*·+]$/.test(text.trim())
+  const taken = above && line.own && !anchor.own
+  if (taken && found.some(({ words }, k) => dashed(words.at(-1).text) && !dashed(typed[k])))
+    return { wrong: wrong.added(typed[0]), astray: typed[0] }
   const gone = lost(before, old, now, i, anchor.y - line.y, gap, bubble, found.map((o) => o.text))
   if (gone) return { wrong: wrong.lost(spoken(gone)), done: true }
   // A word processor puts the dash of a list in front of a new line by itself, a plain text
   // does not: then the words begin where the dash of the line next to them stands.
   const { sign } = line
   if (!sign || line.left - sign.left < 4) return right.there()
-  const [number] = sign.text.match(/^\d+/) ?? []
+  const isNumber = (o) => /^\d/.test(o?.text)
+  // If the reader has not seen the number of that line, now or before, the model may know the next
+  // one. Else FreeDive counts on from a line above.
+  const from = old.findLastIndex((o, k) => k <= i && isNumber(o.own))
+  const read = [line.own, anchor.own].find(isNumber)
+  const number = read ? parseInt(read.text) : from < 0 ? NaN : parseInt(old[from].own.text) + i - from
   // Inside a numbered list the numbers below would have to change too, so only the model knows the
   // new one. What stands far below is another text.
   const next = old[i + 1]
-  const inside = number && (above || (next?.sign && next.y - line.y < gap * 1.6))
+  const inside = isNumber(sign) && (!number || above || (next?.sign && next.y - line.y < gap * 1.6))
   const given = did.text.split('\n').map((row) => row.trim().match(/^(\d{1,3}[.)])\s+(.+)/) ?? [])
   const signs = typed.map((words, k) => {
-    if (inside) return given.find(([, , text]) => text && letters(text) === letters(words))?.[1]
-    return number ? +number + 1 + k + sign.text.slice(number.length) : sign.text
+    if (!isNumber(sign)) return sign.text
+    const mine = given.find(([, , text]) => text && letters(text) === letters(words))?.[1]
+    return inside || (mine && !read) ? mine : number + 1 + k + sign.text.replace(/\d+/, '')
   })
   const starts = (row) => Math.abs(row.left - sign.left) * 2 < line.left - sign.left
   // The reader can have read it together with the first word.
@@ -328,7 +341,8 @@ function added({ did, typed, before, line, old, now, i, gap, mends, system, bubb
   if (!bare.length) return right.there()
   // The text cursor is still in the last new line, if that has only one row. So the last one comes
   // first. A click in front of the words could miss the window, so the others get one into a word.
-  const cursor = (row) => !above && !mends && row === found.at(-1) && unlike(row.text, letters(typed.at(-1))) <= 0.3
+  const inLast = (!above || system === 'darwin') && !mends && unlike(found.at(-1).text, letters(typed.at(-1))) <= 0.3
+  const cursor = (row) => inLast && row === found.at(-1)
   const middle = ({ words: [{ left, right }] }) => Math.round((left + right) / 2)
   return {
     mend: bare.reverse().flatMap((row) => [

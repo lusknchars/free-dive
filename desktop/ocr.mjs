@@ -68,6 +68,16 @@ function parts(words, wide) {
   return runs
 }
 
+// The number of a row in a list and its dot are one word, also when the reader takes them apart.
+function withNumber(words) {
+  const [number, dot, ...rest] = words
+  if (!/^\d{1,3}$/.test(number.text) || !/^[.)]$/.test(dot?.text)) return words
+  if (dot.x - number.x - number.w >= number.h) return words
+  const y = Math.min(number.y, dot.y)
+  const [w, h] = [dot.x + dot.w - number.x, Math.max(number.y + number.h, dot.y + dot.h) - y]
+  return [{ text: number.text + dot.text, x: number.x, y, w, h }, ...rest]
+}
+
 // Where each word of a label begins and ends. It stays in this process: AI apps get
 // the labels only.
 const places = new WeakMap()
@@ -140,7 +150,7 @@ export function readBoxes(tsv) {
     return whole
   }
   return [...groups.values()]
-    .flatMap((words) => parts(words, (prev) => Math.max(18, prev.h * 1.8)).map(label))
+    .flatMap((words) => parts(withNumber(words), (prev) => Math.max(18, prev.h * 1.8)).map(label))
     .slice(0, mostLabels)
 }
 

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Session } from '../src/session.mjs'
-import { action, parseResult, toPoint, needsReview, delay, ocrTarget } from '../src/actions.mjs'
+import { action, because, parseResult, toPoint, needsReview, delay, ocrTarget } from '../src/actions.mjs'
 import { planLocal } from '../src/local.mjs'
 
 const click = { name: 'click', x: 30, y: 40 }
@@ -770,6 +770,28 @@ test('a click in a text that a double click has opened is no repetition, the thi
       { mode: 'vision' },
     )
     await session.submit('Change milk to oat milk')
+    if (end === 'error') assert.match(session.state.text, /重复/)
+    else assert.notEqual(session.state.phase, 'error', session.state.text)
+    assert.deepEqual(actions, expected)
+  }
+})
+test('when FreeDive takes a step back by itself, this is no repetition, and the same words can come again', async () => {
+  const words = { name: 'type', text: 'rice' }
+  const undo = { name: 'key', key: 'primary+z' }
+  const own = { ...undo, [because]: 'The last step went wrong.' }
+  for (const [batches, end, expected] of [
+    [[[click, words], [own], [own], [own], [click, words], [done]], 'idle', [click, words, own, own, own, click, words]],
+    // The same steps from the model are one.
+    [[[click, words], [undo], [undo], [undo]], 'error', [click, words, undo, undo]],
+    [[[click, words], [undo], [click, words]], 'error', [click, words, undo, click]],
+  ]) {
+    let look = 0
+    const plan = ({ observe }) => {
+      observe({ hash: String(look) })
+      return batches[look++]
+    }
+    const { session, actions } = harness({ plan }, { mode: 'vision' })
+    await session.submit('Put rice on the list')
     if (end === 'error') assert.match(session.state.text, /重复/)
     else assert.notEqual(session.state.phase, 'error', session.state.text)
     assert.deepEqual(actions, expected)

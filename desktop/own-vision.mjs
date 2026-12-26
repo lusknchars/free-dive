@@ -2,7 +2,7 @@
 // step at a time. It first says in a few words what the picture shows and what
 // is left to do, and then names the step. The runner holds it to this form.
 // Somebody who only wants to be shown a place gets other rules and one answer.
-import { caution, describe, parseResult } from '../src/actions.mjs'
+import { because, caution, describe, parseResult } from '../src/actions.mjs'
 import { emptyLine, hasMoved, isBack, isFirst, judge, lineAt, remains, spoiled, undo } from './own-check.mjs'
 import {
   corrected,
@@ -269,7 +269,10 @@ function adding(a, last, labels, system, about) {
   const go = edge
     ? [{ name: 'click', x: edge.x, y: edge.y }]
     : [{ name: 'click', x: Math.min(1000, a.x + 15), y: a.y }, press(above ? 'home' : 'end')]
-  return above ? [...go, ...text, press('enter')] : [...go, press('enter'), ...text]
+  if (!above) return [...go, press('enter'), ...text]
+  // On a Mac an editor corrects the word when Enter ends it, and takes the dash along that stands right
+  // behind it. So there the words get an empty line first.
+  return system === 'darwin' ? [...go, press('enter'), press('up'), ...text] : [...go, ...text, press('enter')]
 }
 
 const strayed = ({ line, x, y }, label) =>
@@ -805,6 +808,7 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
     signal?.throwIfAborted()
     const other = all && about.did && worked.find((o) => elsewhere(o, action, about.did.found))
     if (all && !other) {
+      if (!again && more.redo) all.find((a) => /^(?:drag|doubleClick)$/.test(a.name))[because] = '文字移动了，再选一次'
       const labels = action.name === 'write' ? await task.words?.(action).catch(() => null) : about.before
       signal?.throwIfAborted()
       // A small model also writes a new line right behind the words of one that is there.
