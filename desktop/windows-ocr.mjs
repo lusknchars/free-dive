@@ -14,7 +14,8 @@ const RELEASE = 2
 const slots = {
   engines: { maxImageDimension: 6, availableLanguages: 7, createFromLanguage: 9 },
   engine: { recognize: 6 },
-  result: { lines: 6 },
+  result: { lines: 6, angle: 7 },
+  number: { value: 6 },
   line: { words: 6 },
   word: { rect: 6, text: 7 },
   list: { at: 6, size: 7 },
@@ -62,6 +63,18 @@ export function oneLanguage(language, supported) {
     return codes.length === 1 && (others.length === names.length || latin.test(codes[0])) ? codes[0] : null
   }
   return languageCodes('eng', supported)?.[0] ?? supported.find((code) => latin.test(code)) ?? null
+}
+
+// Windows can take straight rows for tilted ones. Then it turns the whole picture around its middle
+// before it reads, and tells the places in the turned picture: with only one degree, they are a whole
+// row too high or too low at the edge of a screen. This turns them back.
+export function turnedBack(box, angle, width, height) {
+  if (!angle) return box
+  const { x, y, w, h } = box
+  const [sin, cos] = [Math.sin((angle * Math.PI) / 180), Math.cos((angle * Math.PI) / 180)]
+  const [right, down] = [x + w / 2 - width / 2, y + h / 2 - height / 2]
+  const middle = [width / 2 + right * cos - down * sin, height / 2 + right * sin + down * cos]
+  return { ...box, x: middle[0] - w / 2, y: middle[1] - h / 2 }
 }
 
 // The picture that Windows reads best, measured on 2,400 names: the small letters of a
@@ -237,6 +250,16 @@ export function openWindowsOcr() {
     }
   }
 
+  // By how many degrees Windows has turned the picture. Without a tilt it says nothing.
+  function tilt(mine, result) {
+    const place = Buffer.alloc(8)
+    good(call(result, slots.result.angle, toPointer, place), 'tell the tilt')
+    if (!place.readBigUInt64LE()) return 0
+    const angle = mine.keep(place.readBigUInt64LE(), 'tell the tilt')
+    good(call(angle, slots.number.value, toPointer, place), 'tell the tilt')
+    return place.readDoubleLE()
+  }
+
   // A picture is a JPEG or PNG, which is read as it is, or an object for forWindows().
   async function read(picture, language = 'eng') {
     const code = oneLanguage(language, supported)
@@ -260,6 +283,7 @@ export function openWindowsOcr() {
         call(operation, slots.operation.result, toPointer, place),
       )
       const found = mine.get('list the lines', (place) => call(result, slots.result.lines, toPointer, place))
+      const angle = tilt(mine, result)
       const rect = Buffer.alloc(16)
       const lines = each(mine, found, (line) => {
         const words = mine.get('list the words', (place) => call(line, slots.line.words, toPointer, place))
@@ -268,7 +292,8 @@ export function openWindowsOcr() {
           const [x, y, w, h] = [0, 4, 8, 12].map((at) => rect.readFloatLE(at))
           const letters = mine.get('read a word', (place) => call(word, slots.word.text, toPointer, place), freeString)
           // Windows does not say how sure it is.
-          return { text: readString(letters, null), confidence: 90, x, y, w, h }
+          const box = turnedBack({ x, y, w, h }, angle, width, height)
+          return { text: readString(letters, null), confidence: 90, ...box }
         })
       })
       return toTsv(lines, width, height)

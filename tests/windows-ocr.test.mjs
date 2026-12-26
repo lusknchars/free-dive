@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { forWindows, guid, oneLanguage } from '../desktop/windows-ocr.mjs'
+import { forWindows, guid, oneLanguage, turnedBack } from '../desktop/windows-ocr.mjs'
 
 test('the name of a Windows interface becomes 16 bytes in the order that Windows wants', () => {
   assert.equal(guid('00112233-4455-6677-8899-aabbccddeeff').toString('hex'), '33221100554477668899aabbccddeeff')
@@ -47,4 +47,23 @@ test('a very large picture is not made larger', () => {
   const [width, height] = [2561, 1600]
   const { width: same } = forWindows({ pixels: Buffer.alloc(width * height * 4), width, height })
   assert.equal(same, width)
+})
+
+// Measured on a real Windows. It took this straight screen of 1440 × 900 for one with a tilt of 1.26 degrees,
+// and “eggs” seemed to be a whole row further up. The places are counted from the middle of the screen.
+test('the places are right when Windows takes straight rows for tilted ones', () => {
+  const [width, height] = [1440, 900]
+  const box = ([x, y]) => ({ x: x + 720 - 11, y: y + 450 - 7, w: 22, h: 14 })
+  const rows = [
+    { word: 'list', there: [-660, -362], told: [-652, -377] },
+    { word: 'eggs', there: [-667, -241], told: [-661, -256] },
+    { word: 'Col', there: [85, 183], told: [82, 184] },
+    { word: 'UTF-8', there: [304, 176], told: [301, 184] },
+  ]
+  for (const { word, there, told } of rows) {
+    const { x, y, w, h } = turnedBack(box(told), -1.26, width, height)
+    assert(Math.abs(x + 11 - 720 - there[0]) <= 2 && Math.abs(y + 7 - 450 - there[1]) <= 2, word)
+    assert.deepEqual([w, h], [22, 14])
+  }
+  assert.deepEqual(turnedBack(box([5, 6]), 0, width, height), box([5, 6]))
 })
