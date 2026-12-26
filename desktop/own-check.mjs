@@ -703,8 +703,17 @@ function changed({ did, before, labels, label, line, old, now, i, gap, mends, sh
   if (closed) return right.gone([former, next])
   // The row itself has to go too, with its dash: the one below it takes its place.
   const below = next && again(now, next, line.y + moved)
+  // A sign with words behind it is the number of the row that has come up.
+  const hasWords = (labels, sign) =>
+    labels.some((o) => !o.aside && o.x > sign.x && Math.abs(o.y - sign.y) * 2 < gap && size(o.text) > 1)
   const signAt = (labels, y) =>
-    labels.find((o) => Math.abs(o.y - y) * 2 < gap && wordPlaces(o).length === 1 && isDash(wordPlaces(o)[0].text))
+    labels.find(
+      (o) =>
+        Math.abs(o.y - y) * 2 < gap &&
+        wordPlaces(o).length === 1 &&
+        isDash(wordPlaces(o)[0].text) &&
+        !hasWords(labels, o),
+    )
   // A row with only a sign, such as "}", can have stood below it, and come up.
   const lower = signAt(before, line.y + gap)
   const isUp = lower && !signAt(labels, lower.y + moved)

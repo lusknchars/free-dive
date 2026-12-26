@@ -331,6 +331,24 @@ test('other words take the place of the old ones, and all the rest stays', async
   )
 })
 
+test('the number of the next line is no line with only a sign', async () => {
+  // Of small letters the reader takes the number for a label of its own, and it can be read better the next time.
+  const words = (now) =>
+    [true, false].flatMap((sign) =>
+      read(now, (word) =>
+        /^\d\.$/.test(word) !== sign ? ' ' : word === '3.' && now.includes('rain') ? "'3." : word,
+      ),
+    )
+  const all = await edit(
+    'Shopping list\n1. water bottle\n2. rain coat\n3. stamps\n4. lamp',
+    [change('2. rain coat', '', 2)],
+    { words },
+  )
+  assert.equal(all.text, 'Shopping list\n1. water bottle\n3. stamps\n4. lamp')
+  // One more Backspace would take a letter of the line above.
+  assert.equal(all.steps, 'drag · backspace · backspace')
+})
+
 test('words that are not on the screen change nothing', async () => {
   const again = await edit(list, [change('butter', 'cheese'), change('eggs', 'six eggs', 2)])
   assert.deepEqual([again.text, again.asked.length], ['Shopping list\nmilk\nsix eggs\nbread', 3])
