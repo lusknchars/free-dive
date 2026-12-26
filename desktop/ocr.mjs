@@ -591,6 +591,49 @@ function joinRows(labels, { width, height }) {
   return all.length < labels.length ? all : labels
 }
 
+// The reader of Windows now and then misses a whole row, however often it looks. A row that it has
+// read before looks the same wherever it stands now, so its picture is enough to know it again.
+// `known` has the rows from the looks before.
+function withKnown(labels, pixels, size, inPart, known, cursors) {
+  const { own, tall } = tallOf(labels, size, inPart)
+  const count = (text) => text.replace(/[^\p{L}\p{N}]/gu, '').length
+  const isDark = (x, y) => pixels[(y * size.width + x) * 4] < 150
+  // Nobody knows what is behind the text cursor.
+  const isHidden = (x, y) => cursors.some((o) => x >= o.left - 1 && x <= o.right && y >= o.top - 1 && y <= o.bottom)
+  const isAt = ({ left, lines }, top) =>
+    lines.every((line, k) => line.every((dark, i) => dark === isDark(left + i, top + k) || isHidden(left + i, top + k)))
+  const [zero, end] = [0, 1000].map((y) => inPart({ y, height: 0 }).top)
+  const found = []
+  for (const row of known.toReversed())
+    for (let top = 0; top + row.lines.length <= size.height; top++) {
+      if (!isAt(row, top)) continue
+      const label = { ...row.label, y: Math.round(((top + row.middle - zero) * 1000) / (end - zero)), cursor: undefined }
+      const isOver = (o) =>
+        Math.abs(o.y - label.y) * 2 < Math.max(o.height, label.height) && Math.abs(o.x - label.x) * 2 < o.width + label.width
+      const over = [...labels, ...found].filter(isOver)
+      // Only its dash, or the text cursor in it, can have been read.
+      if (over.some((o) => count(o.text) >= count(label.text))) continue
+      delete label.names
+      places.set(label, wordPlaces(row.label))
+      labels = labels.filter((o) => !over.includes(o))
+      found.push(label)
+    }
+  const seen = own.flatMap((label) => {
+    const { top, bottom, across } = inPart(label)
+    const [left, right] = [-1, 1].map((side) => Math.round((label.x + (side * label.width) / 2) * across + side * tall * 0.6))
+    const from = Math.max(0, Math.floor(top) - 1)
+    const rows = Array.from({ length: Math.min(size.height, Math.ceil(bottom) + 1) - from }, (_, k) =>
+      Array.from({ length: right - left }, (_, i) => isDark(left + i, from + k)))
+    const first = rows.findIndex((line) => line.includes(true))
+    const lines = rows.slice(first, rows.findLastIndex((line) => line.includes(true)) + 1)
+    const isCut = left < 0 || right > size.width || rows.some((line, k) => line.some((_, i) => isHidden(left + i, from + k)))
+    return first < 0 || isCut || count(label.text) < 2 ? [] : [{ label, left, lines, middle: (top + bottom) / 2 - from - first }]
+  })
+  const isOld = (row) => seen.some((o) => o.left === row.left && o.label.text === row.label.text)
+  known.splice(0, known.length, ...[...known.filter((row) => !isOld(row)), ...seen].slice(-60))
+  return found.length ? [...labels, ...found].sort((a, b) => a.y - b.y) : labels
+}
+
 // Two windows next to each other can have words at the same height. The reader takes them for one row.
 function cutAt(label, isInside) {
   const parts = []
@@ -616,8 +659,9 @@ function cutAt(label, isInside) {
 }
 
 // Labels of these rows that stand in another window are marked with `aside`. The reader of
-// Windows has seen all rows already (`read` is null), so there it is only about these marks.
-export async function readRows(frame, near, labels, signal, language, nativeImage, read = readBlock, larger = nearZoom) {
+// Windows has seen all rows already (`read` is null), so there it is only about these marks, and
+// about the rows in `known` that it has read in a look before.
+export async function readRows(frame, near, labels, signal, language, nativeImage, read = readBlock, larger = nearZoom, known) {
   signal.throwIfAborted()
   const source = nativeImage.createFromDataURL(frame)
   const { width, height } = source.getSize()
@@ -653,7 +697,7 @@ export async function readRows(frame, near, labels, signal, language, nativeImag
       const own = cursors.find((o) => o.top + o.bottom > top * 2 && o.top + o.bottom < bottom * 2)
       label.cursor = own && own.left / across
     }
-    return all
+    return known ? withKnown(all, pixels, part.size, inPart, known, cursors) : all
   }
   const tables = await read(nativeImage.createFromBitmap(pixels, part.size).toPNG(), signal, language)
   signal.throwIfAborted()

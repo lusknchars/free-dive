@@ -261,6 +261,8 @@ const requests = new Map()
 const canvasStarts = new WeakMap()
 const decisionScenes = new WeakMap()
 const executedActions = new WeakMap()
+// The rows of text that the free AI has read in a task, see `readRows`.
+const knownRows = new WeakMap()
 const send = (op, value) => {
   if (win && !win.isDestroyed()) win.webContents.send('event', op, value)
 }
@@ -1007,7 +1009,9 @@ const host = {
         // The Mac's reader misses short rows of small letters. Larger, it finds them.
         const again = !readers.own ? undefined : windowsOcr ? null : readers.strip
         const { ocrLang } = config
-        return readRows(frame, near, labels, signal, ocrLang, nativeImage, again, readers.zoom).catch(() => labels)
+        const known = knownRows.get(task.activity) ?? []
+        knownRows.set(task.activity, known)
+        return readRows(frame, near, labels, signal, ocrLang, nativeImage, again, readers.zoom, known).catch(() => labels)
       },
       changedRows: (place) => changedRows(task.priorEvidence, targets.describeFrame(frame), place),
       screenHeight: control.display.bounds.height,

@@ -383,6 +383,44 @@ test('the parts of a row that the reader has torn apart are one line again', asy
   assert.deepEqual(wordPlaces(read[0]).map((o) => [o.text, o.left]), [['-', 100], ['rain', 150], ['coat', 200]])
 })
 
+test('a row that the reader has seen before is known again by its picture', async () => {
+  // Each letter is a block, and the words differ in how high theirs are.
+  const words = { carrots: [20, 12, 8, 8, 14, 18, 9], onions: [9, 9, 16, 9, 9, 9], leek: [20, 9, 9, 18], salt: [9, 11, 20, 16] }
+  const page = '1\t1\t0\t0\t0\t0\t0\t0\t1000\t1000\t-1\t'
+  const top = (i) => 400 + i * 30
+  const look = async (rows, missed, known, { cursor, more = '' } = {}) => {
+    const ink = (x, y) =>
+      rows.some((name, i) => {
+        if (y < top(i) || y >= top(i) + 20) return cursor === i && x === 119 && y >= top(i) - 3 && y < top(i) + 24
+        if (x >= 100 && x < 108) return y >= top(i) + 9 && y < top(i) + 12
+        const letter = Math.floor((x - 120) / 14)
+        if (name === more && letter === words[name].length) return (x - 120) % 14 < 10
+        return (cursor === i && x === 119) || (x >= 120 && (x - 120) % 14 < 10 && y >= top(i) + 20 - words[name][letter])
+      })
+    const read = rows.flatMap((name, i) => {
+      const own = [row('-', 100, top(i) + 9, 8, 3, 92, i + 1), row(name, 120, top(i), words[name].length * 14 - 4, 20, 92, i + 1)]
+      return name !== missed ? own : cursor === i ? [row('1', 119, top(i) - 3, 2, 27, 92, i + 1)] : []
+    })
+    const images = fakeImages(1000, 1000, (x, y) => (ink(x, y) ? 20 : 250))
+    return readRows('', { x: 130, y: 460 }, readBoxes(tsv(page, ...read)), signal, 'eng', images, null, 3, known)
+  }
+  const texts = (found) => found.map(({ text }) => text)
+  const known = []
+  const before = await look(['carrots', 'onions', 'leek', 'salt'], '', known)
+  assert.deepEqual(texts(before), ['- carrots', '- onions', '- leek', '- salt'])
+  const after = ['carrots', 'leek', 'salt']
+  assert.deepEqual(texts(await look(after, 'leek', undefined)), ['- carrots', '- salt'])
+  for (const cursor of [undefined, 1]) {
+    const found = await look(after, 'leek', known, { cursor })
+    assert.deepEqual(texts(found), ['- carrots', '- leek', '- salt'])
+    assert.deepEqual([found[1].y, found[1].x, found[1].width], [440, before[2].x, before[2].width])
+    assert.deepEqual(wordPlaces(found[1]), wordPlaces(before[2]))
+  }
+  // Not where its word has got one more letter, and not if another task has seen it.
+  assert.deepEqual(texts(await look(after, 'leek', known, { more: 'leek' })), ['- carrots', '- salt'])
+  assert.deepEqual(texts(await look(after, 'leek', [])), ['- carrots', '- salt'])
+})
+
 test('the words of a row in a typewriter font are one line again, but not its number or a second column', async () => {
   // Each letter is 10 wide and each row 10 high, so a space is wider than the row is high.
   const label = (words, y) =>
