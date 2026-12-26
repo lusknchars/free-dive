@@ -371,6 +371,27 @@ test('the parts of a row that the reader has torn apart are one line again', asy
   assert.deepEqual(wordPlaces(read[0]).map((o) => [o.text, o.left]), [['-', 100], ['rain', 150], ['coat', 200]])
 })
 
+test('the words of a row in a typewriter font are one line again, but not its number or a second column', async () => {
+  // Each letter is 10 wide and each row 10 high, so a space is wider than the row is high.
+  const label = (words, y) =>
+    readBoxes(
+      ['1\t1\t0\t0\t0\t0\t0\t0\t1000\t1000\t-1\t']
+        .concat(words.map(([word, left]) => [5, 1, 1, 1, 1, 1, left, y, 10 * word.length, 10, 90, word].join('\t')))
+        .join('\n'),
+    )
+  const labels = [
+    label([['-', 100], ['tooth', 113]], 100),
+    label([['brush', 176]], 100),
+    label([['tent', 100]], 130),
+    label([['two', 162]], 130),
+    label([['4.', 100]], 160),
+    label([['tea', 133]], 160),
+  ].flat()
+  const read = await readRows('', { x: 160, y: 110 }, labels, signal, 'eng', fakeImages(1000, 1000, () => 250), null)
+  assert.deepEqual(read.map(({ text }) => text), ['- tooth brush', 'tent', 'two', '4.', 'tea'])
+  assert.deepEqual(wordPlaces(read[0]).map((o) => [o.text, o.left]), [['-', 100], ['tooth', 113], ['brush', 176]])
+})
+
 test('a dash that the reader has missed is found on the picture', async () => {
   // Rows of a list: where the ink stands in each, from left to right. A block is a letter.
   const letters = (left) => [0, 14, 28].map((x) => [left + x, left + x + 10, 0, 20])

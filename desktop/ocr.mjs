@@ -43,16 +43,21 @@ export function tesseractEnv(env = process.env) {
 
 let tesseract
 
+// How wide a letter of these words is, and if all are about equally wide, as in a typewriter font.
+function lettersOf(words) {
+  const count = (o) => [...o.text].length
+  const all = (part) => words.reduce((sum, o) => sum + part(o), 0)
+  const wide = words.filter((o) => count(o) > 1).map((o) => o.w / count(o))
+  return { letter: all((o) => o.w) / all(count), even: Math.max(...wide) < Math.min(...wide) * 1.3 }
+}
+
 // How wide a gap must be to stand between two names, and not between two words of one
 // name: wider than a capital letter is high, and than one and a half letters. Without a
 // high letter there is no telling. Where all letters are about equally wide, it may be a
 // typewriter font with its wide spaces, so the gap must be two letters wide.
 function nameGap(words) {
-  const letters = (o) => [...o.text].length
-  const all = (count) => words.reduce((sum, o) => sum + count(o), 0)
-  const letter = all((o) => o.w) / all(letters)
-  const wide = words.filter((o) => letters(o) > 1).map((o) => o.w / letters(o))
-  if (Math.max(...wide) < Math.min(...wide) * 1.3) return letter * 2
+  const { letter, even } = lettersOf(words)
+  if (even) return letter * 2
   const high = words.filter((o) => /[\p{Lu}\p{N}bdfhklt]/u.test(o.text)).map((o) => o.h)
   return Math.max(Math.min(...high) * 1.1, letter * 1.5)
 }
@@ -555,14 +560,22 @@ function withDashes(labels, pixels, size, inPart) {
 // A reader can tear a row apart. What stands as close together as the words of a line is one.
 function joinRows(labels, { width, height }) {
   const start = (o) => o.x - o.width / 2
+  // In a typewriter font, the space between two words is wider than a letter.
+  const isSpace = (o, label, room) => {
+    const [former, next] = [wordPlaces(o), wordPlaces(label)]
+    if (![former.at(-1), next[0]].every((word) => word && /\p{L}{2}/u.test(word.text))) return false
+    const { letter, even } = lettersOf([...former, ...next].map((word) => ({ ...word, w: word.right - word.left })))
+    return even && room < letter * 1.7
+  }
   const rows = new Map(labels.map((label) => [label, label]))
   for (const label of labels.toSorted((a, b) => start(a) - start(b))) {
     const former = labels.find((other) => {
       const o = rows.get(other)
       const high = Math.max(o.height, label.height)
-      const gap = ((start(label) - o.x - o.width / 2) * width) / height
-      const close = gap > -high / 4 && gap < high * 0.8 && Math.abs(o.y - label.y) < high * 0.35
-      return close && other !== label && !o.aside && !label.aside
+      const room = start(label) - o.x - o.width / 2
+      const gap = (room * width) / height
+      if (other === label || o.aside || label.aside || Math.abs(o.y - label.y) >= high * 0.35) return false
+      return gap > -high / 4 && (gap < high * 0.8 || isSpace(o, label, room))
     })
     if (!former) continue
     const o = rows.get(former)
