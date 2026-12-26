@@ -300,7 +300,7 @@ test('a similar word in the next line stays while the reader misses the right on
     [change('books', 'keys', 0, 235)],
     'Change books to keys and save it',
     /找不到要改的文字，什么都没有改/,
-    () => ({ words: without('books', [0, 1]) }),
+    () => ({ words: without('books', [0, 1, 2]) }),
   ))
 
 test('a text that begins with a line break does not go into the middle of a word', () =>

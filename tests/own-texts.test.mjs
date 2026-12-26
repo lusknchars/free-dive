@@ -98,7 +98,7 @@ function editor(text, platform, lists, { undoes, misses, corrects, covers } = {}
     changed: () => selected().filter((part, i) => part !== (former[i] ?? '')).length * 30,
     perform(a) {
       former = selected()
-      if (/^(?:wait|move)$/.test(a.name)) return
+      if (/^(?:wait|move|scroll)$/.test(a.name)) return
       const missed = a.name === 'click' && misses?.(a)
       const edits = /^(?:enter|delete|backspace)$/.test(a.key) || a.name === 'type'
       if (edits && !(typed && /all|once/.test(undoes))) undo.push(text)
@@ -538,7 +538,7 @@ test('nothing is typed when a double click or a drag has missed the words', asyn
     [change('eggs', 'ham', 2), 'doubleClick · right · doubleClick'],
   ]) {
     let looks = 0
-    const words = (text) => read(text).map((o) => Object.assign(o, looks++ < 8 ? { y: o.y - 40 } : {}))
+    const words = (text) => read(text).map((o) => Object.assign(o, looks++ < 12 ? { y: o.y - 40 } : {}))
     // No second answer of the model is needed.
     const { text, steps, asked } = await edit(list, [less], { words })
     assert.equal(asked.length, 2)
@@ -1520,6 +1520,20 @@ test('a line that moves ends up at one place only', async () => {
   assert.match(twice.asked[2], /"tea" is there twice now\. If it should be there only once, .* If both belong there, use done again\./)
 })
 
+test('the AI hears that a line is gone before it looks for it', async () => {
+  const goal = 'Take the eggs off the list'
+  const scroll = { name: 'scroll', x: 500, y: 500, direction: 'down' }
+  const one = await edit(list, [change('eggs', '', 2), scroll, said], { goal })
+  assert.deepEqual([one.text, one.steps], ['Shopping list\nmilk\nbread', 'drag · backspace · backspace'])
+  assert.match(one.asked[2], /Important: you have already deleted "eggs", and that has worked, so it is not on the picture/)
+  // If it insists, it can look.
+  const two = await edit(list, [change('eggs', '', 2), scroll, scroll, said, said], { goal })
+  assert.equal(two.steps, 'drag · backspace · backspace · scroll')
+  // Before a deletion nothing holds it back.
+  const three = await edit(list, [scroll, change('eggs', '', 2), said], { goal })
+  assert.equal(three.steps, 'scroll · drag · backspace · backspace')
+})
+
 test('the top of a list is right below its heading, and the title of a list has no dash', async () => {
   const rows = '- iron the shirts\n- water the plants'
   // The menu bar of a window can stand right above its text.
@@ -1534,6 +1548,15 @@ test('the top of a list is right below its heading, and the title of a list has 
     assert.equal(all.text, text.replace('To do\n', 'To do\n- call mom\n'))
     assert.match(all.asked[1], /"- call mom" would stand above "To do", which is the heading of that list\./)
   }
+  // The model has pointed at the edge between the menu and the text. There, the reader misses the dashes.
+  const atEdge = (now, near) => menu(near.y > 100 ? now : now.replace(/^- /gm, ''))
+  const above = { ...add('To do', 0, '- call mom', 'start'), y: 82 }
+  const near = await edit(`To do\n${rows}`, [above, add('To do', 0, '- call mom', 'below')], {
+    goal: 'Put a call to mom at the top of the list',
+    words: atEdge,
+  })
+  assert.equal(near.text, `To do\n- call mom\n${rows}`)
+  assert.match(near.asked[1], /"- call mom" would stand above "To do", which is the heading of that list\./)
   // This request does not mean the list below that line.
   const day = await edit(`Home\nTo do\n${rows}`, [add('To do', 1, 'Monday', 'above')], { goal: 'Write Monday above To do' })
   assert.deepEqual([day.text, day.asked.length], [`Home\nMonday\nTo do\n${rows}`, 2])

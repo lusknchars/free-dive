@@ -524,7 +524,8 @@ const into = (line, a) =>
 // The words around the model's place. If that is in another window than the text it means,
 // they are read once more around the text. What the reader misses with its first look, it may
 // find with a second one. A small model also points a little too high, into the menu above the
-// text: then nothing is found there, but a bit below or above.
+// text: then nothing is found there, but a bit below or above. Next to the row itself, the rows
+// may also come without their signs, so they are read around it.
 async function wordsAt(task, a, find, weak) {
   let labels = await task.words?.(a)
   let found = labels && find(labels)
@@ -534,7 +535,12 @@ async function wordsAt(task, a, find, weak) {
     if (other && !(found && other.off)) [labels, found] = [closer, other]
     else if (!found && closer && !weak?.(labels) && weak?.(closer)) return closer
   }
-  if (found) return found.label.aside ? task.words({ x: found.label.x, y: found.label.y }) : labels
+  if (found) {
+    const { x, y, height, aside } = found.label
+    if (!aside && Math.abs(y - a.y) <= height) return labels
+    const nearer = await task.words({ x, y })
+    return aside || find(nearer) ? nearer : labels
+  }
   for (const y of labels ? [a.y + 60, a.y - 60] : []) {
     const others = y >= 0 && y <= 1000 && (await task.words({ x: a.x, y }))
     if (others && find(others)) return others
@@ -934,6 +940,11 @@ function tooMuch(note, { goal, history }, a) {
       hint: `you have already ${one.text}. FreeDive has read the text again, and ${one.now ?? 'that has worked.'} So do not take it back. Go on with what is left, or use done.`,
     }
   if (a.key === 'primary+z' && !undoes.test(goal) && !mine(history)) return { hint: notMine }
+  // A small model also looks for the line that it has just deleted.
+  if (a.name === 'scroll' && one?.right && removes(one.did) && one.end === history.length)
+    return {
+      hint: `you have already ${one.text}, and that has worked, so it is not on the picture any more. Do not look for it. Go on with what is left, or use done.`,
+    }
   const before = removes(a) && note.whole.findLast((o) => o.right && removes(o.did))
   if (!before || sameLine(a.old, before.did.old) || namesToo(goal, a.old, before.did.old) !== false) return
   // A line that it has only added itself can go again.
