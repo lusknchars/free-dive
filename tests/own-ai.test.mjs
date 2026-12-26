@@ -450,6 +450,7 @@ test('what goes wrong has its own words, and no half answer becomes a step', asy
     [new Response('busy', { status: 503 }), /没有回答/],
     [TypeError('fetch failed'), /已停止/],
     [new DOMException('too long', 'TimeoutError'), /5 分钟/],
+    [new TypeError('fetch failed', { cause: { code: 'UND_ERR_HEADERS_TIMEOUT' } }), /5 分钟/],
     [cut, /没有完成响应/],
     ['click there', /JSON/],
     [step({ name: 'click', what: 'a', x: 1200, y: 3 }), /./],

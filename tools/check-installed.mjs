@@ -177,9 +177,20 @@ async function open(program, folder, args = [], more = {}) {
     await until(card + ' on the screen', drawn, 30_000)
     say(`${card} is on the screen, ${Math.round(performance.now() - from)} ms after the page has opened it`)
   }
+  // The pill grows when it has a question. On a busy computer its window is ahead of its page then,
+  // so this waits until the button has stood still for a moment, as a person does.
+  const still = async (selector) => {
+    let last
+    for (let same = 0, end = Date.now() + 5000; same < 3 && Date.now() < end; await pause(80)) {
+      const now = await place(selector)
+      same = last?.x === now.x && last.y === now.y ? same + 1 : 0
+      last = now
+    }
+    return last
+  }
   const press = async (selector) => {
     await page.locator(selector).scrollIntoViewIfNeeded()
-    await point(await place(selector), true)
+    await point(await still(selector), true)
   }
   const openCard = async () => {
     // Next to a message, a click on the logo starts to listen.

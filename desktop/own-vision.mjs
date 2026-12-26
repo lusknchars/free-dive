@@ -1436,7 +1436,9 @@ async function ask(provider, guide, image, question, signal, send) {
     data = response.ok ? await response.json() : await response.body?.cancel()
   } catch (error) {
     signal?.throwIfAborted()
-    throw Error(error.name === 'TimeoutError' ? '本机 AI 5 分钟内没有回答，这台电脑可能太慢' : '本机 AI 已停止，请重试')
+    // The request itself ends after 5 minutes, too, and sometimes a moment earlier.
+    const isLate = error.name === 'TimeoutError' || /^UND_ERR_(?:HEADERS|BODY)_TIMEOUT$/.test(error.cause?.code)
+    throw Error(isLate ? '本机 AI 5 分钟内没有回答，这台电脑可能太慢' : '本机 AI 已停止，请重试')
   }
   signal?.throwIfAborted()
   if (!data) throw Error('本机 AI 没有回答，请重试')
