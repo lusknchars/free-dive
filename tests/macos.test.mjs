@@ -2,7 +2,7 @@
 // including on macOS. No test reads the real keyboard, moves a cursor or opens a window.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { giveBack, openMac } from '../desktop/macos.mjs'
+import { eventsOf, giveBack, openMac } from '../desktop/macos.mjs'
 import { keys } from '../src/actions.mjs'
 
 function fixture() {
@@ -242,6 +242,40 @@ test('macOS shortcuts enforce the allowlist and refuse delivery while modifiers 
   assert.equal(env.events.length, 2)
   env.pressed.clear()
   for (const key of keys) driver.key(key)
+})
+
+test('macOS gets a plain click right after a shortcut', () => {
+  // As in macOS, a new event holds down the keys that the last event of its source held down.
+  const source = { flags: 0 }
+  const make = (from) => ({ flags: from.flags })
+  const posted = []
+  const events = eventsOf({
+    source,
+    mouse: make,
+    wheel: make,
+    keyboard: make,
+    unicode() {},
+    setValue() {},
+    setFlags: (event, flags) => (event.flags = flags),
+    post(_tap, event) {
+      posted.push(event.flags)
+      source.flags = event.flags
+    },
+    release() {},
+  })
+  const command = 1 << 20
+  for (const next of [
+    () => events.move({ x: 10, y: 10 }, 5, 0),
+    () => events.button(1, { x: 10, y: 10 }, 0, 1),
+    () => events.wheel(3),
+    () => events.unicode([97], 1, true),
+    () => events.key(36, true, 0),
+  ]) {
+    events.key(1, true, command)
+    events.key(1, false, command)
+    next()
+    assert.deepEqual(posted.splice(0), [command, command, 0])
+  }
 })
 
 test('macOS encodes UTF-16 without splitting a surrogate pair across batches', async () => {

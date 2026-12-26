@@ -87,15 +87,6 @@ function macApi({ systemPreferences }) {
     const carbon = koffi.load('/System/Library/Frameworks/Carbon.framework/Carbon')
     secure = carbon.func('bool IsSecureEventInputEnabled()')
   } catch {} // The words on the screen still tell where a password goes.
-  function emit(event, configure) {
-    if (!event) throw Error('无法生成系统事件')
-    try {
-      configure?.(event)
-      post(1, event)
-    } finally {
-      release(event)
-    }
-  }
   return {
     trusted: (prompt) => systemPreferences.isTrustedAccessibilityClient(prompt),
     secure,
@@ -127,23 +118,39 @@ function macApi({ systemPreferences }) {
     counter: () => counter(1, 10),
     pressed: (code) => pressed(1, code),
     held: (btn) => held(1, btn),
+    ...eventsOf({ source, mouse, wheel, keyboard, unicode, setFlags, setValue, post, release }),
+  }
+}
+
+/** Sends pointer and key events. */
+export function eventsOf({ source, mouse, wheel, keyboard, unicode, setFlags, setValue, post, release }) {
+  // A new event holds down the keys that the last event of this source held down: right after
+  // Command+S a click would be a Command click. So each event says for itself which keys are down.
+  function emit(event, keys, configure) {
+    if (!event) throw Error('无法生成系统事件')
+    try {
+      setFlags(event, keys)
+      configure?.(event)
+      post(1, event)
+    } finally {
+      release(event)
+    }
+  }
+  return {
     move(pos, type, btn) {
-      emit(mouse(source, type, pos, btn))
+      emit(mouse(source, type, pos, btn), 0)
     },
     button(type, pos, btn, count) {
-      emit(mouse(source, type, pos, btn), (e) => setValue(e, 1, count))
+      emit(mouse(source, type, pos, btn), 0, (e) => setValue(e, 1, count))
     },
     wheel(dy) {
-      emit(wheel(source, 0, 1, -dy, 0, 0))
+      emit(wheel(source, 0, 1, -dy, 0, 0), 0)
     },
     key(code, down, flags) {
-      emit(keyboard(source, code, down), (e) => setFlags(e, flags))
+      emit(keyboard(source, code, down), flags)
     },
     unicode(utf16, length, down) {
-      emit(keyboard(source, 0, down), (e) => {
-        setFlags(e, 0)
-        unicode(e, length, utf16)
-      })
+      emit(keyboard(source, 0, down), 0, (e) => unicode(e, length, utf16))
     },
   }
 }
