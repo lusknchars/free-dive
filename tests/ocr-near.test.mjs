@@ -21,6 +21,7 @@ import {
 const signal = new AbortController().signal
 const row = (text, x, y, w, h, confidence = 92, line = 1) =>
   [5, 1, 1, 1, line, 1, x, y, w, h, confidence, text].join('\t')
+const zero = '1\t1\t0\t0\t0\t0\t0\t0\t'
 const tsv = (...rows) => ['level\tpage\tblock\tpar\tline\tword\tleft\ttop\twidth\theight\tconf\ttext', ...rows].join('\n')
 
 // A stand-in for Electron's nativeImage that records the strip it was asked for. `gray` is
@@ -222,6 +223,12 @@ test('the rows around a place are read once more, by themselves', async () => {
   const [milk] = await readRows('', near, labels, signal, 'eng', twice, own, 2)
   assert.deepEqual(twice.seen.resize, { width: 2000, height: 520, quality: 'best' })
   assert.deepEqual([milk.text, milk.x, milk.y, milk.width, milk.height], ['- milk', 125, 500, 50, 20])
+
+  // Only the dash was found this time. That is no reason to forget the words of its row.
+  const whole = readBoxes(tsv(`${zero}1000\t1000\t-1\t`, row('- guitar', 100, 490, 100, 20)))
+  const dash = async () => [tsv(`${zero}3000\t780\t-1\t`, row('-', 300, 360, 24, 60))]
+  const kept = await readRows('', near, whole, signal, 'eng', fakeImages(1000, 1000), dash)
+  assert.deepEqual(kept.map(({ text }) => text), ['- guitar'])
 })
 
 test('the paper around a place becomes white and its letters dark', () => {
@@ -277,11 +284,13 @@ test('rows of another window are marked, also when the system has read the whole
   // A system reader is not asked twice.
   const read = labels()
   const images = fakeImages(1000, 1000, twoWindows)
-  assert.equal(await readRows('', near, read, signal, 'eng', images, null), read)
-  assert.deepEqual(read.map(({ aside }) => aside), [false, true, false])
+  const first = await readRows('', near, read, signal, 'eng', images, null)
+  assert.deepEqual(first.map(({ aside }) => aside), [false, true, false])
   assert.equal(images.seen.bitmap, undefined)
-  await readRows('', { x: 800, y: 500 }, read, signal, 'eng', images, null)
-  assert.deepEqual(read.map(({ aside }) => aside), [true, false, true])
+  // A look at the other window does not change what this one says.
+  const second = await readRows('', { x: 800, y: 500 }, read, signal, 'eng', images, null)
+  assert.deepEqual(second.map(({ aside }) => aside), [true, false, true])
+  assert.deepEqual(first.map(({ aside }) => aside), [false, true, false])
   // Tesseract gets a picture of this window alone, and the other rows keep their mark.
   const empty = async () => [tsv('1\t1\t0\t0\t0\t0\t0\t0\t3000\t780\t-1\t')]
   const found = await readRows('', near, labels(), signal, 'eng', images, empty)
@@ -358,8 +367,8 @@ test('rows of a window far below the text are marked, too', async () => {
   }
   const label = (text, y) => ({ text, x: 150, y, width: 60, height: 20 })
   const read = [label('Desktop', 100), label('File', 185), label('- tent', 220), label('- lamp', 600), label('- sent', 900)]
-  await readRows('', { x: 160, y: 420 }, read, signal, 'eng', fakeImages(1000, 1000, screen), null)
-  assert.deepEqual(read.map(({ aside }) => aside), [true, true, false, false, true])
+  const found = await readRows('', { x: 160, y: 420 }, read, signal, 'eng', fakeImages(1000, 1000, screen), null)
+  assert.deepEqual(found.map(({ aside }) => aside), [true, true, false, false, true])
 })
 
 test('the parts of a row that the reader has torn apart are one line again', async () => {

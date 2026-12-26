@@ -93,6 +93,13 @@ export function isFirst(all, label) {
   if (!next || (next.sign && !line.sign && beside(next.left, line.left))) return false
   return i < 1 || line.y - rows[i - 1].y > gap * 1.5
 }
+// A line without a dash or number right above one that has it is the heading of a list.
+export function isHeading(all, label) {
+  const labels = around(all, label)
+  const line = rowOf(labels, label)
+  const { rows } = textOf(labels, line)
+  return !line.sign && !!rows[rows.findIndex((o) => o.y === line.y) + 1]?.sign
+}
 
 export const goesAbove = (a) => /^(?:start|above)$/.test(a.where)
 

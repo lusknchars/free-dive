@@ -148,7 +148,7 @@ test('The kind of a thing is no part of its name', () => {
 })
 
 // A web page with links (`goes`), boxes (`box`), fields that show what is typed after a click on them
-// (`field`) and a window of 1000 points that can be scrolled.
+// (`field`) and a window of 1000 points that can be scrolled. Only a closer look reads a `small` word.
 function browser(pages, start = Object.keys(pages)[0]) {
   let [name, top, former] = [start, 0, '']
   const ticked = new Set()
@@ -164,7 +164,12 @@ function browser(pages, start = Object.keys(pages)[0]) {
   return {
     now,
     typed,
-    read: () => read(rows().map((o) => [o.text, o.x, o.y])),
+    read: (closer) =>
+      read(
+        rows()
+          .filter((o) => closer || !o.small)
+          .map((o) => [o.text, o.x, o.y]),
+      ),
     get name() {
       return name
     },
@@ -218,7 +223,11 @@ async function live(pages, goal, answers, { guide } = {}) {
       async () => page.now().join('\n'),
       (picture) => picture,
     )
-    const more = { platform: 'linux', words: async () => page.read(), changedRows: (y) => page.changed(y) }
+    const more = {
+      platform: 'linux',
+      words: async (near, closer) => page.read(closer),
+      changedRows: (y) => page.changed(y),
+    }
     return planOwn(provider, { ...task, ...more }, image, signal, send)
   }
   let last
@@ -276,6 +285,24 @@ test('A click between two links needs no second question', async () => {
   }
   const r = await live(pages, 'Open the jobs.', [click('jobs', 200, 100)])
   assert.deepEqual([r.last.phase, r.asked.length, r.steps], ['done', 2, ['click 220 100']])
+})
+
+test('A small word that the first look has missed is found by a closer one', async () => {
+  const pages = {
+    start: [
+      { text: 'show |', x: 200, y: 100, goes: 'shown' },
+      { text: 'jobs', x: 256, y: 100, goes: 'jobs', small: true },
+      { text: '| submit', x: 296, y: 100 },
+      { text: 'A new bridge', x: 100, y: 200 },
+      { text: 'Old maps', x: 100, y: 230 },
+    ],
+    jobs: [{ text: 'All jobs', x: 100, y: 100 }],
+    shown: [{ text: 'All that was shown', x: 100, y: 100 }],
+  }
+  const link = "the 'jobs' link"
+  const r = await live(pages, 'Open the jobs.', [click(link, 230, 100), click(link, 272, 100)])
+  assert.deepEqual([r.last.phase, r.page.name, r.steps], ['done', 'jobs', ['click 272 100']])
+  assert.match(r.asked[1], /the screen says "show", not "jobs", .* "jobs" stands at x 272, y 100\./)
 })
 
 const boxes = {

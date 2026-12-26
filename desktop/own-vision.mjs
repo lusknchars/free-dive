@@ -12,6 +12,7 @@ import {
   goneToo,
   isBack,
   isFirst,
+  isHeading,
   isIndented,
   isReached,
   isTyped,
@@ -615,6 +616,11 @@ const atEnd = 'One more line for a list or a text goes to its end: use newLine w
 const onTop = ({ text }, label) =>
   `"${brief(clean(text).trim(), 80)}" would be the first line of that text, above "${brief(label.text, 80)}", and the request does not say so. Nothing was written yet. ` +
   `${atEnd} If it has to be the first line, like a title, give the same answer again.`
+// “To the top of the list” means the place below its heading.
+const titles = /\b(?:head\w*|titled?)\b|标题/i
+const onHeading = ({ text }, label) =>
+  `"${brief(clean(text).trim(), 80)}" would stand above "${brief(label.text, 80)}", which is the heading of that list. The top of the list is right below its heading. Nothing was written yet. ` +
+  'To put it there, use newLine with where "below" and the heading as line. If it has to go above the heading, give the same answer again.'
 // Requests that can mean a place inside a text.
 const within =
   /\b(?:middle|between|after|below|under(?:neath)?|before|above|next|beside|behind|second|third|fourth|fifth|\d+(?:st|nd|rd|th)|alphabetic\w*)\b|中间|之间|后面|下面|上面|前面|旁边|第[二三四五六七八九]/i
@@ -628,6 +634,9 @@ const newInstead = ({ old, new: line }) =>
 // A line cannot stand next to itself.
 const itself = ({ text }) =>
   `"${brief(clean(text).trim(), 80)}" is that line itself, so it needs another line for its new place. Nothing was written yet. To move it, first add it there: use newLine with the line that is at that place now, and where "above" or "below". Then take it out at its old place with change (new is empty).`
+
+// Two rows of small letters are higher than this many dots, and one row of large ones is not.
+const severalRows = ({ screenHeight }, rows) => rows > 30000 / (screenHeight ?? 800)
 
 // The next step of a text that is under way, or a word for the model that looks again.
 // If the step before it did not happen as planned, the rest is forgotten.
@@ -655,12 +664,12 @@ async function goOn(note, task) {
   const words = /^(?:doubleClick|drag)$/.test(last.name)
   if (words || last.key === 'primary+a') {
     const rows = task.changedRows?.(words ? last.y : undefined) ?? null
-    // Two rows of small letters are higher than this many dots, and one row of large ones is not.
     // When all of it was selected before, all its rows change with one word.
-    const many = rows > 30000 / (task.screenHeight ?? 800) && !(words && history.at(-2)?.key === 'primary+a')
+    const many = severalRows(task, rows) && !(words && history.at(-2)?.key === 'primary+a')
     if (many || (words && rows === 0)) {
       const hint = words ? astray : left[0].key === 'backspace' ? uncut : kept
       if (!words) note.warned = { steps: history.length, hint }
+      if (note.plan) note.missed = notMade(note, history)
       return { hint }
     }
     // The same answer once more, with the places that the words have now.
@@ -673,6 +682,12 @@ async function goOn(note, task) {
   }
   note.doing = doing
   return { next: remember(note, history, left) }
+}
+
+// A step that has ended before it wrote anything. The one before it can have wanted the same.
+function notMade({ missed, plan: { did, label, start } }, history) {
+  const isNext = missed && !history.slice(missed.steps, start).some(edits)
+  return { did, label, isAstray: true, start: isNext ? (missed.start ?? missed.steps) : start, steps: history.length }
 }
 
 // Only what belongs to one look goes out at once: a click and the text for its field,
@@ -946,18 +961,26 @@ async function isUndone(o, note, task) {
   return true
 }
 
-const stillOpen = ({ did }) =>
-  `"${brief(did.old ?? did.line, 80)}" was not found on the picture before, so that step is not done yet. Copy only words that are there, exactly as they are on the picture.`
-// Whether a step is still to do because its words or its line were not found. The model can also have
-// made up a step that nobody has asked for, after others that have worked.
+const stillOpen = ({ did, isAstray, isRefused }) => {
+  const words = did.old ?? did.line
+  if (isRefused || words === undefined)
+    return 'your last step has written or deleted nothing, so the request is not done yet. To correct a line or to take it out, use change with that whole line as old. For a new line, use newLine.'
+  return isAstray
+    ? `"${brief(words, 80)}" was not selected, so nothing has changed there and that step is not done yet. Use the same step again, with the place where these words are now.`
+    : `"${brief(words, 80)}" was not found on the picture before, so that step is not done yet. Copy only words that are there, exactly as they are on the picture.`
+}
+// Whether a step is still to do because its words or its line were not found, or because FreeDive has
+// stopped it. The model can also have made up a step that nobody has asked for, after others that have
+// worked, or have wanted to write everything again to be sure.
 async function isOpen({ missed }, task) {
   const { goal, history } = task
   if (!missed || history.slice(missed.steps).some(edits)) return false
-  const { did } = missed
+  const { did, label, start } = missed
   const words = clean(did.new ?? did.text ?? '')
-  const seen = letters(words) && (await task.words?.(did).catch(() => null))
-  if (seen && isReached({ did: { ...did, ...(did.old ? { new: words } : { text: words }) } }, seen)) return false
-  return !history.some(edits) || mentions(goal, did.old ?? words)
+  const seen = (letters(words) || label) && (await task.words?.(label ?? did).catch(() => null))
+  const wanted = did.old ? { ...did, new: words } : { ...did, name: 'newLine', text: words }
+  if (seen && isReached({ did: wanted, label }, seen)) return false
+  return !history.slice(0, start).some(edits) || (did.name !== 'write' && mentions(goal, did.old ?? words))
 }
 
 // The same step for words that begin with a space or a line break: they belong behind that line.
@@ -1035,7 +1058,11 @@ async function open(note, task) {
   const wrong = (await amiss(note, task)) ?? (await wentNowhere(note, task))
   if (wrong) return { hint: wrong }
   if (typeof goal !== 'string' || asks.test(goal)) return {}
-  if (await isOpen(note, task)) return { hint: stillOpen(note.missed), unfound: true }
+  if (await isOpen(note, task)) {
+    const { did, start } = note.missed
+    const isFirst = !history.slice(0, start).some(edits)
+    return { hint: stillOpen(note.missed), unfound: did.name === 'write' ? overAll : isFirst ? unfound : partly }
+  }
   const second = await secondHalf(note.whole.toReversed(), task)
   if (second) return turns.test(goal) ? { hint: `You are not done yet. ${second}` } : { hint: second, once: true }
   const half = await halfWay(note, task)
@@ -1057,6 +1084,18 @@ const bare =
   'nothing is selected, so this key would only take away one letter. To delete words or a line, use change: old is what has to go, new is empty.'
 
 const spotOf = ({ places: [{ x, y }] }) => ({ x, y })
+// Where the words of this click really stand, if not at its place.
+async function pointedAt(task, a, signal) {
+  const look = async (closer) => {
+    const labels = await task.words?.(a, closer).catch(() => null)
+    signal?.throwIfAborted()
+    return labels && { other: pointed(labels, a) }
+  }
+  const { other } = (await look(false)) ?? {}
+  // The first look can have missed a small word.
+  if (!other || other.places.length) return other
+  return ((await look(true)) ?? { other }).other
+}
 // What the model hears when the words that it names stand somewhere else.
 function notThere({ name, places, under }, { x, y }, history) {
   const words = `"${brief(name, 60)}"`
@@ -1195,14 +1234,17 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
   // Whether it has heard that what it wants has worked already.
   let knows = false
   const nowhere = () => Error(task.history.some(edits) ? partly : unfound)
+  // What the model hears instead of this step, which is still to do then.
+  const refuse = (did, words) => {
+    note.missed = { did, isRefused: true, steps: task.history.length }
+    hint = words
+  }
   for (let again = false; ; again = true) {
     const question = () => ownQuestion(task, { ...note, hint, guide })
     const answer = (!again && (more.redo ?? anew)) || (await ask(provider, guide, image, question(), signal, send))
     if (guide) {
       const { answer: a } = answer
-      const labels = a.name === 'point' && (await task.words?.(a).catch(() => null))
-      signal?.throwIfAborted()
-      const other = labels && pointed(labels, a)
+      const other = a.name === 'point' && (await pointedAt(task, a, signal))
       // The mark goes to the words that the model names, if they stand at one place only.
       const isClear = other?.under && other.places.length === 1 && !other.places[0].text
       if (other?.sure || isClear) Object.assign(a, spotOf(other))
@@ -1223,11 +1265,11 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
           (some ? corrected(labels, { ...answer.action, text: words }) : undefined))
       if (line?.name) answer.action = line
       else if (line && !again && !note.warned) {
-        hint = rewrites(line.lost)
+        refuse(answer.action, rewrites(line.lost))
         continue
       } else if (some && labels?.length > 1 && !again && !note.warned && !words.trim()) {
         // With no words all of the text goes, and a small model means one line by that.
-        hint = emptied
+        refuse(answer.action, emptied)
         refused = true
         continue
       }
@@ -1243,9 +1285,7 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
       if (line) answer.action = goesOn(answer.action, line)
     }
     if (/^(?:click|doubleClick)$/.test(answer.action.name)) {
-      const labels = await task.words?.(answer.action).catch(() => null)
-      signal?.throwIfAborted()
-      const other = labels && pointed(labels, answer.action)
+      const other = await pointedAt(task, answer.action, signal)
       if (other?.sure) Object.assign(answer.action, spotOf(other))
       else if (other && !again) {
         hint = notThere(other, answer.action, task.history)
@@ -1269,8 +1309,8 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
       // Right after a question about something else the model has not heard of this yet.
       const isHeard = hint === left.hint
       if (left.hint && !(again && left.once && isHeard)) {
-        if (left.unfound && (again || isHeard)) throw nowhere()
-        if (isHeard || (again && !left.once)) throw Error(note.spoiled ? misplaced : doubt)
+        if (left.unfound && (missed || isHeard)) throw Error(left.unfound)
+        if (isHeard || (again && !left.once && !left.unfound)) throw Error(note.spoiled ? misplaced : doubt)
         hint = left.hint
         continue
       }
@@ -1293,7 +1333,7 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
       const own = !goesAbove(action) && note.whole.findLast((o) => isBefore(o) && !sameLine(o.did.text, action.text))
       if (own) action.line = rowsIn(own.did).at(-1)
       if (!again && sameLine(action.line, action.text)) {
-        hint = itself(action)
+        refuse(action, itself(action))
         continue
       }
     }
@@ -1315,7 +1355,9 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
     const isSwap = turns.test(task.goal)
     let twice = worked.find((o) => repeats(o.did, action) && !(isSwap && isTurned(o, action)))
     const empties = erases.test(action.key) || (action.replace && (old || !clean(action.text).trim()))
-    const lost = note.warned && empties
+    // It can have selected all of the text itself. If it insists, the person is asked before it goes.
+    const isOwn = empties && !again && last?.key === 'primary+a' && !everything.test(task.goal)
+    const lost = empties && (note.warned || (isOwn && severalRows(task, task.changedRows?.())))
     const about = { sure: again, goal: task.goal }
     const isText = /^(?:newLine|change)$/.test(action.name) && !twice && answer !== anew
     const same = { ...answer, action: { ...action } }
@@ -1368,20 +1410,23 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
         !/[.!?,;。！？，；]$/.test(about.label.text.trim()) &&
         (goesAbove(action) || goesFurther(labels, about.label)) &&
         mentions(task.goal, about.label.text) === false
-      if ((isAhead && !ahead.test(task.goal)) || isInside) {
+      const isAbove = isAhead && !titles.test(task.goal) && isHeading(labels, about.label)
+      if (isAbove || (isAhead && !ahead.test(task.goal)) || isInside) {
         told = true
-        hint = isAhead ? onTop(action, about.label) : inside(action, about.label)
+        const words = !isAhead ? inside : ahead.test(task.goal) ? onHeading : onTop
+        refuse(action, words(action, about.label))
         continue
       }
       const isTurn = action.name === 'change' && !told && !more.redo && !/\n/.test(action.new)
       if (isTurn && oneMore(task.goal, action.old, action.new)) {
         told = true
-        hint = newInstead(action)
+        refuse(action, newInstead(action))
         continue
       }
       const text = together[action.name]?.(action)
       const typed = all.filter((a) => a.name === 'type').map((a) => a.text)
       const start = task.history.length
+      note.plan = { did: action, label: about.label, start }
       if (text) note.doing = { start, text, did: action, typed, ...about }
       if (action.name === 'write') {
         const isOpen = labels && !action.enter && typed.length

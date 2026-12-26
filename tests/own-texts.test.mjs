@@ -118,7 +118,7 @@ function editor(text, platform, lists, { undoes, misses, corrects, covers } = {}
         const start = at(a.x, a.y)
         // This takes hold of the selected text, and drops it where it was.
         if (start >= from && start < to) return
-        ;[from, to] = [start, at(a.x2, a.y2)]
+        ;[from, to] = [start, at(a.x2, a.y2)].sort((one, other) => one - other)
       } else {
         assert.equal(a.name, 'doubleClick')
         const place = at(a.x, a.y)
@@ -150,8 +150,8 @@ async function edit(text, answers, more = {}) {
     task.words = async (near, closer) =>
       (words ? words(page.text, near, closer) : read(page.text))?.filter(page.isFree)
   task.changedRows = (place) => (changed ? changed(page, place) : page.changed())
-  // The model says that it is done, but its words were not found: then FreeDive does not believe it.
-  const isUnfound = ({ message }) => isOver && /没有改$/.test(message)
+  // The model says that it is done, but its step was not made: then FreeDive does not believe it.
+  const isUnfound = ({ message }) => isOver && /没有改$|避免丢字已停下$/.test(message)
   for (;;) {
     const next = await planOwn(provider, task, image, undefined, send).catch((error) => {
       if (!isUnfound(error)) throw error
@@ -500,15 +500,16 @@ test('a whole text does not go away when one line of it has to', async () => {
   assert.deepEqual([second.text, second.steps], ['Shopping list\nmilk\neggs', steps])
   for (const look of [2, 3, 4]) assert.match(second.asked[look], /Important: .* so nothing was deleted/)
   // All of it can go, too, but only step by step.
-  assert.equal((await edit(list, [key('primary+a'), key('backspace')])).text, '')
+  assert.equal((await edit(list, [key('primary+a'), key('backspace'), key('backspace')])).text, '')
 })
 
 test('nothing is typed when a double click or a drag has missed the words', async () => {
   for (const rows of [0, 90]) {
     let looks = 0
     const result = await edit(list, [change('eggs', 'ham', 2)], { changed: () => (looks++ ? null : rows) })
-    assert.deepEqual([result.text, result.steps, result.asked.length], [list, 'doubleClick', 2])
+    assert.deepEqual([result.text, result.steps, result.asked.length], [list, 'doubleClick', 3])
     assert.match(result.asked[1], /Important: that step did not select the words/)
+    assert.match(result.failed, /什么都没有改/)
   }
   // The model has selected the word by itself.
   const own = await edit(list, [{ name: 'doubleClick', what: 'eggs', x: 120, y: 190 }, change('eggs', 'ham', 2)])
@@ -918,6 +919,62 @@ test('a sign that nobody has read goes with its row', async () => {
   for (const [i, name] of ['tent', 'lamp', 'guitar'].entries()) {
     const less = await edit(bring, [change(name, '', i + 1)], { words })
     assert.equal(less.text.trimEnd(), bring.replace(`\n* ${name}`, ''), less.steps)
+  }
+})
+
+test('a sign that no look can read goes with its row, too, when the model has seen it', async () => {
+  const words = (now) => read(now.replaceAll('* ', '  '))
+  const goal = 'Take the olive oil and the rain coat off the list and save it'
+  for (const platform of ['linux', 'win32', 'darwin']) {
+    const less = await edit('To do today\n* rain coat\n* leek', [change('* rain coat', '', 1)], { platform, words, goal })
+    assert.deepEqual([less.saved, less.failed], ['To do today\n* leek', undefined], less.steps)
+  }
+})
+
+test('a step that did not happen is not done', async () => {
+  const goal = 'Take the eggs off the list and save it'
+  const save = { name: 'key', key: 'primary+s' }
+  // The screen does not take the drag.
+  const opened = (page) => {
+    const { perform } = page
+    page.perform = (a) => /^(?:drag|doubleClick)$/.test(a.name) || perform(a)
+  }
+  const [once, twice] = [[change('eggs', '', 2)], [change('eggs', '', 2), change('eggs', '', 2)]]
+  for (const platform of ['linux', 'win32', 'darwin'])
+    for (const answers of [once, [...once, save], [...twice, save]]) {
+      const lost = await edit(list, [...answers], { platform, goal, opened })
+      assert.deepEqual([lost.text, lost.failed], [list, '屏幕上找不到要改的文字，什么都没有改'], lost.steps)
+      assert.match(lost.asked.at(-1), /"eggs" was not selected, so nothing has changed there and that step is not done yet\./)
+    }
+  // It is taken in the end.
+  let misses = 1
+  const late = (page) => {
+    const { perform } = page
+    page.perform = (a) => (a.name === 'drag' && misses-- > 0) || perform(a)
+  }
+  const less = await edit(list, [...twice], { goal, opened: late })
+  assert.deepEqual([less.saved, less.failed], ['Shopping list\nmilk\nbread', undefined], less.steps)
+  // It wanted to write something else over the whole text, and FreeDive has stopped that.
+  const over = { name: 'write', x: 120, y: 190, text: 'apples\npears\nplums', replace: true, enter: false }
+  for (const text of [over.text, '']) {
+    const kept = await edit(list, [{ ...over, text }, save], { goal })
+    assert.deepEqual([kept.text, kept.failed], [list, '它想重写整段文字，为避免丢字已停下'], kept.steps)
+    assert.match(kept.asked.at(-1), /your last step has written or deleted nothing, so the request is not done yet\./)
+  }
+})
+
+test('a whole text that the model has selected itself only goes when all of it is meant', async () => {
+  const all = { name: 'key', key: 'primary+a' }
+  for (const key of ['delete', 'backspace']) {
+    const erase = { name: 'key', key }
+    const one = await edit(list, [all, erase, change('eggs', '', 2)], { goal: 'Take the eggs off the list' })
+    assert.equal(one.text, 'Shopping list\nmilk\nbread', one.steps)
+    assert.match(one.asked[2], /Pressing delete now would delete all of it, so nothing was deleted\./)
+    const gone = await edit(list, [all, erase], { goal: 'Delete all of the text' })
+    assert.deepEqual([gone.text, gone.asked.length], ['', 3])
+    // A field with one line has no other lines to lose.
+    const field = await edit('eggs', [all, erase], { goal: 'Take the eggs out of the field' })
+    assert.deepEqual([field.text, field.asked.length], ['', 3])
   }
 })
 
@@ -1466,7 +1523,7 @@ test('“done” does not count right after a question about something else', as
   // The question was about the place, and nothing has been done yet.
   const { text, asked } = await edit(list, [add('milk', 1, 'coffee'), said, add('bread', 3, 'coffee', 'end')], more)
   assert.equal(text, list + '\ncoffee')
-  assert.match(asked[2], /Important: No step has changed anything yet/)
+  assert.match(asked[2], /Important: your last step has written or deleted nothing, so the request is not done yet/)
 })
 
 test('a step that has worked and comes again after another question does not end the plan', async () => {

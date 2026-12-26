@@ -599,7 +599,12 @@ function cutAt(label, isInside) {
     if (parts.at(-1)?.inside === inside) parts.at(-1).words.push(word)
     else parts.push({ inside, words: [word] })
   }
-  if (parts.length < 2) return [label]
+  if (parts.length < 2) {
+    // A copy, because each look marks its own labels, and the next one can be around another window.
+    const same = { ...label }
+    places.set(same, wordPlaces(label))
+    return [same]
+  }
   return parts.map(({ words }) => {
     const [left, right] = [words[0].left, words.at(-1).right]
     const text = words.map((o) => o.text).join(' ')
@@ -627,8 +632,7 @@ export async function readRows(frame, near, labels, signal, language, nativeImag
   const area = paperArea(part.pixels, part.size, place, zoom)
   const [first, last] = paperRows(source, area, y, zoom)
   const isInside = (x) => (x * part.size.width) / 1000 >= area.left && (x * part.size.width) / 1000 <= area.right
-  const cut = labels.flatMap((label) => cutAt(label, isInside))
-  if (cut.length > labels.length) labels = cut
+  labels = labels.flatMap((label) => cutAt(label, isInside))
   for (const label of labels) {
     const row = (label.y * height) / 1000
     label.aside = !isInside(label.x) || row < first || row > last
@@ -660,7 +664,9 @@ export async function readRows(frame, near, labels, signal, language, nativeImag
     box.y = Math.round((top * 1000 + box.y * rows) / height)
     box.height = Math.round((box.height * rows) / height)
   }
-  return lines(mergeBoxes(found, labels))
+  // Where it has read only a piece of the words, such as the bar between two links, the look at
+  // the whole screen was the better one.
+  return lines(closerBoxes(found, labels))
 }
 
 // Re-read one approved label in place, in a new frame, right before the click.

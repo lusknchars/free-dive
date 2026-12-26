@@ -483,6 +483,18 @@ test('a new line only goes above the heading of a list when the request says so'
   // Who says it twice means it.
   await check(list, [top, top], goal, 'tea\n' + list)
   await check(list, [top], 'Put tea at the top and save it', 'tea\n' + list)
+  // The top of a list is below its heading.
+  const todo = 'To do\n- iron the shirts\n- water the plants'
+  const first = add('To do', 0, '- call mom', 'start')
+  const request = 'Put a call to mom at the top of the list and save it'
+  await check(todo, [first, add('To do', 0, '- call mom', 'below')], request, todo.replace('\n', '\n- call mom\n'))
+  await check(todo, [first, first], request, '- call mom\n' + todo)
+  await check(
+    todo,
+    [add('To do', 0, 'Monday', 'start')],
+    'Put the title Monday at the top and save it',
+    'Monday\n' + todo,
+  )
 })
 
 // The reader misses letters in the colours of selected text.
