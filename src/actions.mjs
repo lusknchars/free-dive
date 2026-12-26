@@ -24,6 +24,7 @@ export const keys = new Set([
   'primary+a',
   'primary+c',
   'primary+left',
+  'primary+right',
   'primary+z',
   'primary+shift+z',
   'primary+f',
@@ -269,6 +270,7 @@ export const staysInWindow = new Set([
   'primary+a',
   'primary+c',
   'primary+left',
+  'primary+right',
 ])
 
 // A shortcut such as Ctrl+S can open a dialog a moment after the key. Wait

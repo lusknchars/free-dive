@@ -3,7 +3,22 @@
 // is left to do, and then names the step. The runner holds it to this form.
 // Somebody who only wants to be shown a place gets other rules and one answer.
 import { because, caution, describe, parseResult } from '../src/actions.mjs'
-import { emptyLine, hasMoved, isBack, isFirst, judge, lineAt, remains, spoiled, undo } from './own-check.mjs'
+import {
+  emptyLine,
+  filledWith,
+  goneToo,
+  isBack,
+  isFirst,
+  isIndented,
+  isReached,
+  judge,
+  lineAt,
+  listOf,
+  movedBy,
+  remains,
+  spoiled,
+  undo,
+} from './own-check.mjs'
 import {
   corrected,
   far,
@@ -15,9 +30,10 @@ import {
   namesToo,
   onlyOld,
   rewritten,
+  unspaced,
   without,
 } from './own-places.mjs'
-import { sameLine, seenAt, signOf, wholeRow, withoutOdd } from './own-places.mjs'
+import { goesOver, isSigned, sameLine, seenAt, signOf, wholeRow, withoutOdd } from './own-places.mjs'
 
 const text = (maxLength) => ({ type: 'string', maxLength })
 const n = { type: 'integer', minimum: 0, maximum: 1000 }
@@ -180,9 +196,14 @@ export function ownQuestion(task, { names = new Map(), whole = [], hint, guide =
   // What took several steps is one step for the model that asked for it.
   const steps = []
   for (let i = 0; i < task.history.length; i++) {
+    if (task.history[i].name === 'move') continue
     const one = whole.find((o) => o.start === i)
     const seen = one?.now ? ': FreeDive has read the text again, and ' + one.now : ''
-    const how = one?.right ? ', and that has worked' + seen : one?.taken ? ', but it went wrong, and FreeDive has taken it back' : ''
+    const how = one?.right
+      ? ', and that has worked' + seen
+      : one?.taken
+        ? ', but it went wrong, and FreeDive has taken it back'
+        : ''
     const text = one ? one.text + how : said(task.history[i], names)
     steps.push(`\n${steps.length + 1}. ${text}`)
     if (one) i = one.end - 1
@@ -212,6 +233,8 @@ const active = (a, last) =>
   /^(?:click|doubleClick)$/.test(last?.name) && Math.abs(a.x - last.x) <= 8 && Math.abs(a.y - last.y) <= 8
 
 const press = (key) => ({ name: 'key', key })
+// Steps that change nothing on the screen.
+const rests = (a) => a.name === 'wait' || a.name === 'move'
 const clean = (words) =>
   words
     .replace(/\r\n?/g, '\n')
@@ -248,8 +271,17 @@ function adding(a, last, labels, system, about) {
   const above = goesAbove(a)
   const edge = labels && (findLine(labels, a, above) ?? findLine(labels, a, above, true))
   about.label = edge?.label
-  // Whether the new line needs a dash of its own only shows when it is there.
-  const dash = edge && signOf(labels, edge.label) ? /^\s*(?:[-–—*•+]|\d{1,3}[.)])\s+/ : /^ (?=[^\p{L}\p{N}\s] )/u
+  // Whether the new line needs a dash of its own only shows when it is there. A plus or a number can
+  // belong to its words.
+  const list = edge && listOf(labels, edge.label)
+  const isAsked = /\d{1,3}[.)]/.test(a.text) && String(about.goal).includes(clean(a.text).trim())
+  const dash = !list
+    ? /^ (?=[^\p{L}\p{N}\s] )/u
+    : list === '+'
+      ? /^\s*(?:[-–—*•+]|\d{1,3}[.)])\s+/
+      : list === 'number' || !isAsked
+        ? /^\s*(?:[-–—*•]|\d{1,3}[.)])\s+/
+        : /^\s*[-–—*•]\s+/
   // One line break is only the way to the new line. A second one leaves a line empty.
   const rows = clean(a.text)
     .replace(above ? /^\n+|\n$/g : /^\n|\n+$/g, '')
@@ -265,10 +297,18 @@ function adding(a, last, labels, system, about) {
   // with the same words in another window, or it has mixed up two of them.
   if (edge && Math.abs(edge.label.y - a.y) > Math.max(60, edge.label.height * 4))
     return void (about.unclear = strayed(a, edge.label))
-  // Of a short line the model may name the edge, and the window can end right there.
-  const go = edge
-    ? [{ name: 'click', x: edge.x, y: edge.y }]
-    : [{ name: 'click', x: Math.min(1000, a.x + 15), y: a.y }, press(above ? 'home' : 'end')]
+  // Of a short line the model may name the edge, and the window can end right there. The end of a
+  // column is not the end of its line, and a line can begin with a sign that only the model has seen.
+  const known = edge && signOf(labels, edge.label)
+  const isUnseen = above && !known && isSigned(a.line)
+  // The spaces in front of a line stay with it. In a list of TextEdit they belong to the bullet.
+  const isInner = above && edge && !(known && system === 'darwin') && isIndented(labels, edge.label)
+  const isPart = !edge || isUnseen || isInner || goesOver(labels, edge.label, above)
+  const side = press(system === 'darwin' ? `primary+${above ? 'left' : 'right'}` : above ? 'home' : 'end')
+  const go = [
+    edge ? { name: 'click', x: edge.x, y: edge.y } : { name: 'click', x: Math.min(1000, a.x + 15), y: a.y },
+    ...(isPart ? [side] : []),
+  ]
   if (!above) return [...go, press('enter'), ...text]
   // On a Mac an editor corrects the word when Enter ends it, and takes the dash along that stands right
   // behind it. So there the words get an empty line first.
@@ -301,18 +341,19 @@ function changing(a, labels, system, about) {
   // A small model points beside words, too. If the request names them and they are in one line
   // only, that is the one.
   const named = !found.other && mentions(about.goal, a.old, true)
-  if (found.missed || (found.away && !about.sure && !named)) return void (about.unclear = unclear(a, found))
+  const isVague = found.vague && !(about.sure && wholeRow(labels, found))
+  if (found.missed || isVague || (found.away && !about.sure && !named)) return void (about.unclear = unclear(a, found))
   Object.assign(about, { label: found.label, did: { ...a, found } })
   // What the reader has torn apart only changes as a whole.
   if (found.torn) [old, words] = [[a.old.trim()], [clean(a.new).trim()]]
   // The person can see what goes away before the step that does it.
-  const review = words[0]
-    ? `把“${shorter(a.old)}”改成“${shorter(clean(a.new))}”`
-    : `删除“${shorter(a.old)}”`
+  const review = words[0] ? `把“${shorter(a.old)}”改成“${shorter(clean(a.new))}”` : `删除“${shorter(a.old)}”`
   const over = (all) => all.map((o, i) => (i ? o : { ...o, review }))
   const at = (x) => ({ x: Math.round(x), y: found.y })
-  if (found.inside && system === 'win32') {
-    // There a double click can take everything up to the next space.
+  // A script without spaces: only the app knows which signs a double click takes.
+  const solid = unspaced.test(a.old)
+  if (found.inside && (system === 'win32' || solid)) {
+    // On Windows a double click can take everything up to the next space.
     const whole = found.words[0].text
     return void (about.unclear = `"${brief(a.old, 80)}" is only a part of "${brief(whole, 120)}" there, so nothing was changed yet. Use change again: old is all of that, exactly as it is on the picture, new is all of it with the new words.`)
   }
@@ -329,6 +370,7 @@ function changing(a, labels, system, about) {
   if (!from) {
     // Words are only added, behind the last one that stays or in front of the first one.
     const last = found.words[start - 1]
+    about.adds = true
     return last
       ? [{ name: 'click', ...at(last.right) }, ...typing(' ' + to)]
       : [{ name: 'click', ...at(found.words[0].left) }, ...typing(to + ' ')]
@@ -341,9 +383,16 @@ function changing(a, labels, system, about) {
     about.did.row = row
     const next = found.words[start + left.length] ?? found.after
     const former = found.words[start - 1] ?? (row ? undefined : found.before)
+    const mark = row && (found.dash ?? found.label.mark)
+    // If only the model has seen a sign, nobody knows its place. The way back from the last word ends
+    // where the line begins, however far the pointer goes.
+    const isUnseen = row && !mark && about.signed && !isSigned(found.label.text)
+    const letter = found.label.width / found.label.text.length
     const [x, x2] = next
       ? [first.left, next.left]
-      : [former?.right ?? ((row && (found.dash ?? found.label.mark)) || first).left, last.right]
+      : isUnseen
+        ? [last.right, Math.max(0, first.left - 5 * letter)]
+        : [former?.right ?? (mark || first).left, last.right]
     return [
       { name: 'drag', ...at(x), x2: Math.round(x2), y2: found.y, review },
       ...over([press('backspace')]),
@@ -360,7 +409,7 @@ function changing(a, labels, system, about) {
   // A double click takes one word without its signs. On Windows it depends on the app: it can
   // take the space behind it or a comma, too. So there, and for everything else, the pointer
   // goes from one edge to the other, and the signs are typed again.
-  if (left.length === 1 && !sign.test(from) && system !== 'win32')
+  if (left.length === 1 && !sign.test(from) && !solid && system !== 'win32')
     return [{ name: 'doubleClick', ...at((first.left + last.right) / 2) }, ...over(typing(to))]
   const drag = { name: 'drag', ...at(first.left), x2: Math.round(last.right), y2: found.y, review }
   return [drag, ...over(typing(front + to + back))]
@@ -384,7 +433,8 @@ const repeats = (did, a) =>
 // Words that are not there any more, because they were changed or deleted before.
 const gone = (did, a) =>
   a.name === 'change' && did.name === 'change' && sameLine(did.old, a.old) && sameLine(did.new, a.new)
-const isSame = (did, a) => gone(did, a) || (did.name === 'newLine' && a.name === 'newLine' && sameLine(did.text, a.text))
+const isSame = (did, a) =>
+  gone(did, a) || (did.name === 'newLine' && a.name === 'newLine' && sameLine(did.text, a.text))
 // The same words can stand in another row, too. The same answer once more does not mean those,
 // unless it points to them. The row below a deleted one has come up to its place.
 const elsewhere = ({ did }, a, found) =>
@@ -402,7 +452,9 @@ function near(labels, { x, y }) {
     .sort((a, b) => from(a) - from(b))
     .slice(0, 3)
     .sort((a, b) => a.y - b.y)
-  return lines.length ? ` These lines are near that place: ${lines.map((o) => `"${brief(o.text, 80)}"`).join(', ')}.` : ''
+  return lines.length
+    ? ` These lines are near that place: ${lines.map((o) => `"${brief(o.text, 80)}"`).join(', ')}.`
+    : ''
 }
 const missing = {
   newLine: (a, labels) =>
@@ -416,14 +468,23 @@ const whole = 'primary+a has just selected a whole text of several lines. '
 const kept =
   whole +
   'Writing now would delete all of it, so nothing was written. Use newLine or change if it must stay. Only use write again if all of it has to go.'
+const emptied =
+  'write with replace true and no words deletes all of the text there, so nothing was done. To delete one line or some words, use change: old is what has to go, new is empty. Only use write again if all of it has to go.'
 const uncut =
   whole +
   'Pressing delete now would delete all of it, so nothing was deleted. To delete one line or some words, use change: old is what has to go, new is empty.'
 const rewrites = (lost) =>
   'write with replace true writes over the whole text, so nothing was written. ' +
-  (lost.length ? `These lines would be lost: ${lost.slice(0, 4).map((line) => `"${brief(line, 60)}"`).join(', ')}. ` : '') +
+  (lost.length
+    ? `These lines would be lost: ${lost
+        .slice(0, 4)
+        .map((line) => `"${brief(line, 60)}"`)
+        .join(', ')}. `
+    : '') +
   'To correct one line or take it out, use change with that whole line as old. For a new line, use newLine.'
-const everything = /\b(?:all|only|just|except|but|whole|entire|everything|empty|clear|rewrite)\b|全部|所有|只|整|清空|重写/i
+// “Only change the milk” means one line, and “leave only the milk” means all the others.
+const everything =
+  /\b(?:(?:only|just)(?!\s+(?:change|replace|correct|fix|edit|rename|swap|add|put|insert|append|delete|remove|take|cross|update)\b)|all|except|but|whole|entire|everything|empty|clear|rewrite)\b|全部|所有|只(?![改把加删换替])|整|清空|重写/i
 const swapped = /\b(?:replace|instead)\b|替换/i
 // What these keys do to a selected text, a small model likes to forget.
 const erases = /^(?:delete|backspace|enter|space|tab)$/
@@ -453,6 +514,23 @@ async function wordsAt(task, a, find, weak) {
   return labels
 }
 
+// Some Windows computers paint the pointer into the picture. Where FreeDive has clicked last, it can
+// hide letters or a whole row. Then it goes to the right, to the first place without words.
+async function outOfTheWay({ history, platform, words }, a) {
+  if ((platform ?? process.platform) !== 'win32' || !a) return []
+  const last = history.findLast((o) => o.x != null)
+  const [x, y] = [last?.x2 ?? last?.x, last?.y2 ?? last?.y]
+  if (!last || last.name === 'move' || x > 980 || Math.abs(y - a.y) > 60) return []
+  const labels = (await words?.({ x: a.x, y: a.y }).catch(() => null)) ?? []
+  const near = labels
+    .filter((o) => Math.abs(o.y - y) < 60)
+    .map((o) => [o.x - o.width / 2, o.x + o.width / 2])
+    .sort((o, other) => o[0] - other[0])
+  const free = near.reduce((to, [left, right]) => (left < to + 15 && right > to - 15 ? right + 20 : to), x)
+  // Without any words here it may stand on a row that nobody could read. At the edge it hides nothing.
+  return [{ name: 'move', x: Math.min(998, Math.round(free === x ? x + 150 : free)), y }]
+}
+
 // FreeDive's steps for one answer, or nothing if its place is not on the screen.
 async function steps({ action: a }, last, task, note, about) {
   const system = (about.system = task.platform ?? process.platform)
@@ -471,19 +549,13 @@ async function steps({ action: a }, last, task, note, about) {
     case 'change': {
       const find = (how) => (labels) => how(labels, withoutOdd(labels, a))
       about.before = (await wordsAt(task, a, find(findWords), find(findApart))) ?? []
+      about.signed = isSigned(a.old)
       Object.assign(a, withoutOdd(about.before, a))
       const all = changing(a, about.before, system, about)
-      const [first] = all ?? []
       // A drag would move a text that is selected, and what was selected before does not look
       // like a new selection. After an undo it can be the words that are back.
-      if (/^(?:drag|doubleClick)$/.test(first?.name)) {
-        if (/^(?:drag|doubleClick)$/.test(last?.name) || last?.key === 'primary+z') return [press('right'), ...all]
-        // After a whole text that key would go to its end. The click goes into the middle: the
-        // cursor can blink behind the words, and that looks like a change.
-        if (last?.key === 'primary+a' && first.name === 'drag')
-          return [{ name: 'click', x: Math.round((first.x + first.x2) / 2), y: first.y2 }, ...all]
-      }
-      return all
+      const isSelected = /^(?:drag|doubleClick)$/.test(last?.name) || last?.key === 'primary+z'
+      return isSelected && /^(?:drag|doubleClick)$/.test(all?.[0]?.name) ? [press('right'), ...all] : all
     }
     case 'scroll':
       return [{ name: 'scroll', x: a.x, y: a.y, dy: a.direction === 'down' ? 600 : -600 }]
@@ -499,6 +571,13 @@ async function steps({ action: a }, last, task, note, about) {
 // and which steps belong together.
 const notes = new WeakMap()
 
+// Requests that can mean the first place in a text.
+const ahead =
+  /\b(?:first|top|start|begin\w*|above|before|over|ahead|head\w*|titled?|front|up)\b|第一|最前|开头|上面|前面|之前|顶|首|标题/i
+const onTop = ({ text }, label) =>
+  `"${brief(clean(text).trim(), 80)}" would be the first line of that text, above "${brief(label.text, 80)}", and the request does not say so. Nothing was written yet. ` +
+  'One more line for a list or a text goes to its end: use newLine with where "end" and its last line. If it has to be the first line, like a title, give the same answer again.'
+
 // The next step of a text that is under way, or a word for the model that looks again.
 // If the step before it did not happen as planned, the rest is forgotten.
 async function goOn(note, task) {
@@ -508,7 +587,14 @@ async function goOn(note, task) {
   note.after = note.doing = null
   const last = history.at(-1)
   if (!after || history.length !== after.steps || describe(last) !== after.last) return {}
-  if (!left.length) {
+  const isLast = left[0]?.review === emptyLine && doing?.label
+  const filled = isLast && filledWith(doing, await task.words?.(doing.label).catch(() => null))
+  if (filled === 'old' && last.name !== 'wait') {
+    // The picture can be older than the step.
+    note.doing = doing
+    return { next: remember(note, history, [{ name: 'wait', ms: 1000 }, ...left]) }
+  }
+  if (!left.length || filled) {
     if (doing) note.whole.push({ ...doing, end: history.length })
     note.moved = false
     return {}
@@ -529,8 +615,9 @@ async function goOn(note, task) {
     // The same answer once more, with the places that the words have now.
     if (words && doing?.label && !note.moved) {
       const seen = await task.words?.({ x: doing.label.x, y: last.y }).catch(() => null)
-      note.moved = hasMoved(doing, seen)
-      if (note.moved) return { redo: { action: doing.did } }
+      const by = movedBy(doing, seen)
+      note.moved = by !== undefined
+      if (note.moved) return { redo: { action: { ...doing.did, y: doing.did.y + by } } }
     }
   }
   note.doing = doing
@@ -547,17 +634,21 @@ function remember(note, history, all) {
 }
 
 // New words that went into another line are taken back, and the model hears of it. So are those
-// that stand in a row of their own, but at a wrong place: then the caller has the `words`.
-async function takeBack(note, task, words) {
+// that stand in a row of their own, but at a wrong place: then the caller has the `words`. Words that
+// belong into a line only go when the caller knows that this line is not right.
+async function takeBack(note, task, { words, old, wrong } = {}) {
   const one = note.typed
   const { history } = task
   const since = one ? history.slice(one.steps) : []
   if (!since.some((a) => a.name === 'type')) return {}
+  const adds = one.did.name === 'change'
+  if (adds && !wrong && !one.words) return {}
   const whole = note.whole.at(-1)?.did === one.did ? note.whole.at(-1) : undefined
   const seen = await task.words?.({ x: one.x, y: one.y }, !!(one.late || whole?.late)).catch(() => null)
   const now = () => spoiled(one, seen) ?? (one.words && remains(one, seen))
-  const found = words ? { words, now: words } : seen && now()
+  const found = words ? { words, now: words, gone: old } : seen && now()
   if (!found && !one.words) return {}
+  if (adds && !one.words && isReached(one, [{ text: found.now }])) return {}
   if (found) Object.assign(one, one.words ? { now: found.now } : found)
   // An editor may take them back word by word, and then the line break.
   const most = since.filter((a) => a.key === 'enter').length + one.typed.join(' ').split(/\s+/).length + 1
@@ -567,7 +658,7 @@ async function takeBack(note, task, words) {
   const there = !!seen && (!line || isBack(one.before, seen, line))
   if (!found && !there && !one.late) {
     one.late = true
-    return { next: [{ name: 'wait', ms: 700 }] }
+    return { next: [...(await outOfTheWay(task, one)), { name: 'wait', ms: 700 }] }
   }
   note.typed = null
   if (found && line) note.spoiled = one
@@ -575,29 +666,41 @@ async function takeBack(note, task, words) {
   if (note.backs > 2) throw Error(found ? misplaced : returned)
   // Another editor takes back all that was typed since the last click, also in the step before.
   const former = note.whole.at(whole ? -2 : -1)
-  const gone = !found && former?.right && !history.slice(former.end, one.steps).some(edits) && (await compared(former, task)).wrong
+  const gone =
+    !found && former?.right && !history.slice(former.end, one.steps).some(edits) && (await compared(former, task)).wrong
   if (gone) Object.assign((note.redo = former), { right: false, wrong: gone, taken: true })
-  const rest = gone ? doAgain(former) : there ? '' : ` If the line "${brief(line, 80)}" is not there any more, add it again first.`
-  const hint = found ? (line ? wentInto : stillAstray)(one) : (one.glued ? wentBehind : wentAstray)(one) + rest
+  const other =
+    !found && !gone && (await task.words?.({ x: one.x, y: one.y }, !(one.late || whole?.late)).catch(() => null))
+  const more = other && goneToo(one, [seen, other])
+  if (more) note.lost = { ...one, line: more }
+  const rest = gone
+    ? doAgain(former)
+    : more
+      ? ' ' + wentToo(note.lost)
+      : there
+        ? ''
+        : ` If the line "${brief(line, 80)}" is not there any more, add it again first.`
+  const hint = found ? (line ? wentInto : stillAstray)(one) : (one.glued && !adds ? wentBehind : wentAstray)(one) + rest
   if (whole) Object.assign(whole, { seen: true, wrong: hint, taken: !found, end: history.length })
   else if (!found) note.back = { steps: history.length, hint }
   return { hint }
 }
 const doAgain = ({ text }) => ` The step before it is gone, too, so do that again first: you had ${text}.`
+const wentToo = ({ line }) => `The line "${brief(line, 80)}" is not there any more, too, so add it again first.`
 const wentAstray = ({ words, line, did }) =>
-  `"${brief(words, 80)}" went ${line ? `into the line "${brief(line, 80)}"` : 'to another place'}, because the click next to "${brief(did.line, 80)}" has not worked. FreeDive has taken it back, so it is not there yet. Do that step once more.`
+  `"${brief(words, 80)}" went ${line ? `into the line "${brief(line, 80)}"` : 'to another place'}, because the click next to "${brief(did.line ?? did.old, 80)}" has not worked. FreeDive has taken it back, so it is not there yet. Do that step once more.`
 const stillAstray = ({ words, did }) =>
   `"${brief(words, 80)}" is there now, but not next to "${brief(did.line, 80)}". Take it out there with change (new is empty), and then do that step once more.`
 const wentBehind = ({ words, line }) =>
   `"${brief(words, 80)}" went right behind the words of the line "${brief(line, 80)}", so FreeDive has taken it back. For a new line use newLine: line is the one that it has to go next to. If it belongs into that line, use change: old is that line, new is the whole line with it.`
 const wentInto = ({ words, line, now }) =>
   `"${brief(words, 80)}" went into the line "${brief(line, 80)}", and there it is "${brief(now, 160)}" now. Use change to put it right: old is that line as it is now, new is the line as it was.`
-// Nothing is done or saved as long as that line is not as it was before.
-async function isSpoiled(note, task) {
-  const one = note.spoiled
+// Nothing is done or saved as long as such a line is not as it was before.
+async function isStill(note, kind, task) {
+  const one = note[kind]
   const seen = one && (await task.words?.({ x: one.x, y: one.y }).catch(() => null))
-  if (seen && isBack(one.before, seen, one.line)) note.spoiled = null
-  return !!note.spoiled
+  if (seen && isBack(one.before, seen, one.line)) note[kind] = null
+  return !!note[kind]
 }
 
 // What the text reader finds after a whole change. If something is not right at first, the
@@ -612,23 +715,31 @@ async function lookAgain(note, task) {
   one.repair = null
   // The waits and the small repairs in between belong to it.
   one.end = history.length
-  const { mend, uncover, wrong, unsure, now, done, shown, last, astray } = await compared(one, task)
+  const { mend, uncover, wrong, unsure, now, done, shown, last, astray, gone } = await compared(one, task)
   if (uncover) {
     one.uncovered = true
     return { next: remember(note, history, uncover) }
   }
-  if (!mend && !wrong) Object.assign(one, { seen: true, right: !unsure, now })
+  const isBad = mend || wrong || unsure
+  const away = isBad && !one.late ? await outOfTheWay(task, one.label) : []
+  if (!mend && !wrong && !away.length) Object.assign(one, { seen: true, right: !unsure, now })
   else if (!one.late) {
     one.late = true
-    return { next: [{ name: 'wait', ms: 700 }] }
+    return { next: [...away, { name: 'wait', ms: 700 }] }
   } else if (wrong) {
-    const back = astray && note.typed ? await takeBack(note, task, astray) : {}
+    const isMine = note.typed && (astray || one.did.name === 'change')
+    const back = isMine ? await takeBack(note, task, { words: astray, old: gone, wrong }) : {}
     if (back.next || back.hint) return back
     Object.assign(one, { seen: true, wrong, done })
   } else if (one.mends >= (one.did.name === 'change' ? 3 : 1) || (one.tries = (one.tries ?? 0) + 1) > 5)
     Object.assign(one, { seen: true, right: true })
   else {
-    Object.assign(one, { late: false, shown, closed: last, repair: { steps: history.length, step: describe(mend.at(-1)) } })
+    Object.assign(one, {
+      late: false,
+      shown,
+      closed: last,
+      repair: { steps: history.length, step: describe(mend.at(-1)) },
+    })
     return { next: remember(note, history, mend) }
   }
   return { hint: one.wrong }
@@ -654,6 +765,8 @@ const doubt = '做完了，但屏幕上读不到结果，请检查'
 const misplaced = '有文字写进了别的行，请检查'
 const returned = '文字总是写进别的行，已撤回'
 const overAll = '它想重写整段文字，为避免丢字已停下'
+const unfound = '屏幕上找不到要改的文字，什么都没有改'
+const partly = '有些文字在屏幕上找不到，那里没有改'
 
 // Two mistakes of a small model that cost text. It misreads small letters and takes back what
 // was right. And after it has deleted what the request names, it goes on with the next line.
@@ -661,6 +774,12 @@ const undoes = /\b(?:undo|revert|(?:take|put|bring|change) (?:it|that|this|them)
 const several =
   /\b(?:two|three|four|five|six|seven|eight|nine|ten|\d+|both|all|each|every|every(?:thing|one)|lines|rows|items|entries|words|rest|others?)\b/i
 const removes = (a) => a.name === 'change' && !/[\p{L}\p{N}]/u.test(clean(a.new))
+// How many of its own steps are still there. An editor takes them back word by word, or more at once.
+const mine = (history) =>
+  history.reduce((n, a) => {
+    if (a.key === 'primary+z') return Math.max(0, n - 1)
+    return n + (a.name === 'type' ? a.text.trim().split(/\s+/).length : edits(a) ? 1 : 0)
+  }, 0)
 function tooMuch(note, { goal, history }, a) {
   const one = note.whole.at(-1)
   if (a.key === 'primary+z' && one?.right && !undoes.test(goal) && !history.slice(one.end).some(edits))
@@ -668,6 +787,7 @@ function tooMuch(note, { goal, history }, a) {
       stop: true,
       hint: `you have already ${one.text}. FreeDive has read the text again, and ${one.now ?? 'that has worked.'} So do not take it back. Go on with what is left, or use done.`,
     }
+  if (a.key === 'primary+z' && !undoes.test(goal) && !mine(history)) return { hint: notMine }
   const before = removes(a) && note.whole.findLast((o) => o.right && removes(o.did))
   if (!before || sameLine(a.old, before.did.old) || namesToo(goal, a.old, before.did.old) !== false) return
   const [named, more] = [mentions(goal, before.did.old), several.test(goal)]
@@ -678,29 +798,69 @@ function tooMuch(note, { goal, history }, a) {
     }
 }
 
-// The model says that it is done. Is it? The answer is what is still open.
-async function open(note, task) {
-  const { goal, history } = task
+// What is not right yet, in words for the model.
+async function amiss(note, task) {
+  if (await isStill(note, 'spoiled', task)) return wentInto(note.spoiled)
+  const { history } = task
   const one = note.whole.at(-1)
   const since = one ? history.slice(one.end) : []
   // It can have taken back what was right, or repaired what was not.
   if (one?.wrong || since.some((a) => a.key === 'primary+z')) {
     const { wrong, now } = await compared(one, task)
     Object.assign(one, { right: !wrong, wrong, now })
-    if (wrong) return { hint: wrong }
+    if (wrong) return wrong
   }
-  if (typeof goal !== 'string' || asks.test(goal)) return {}
-  if (await isSpoiled(note, task)) return { hint: wentInto(note.spoiled) }
-  if (note.back && !history.slice(note.back.steps).some(edits)) return { hint: note.back.hint }
+  // Another step does not put right what went wrong before it, unless it is the same or in the same row.
+  const isNextTo = (o, other) => o.label && Math.abs(other.label?.y - o.label.y) < o.label.height
+  const isMended = (o) => (other) =>
+    other.end > o.end && other.right && (isSame(o.did, other.did) || isNextTo(o, other))
+  for (const o of note.whole.slice(0, -1).filter(({ wrong }) => wrong)) {
+    const seen = !note.whole.some(isMended(o)) && (await task.words?.(o.label ?? o.did).catch(() => null))
+    if (seen && !isReached(o, seen)) return o.wrong
+  }
+  if (await isStill(note, 'lost', task)) return wentToo(note.lost)
+  if (note.back && !history.slice(note.back.steps).some(edits)) return note.back.hint
   const isRedone = (o) => o !== note.redo && !o.taken && o.end > note.redo.end && isSame(note.redo.did, o.did)
-  if (note.redo && !note.whole.some(isRedone)) return { hint: doAgain(note.redo).trim() }
+  if (note.redo && !note.whole.some(isRedone)) return doAgain(note.redo).trim()
+}
+
+const stillOpen = ({ did }) =>
+  `"${brief(did.old ?? did.line, 80)}" was not found on the picture before, so that step is not done yet. Copy only words that are there, exactly as they are on the picture.`
+// Whether a step is still to do because its words or its line were not found. The model can also have
+// made up a step that nobody has asked for, after others that have worked.
+async function isOpen({ missed }, task) {
+  const { goal, history } = task
+  if (!missed || history.slice(missed.steps).some(edits)) return false
+  const { did } = missed
+  const words = clean(did.new ?? did.text ?? '')
+  const seen = letters(words) && (await task.words?.(did).catch(() => null))
+  if (seen && isReached({ did: { ...did, ...(did.old ? { new: words } : { text: words }) } }, seen)) return false
+  return !history.some(edits) || mentions(goal, did.old ?? words)
+}
+
+// The same step for words that begin with a space or a line break: they belong behind that line.
+function goesOn({ x, y, text }, line) {
+  const words = clean(text)
+  if (/^\s*\n/.test(words)) return { name: 'newLine', where: 'below', line, x, y, text: words.trim() }
+  return { name: 'change', old: line, new: line + ' ' + words.trim(), x, y }
+}
+
+// The model says that it is done. Is it? The answer is what is still open.
+async function open(note, task) {
+  const { goal, history } = task
+  const wrong = await amiss(note, task)
+  if (wrong) return { hint: wrong }
+  if (typeof goal !== 'string' || asks.test(goal)) return {}
+  if (await isOpen(note, task)) return { hint: stillOpen(note.missed), unfound: true }
   const only = savesIt.test(goal) && !/^\s*(?:(?:please|then)\s+)?save\b|^\s*保存/i.test(goal)
-  if (!history.some((a) => a.name !== 'wait' && !(only && a.key === 'primary+s'))) return { hint: idle, once: true }
+  if (!history.some((a) => !rests(a) && !(only && a.key === 'primary+s'))) return { hint: idle, once: true }
   const saved = history.findLastIndex(
     (a) => a.key === 'primary+s' || (a.name === 'click' && /\bsave\b|保存/i.test(note.names.get(place(a)) ?? '')),
   )
   return savesIt.test(goal) && (saved < 0 || saved < history.findLastIndex(edits)) ? { next: [press('primary+s')] } : {}
 }
+const notMine =
+  'nothing that you have done is left to take back. This key would take away what the person has written. Only use it again if the request asks for that.'
 const idle =
   'No step has changed anything yet. Only use done if the picture already shows everything that the request asks for, in the window where it belongs.'
 const bare =
@@ -735,18 +895,27 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
     return more.next
   }
   note.typed = null
+  // An answer that counts again, now that nothing is in front of its words.
+  const anew = note.anew?.steps === task.history.length ? note.anew.answer : undefined
+  note.anew = null
+  if (anew) task.sameRound?.()
 
   const guide = task.config.guide || (typeof task.goal === 'string' && asksPlace(task.goal))
-  const last = task.history.findLast((a) => a.name !== 'wait')
+  const last = task.history.findLast((a) => !rests(a))
   // As long as the whole text is selected the warning counts, also for a second look
   // because the screen has changed.
   if (note.warned?.steps !== task.history.lastIndexOf(last) + 1) note.warned = null
   let hint = more.hint ?? note.warned?.hint
   // Whether the model has already heard that its words or its line are not there.
   let missed = false
+  // Whether it has heard that nobody has asked for the first place in a text.
+  let told = false
+  // Whether it wanted to delete a whole text, and nothing is selected.
+  let refused = false
+  const nowhere = () => Error(task.history.some(edits) ? partly : unfound)
   for (let again = false; ; again = true) {
     const question = () => ownQuestion(task, { ...note, hint, guide })
-    const answer = (!again && more.redo) || (await ask(provider, guide, image, question(), signal, send))
+    const answer = (!again && (more.redo ?? anew)) || (await ask(provider, guide, image, question(), signal, send))
     if (guide) return parseResult(JSON.stringify({ actions: shown(answer) }), task.controls)
     // The whole text once more, to correct one line of it: then only this line changes.
     let old
@@ -765,10 +934,22 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
       else if (line && !again && !note.warned) {
         hint = rewrites(line.lost)
         continue
+      } else if (some && labels?.length > 1 && !again && !note.warned && !words.trim()) {
+        // With no words all of the text goes, and a small model means one line by that.
+        hint = emptied
+        refused = true
+        continue
       }
       // The request means one line, so the others must not go away with it.
       if (some && line?.named && line.lost.length) throw Error(overAll)
       old = some && labels && !line?.name && !swapped.test(task.goal) && onlyOld(labels, words)
+    }
+    // Text that goes on behind a line, but the model points into the middle of its words.
+    if (answer.action.name === 'write' && !answer.action.replace && /^\s+\S/.test(clean(answer.action.text))) {
+      const labels = await task.words?.(answer.action).catch(() => null)
+      signal?.throwIfAborted()
+      const line = labels && lineAt(labels, answer.action)
+      if (line) answer.action = goesOn(answer.action, line)
     }
     const { action } = answer
     if (action?.what) note.names.set(place(action), brief(action.what, 60))
@@ -778,19 +959,21 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
       signal?.throwIfAborted()
       if (left.next) return remember(note, task.history, left.next)
       if (left.hint && !(again && left.once)) {
+        if (left.unfound && (again || hint === left.hint)) throw nowhere()
         if (again || hint === left.hint) throw Error(note.spoiled ? misplaced : doubt)
         hint = left.hint
         continue
       }
     }
     // After a click there is nothing to delete but one letter, or a thing like a picture.
-    if (!again && last?.name === 'click' && /^(?:delete|backspace)$/.test(action.key)) {
+    if ((refused || (!again && last?.name === 'click')) && /^(?:delete|backspace)$/.test(action.key)) {
+      if (hint === bare) throw nowhere()
       hint = bare
       continue
     }
-    const isKept = !(action.key === 'primary+s' && (await isSpoiled(note, task)))
+    const wrong = action.key === 'primary+s' && (await amiss(note, task))
     signal?.throwIfAborted()
-    const extra = isKept ? tooMuch(note, task, action) : { stop: true, hint: wentInto(note.spoiled) }
+    const extra = wrong ? { stop: true, hint: wrong } : tooMuch(note, task, action)
     if (extra && (extra.stop || !again)) {
       const left = again ? await open(note, task) : {}
       signal?.throwIfAborted()
@@ -807,8 +990,24 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
     const empties = erases.test(action.key) || (action.replace && (old || !clean(action.text).trim()))
     const lost = note.warned && empties
     const about = { sure: again, goal: task.goal }
+    const isText = /^(?:newLine|change)$/.test(action.name) && !twice && answer !== anew
+    const same = { ...answer, action: { ...action } }
+    const clear = (all) => {
+      note.anew = { answer: same, steps: task.history.length + all.length }
+      return parseResult(JSON.stringify({ actions: remember(note, task.history, all) }), task.controls)
+    }
+    // The reader misses letters in the colours of a text that is all selected. A click into it takes
+    // them away. The key for that would go to the end of the text, and a long text would scroll.
+    if (isText && last?.key === 'primary+a') {
+      const click = task.history.findLast((a) => a.name === 'click') ?? action
+      const at = { name: 'click', x: click.x, y: click.y }
+      // Right after it another click at this place would be a double click.
+      return clear([at, ...(await outOfTheWay({ ...task, history: [at] }, at)), { name: 'wait', ms: 600 }])
+    }
     const all = !twice && !lost && (await steps(answer, last, task, note, about))
     signal?.throwIfAborted()
+    const away = isText && !all ? await outOfTheWay(task, action) : []
+    if (away.length) return clear(away)
     const other = all && about.did && worked.find((o) => elsewhere(o, action, about.did.found))
     if (all && !other) {
       if (!again && more.redo) all.find((a) => /^(?:drag|doubleClick)$/.test(a.name))[because] = '文字移动了，再选一次'
@@ -821,25 +1020,34 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
         hint = into(line, action)
         continue
       }
+      // “Put tea on the list” does not mean the place above its heading.
+      const isAhead = action.name === 'newLine' && goesAbove(action) && about.label && isFirst(labels, about.label)
+      if (isAhead && !told && !ahead.test(task.goal)) {
+        told = true
+        hint = onTop(action, about.label)
+        continue
+      }
       const text = together[action.name]?.(action)
       const typed = all.filter((a) => a.name === 'type').map((a) => a.text)
       const start = task.history.length
       if (text) note.doing = { start, text, did: action, typed, ...about }
-      if (labels && (isWord || action.name === 'newLine')) {
+      if (labels && (isWord || about.adds || action.name === 'newLine')) {
         const { x, y } = about.label ?? action
-        note.typed = { before: labels, typed, x, y, label: about.label, steps: start, glued: isWord, did: action }
+        const glued = isWord || about.adds
+        note.typed = { before: labels, typed, x, y, label: about.label, steps: start, glued, did: about.did ?? action }
       }
       const plan = parseResult(JSON.stringify({ actions: remember(note, task.history, all) }), task.controls)
       // In a table new text takes the place of what is in the cell. So where words are, or where
       // nobody can tell, FreeDive asks, also if the person only wants questions for risky steps.
       if (task.config.onlyRisky && action.name === 'write' && plan.at(-1).name === 'type')
         if (!labels || seenAt(labels, action)) plan.at(-1)[caution] = 'over'
+      if (action.key === 'primary+z' && !undoes.test(task.goal) && !mine(task.history)) plan.at(-1)[caution] = 'over'
       return plan
     }
     if (!other) twice ??= worked.find(({ did }) => gone(did, action))
     const known = twice || other
     // After a hint about something else, the model may look for its words once more.
-    if (missed && !known) throw Error('屏幕上找不到要改的文字，什么都没有改')
+    if (missed && !known) throw nowhere()
     if (again && known) {
       // It only repeats what has worked. Then the rest is to save it, or nobody knows what is left.
       const left = await open(note, task)
@@ -855,6 +1063,7 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
           ? `you have already ${twice.text}. That has worked, so do not do it again and do not take it back. Go on with what is left, or use done.`
           : (about.unclear ?? missing[action.name](action, about.before))
     missed ||= !known
+    if (!known) note.missed = { did: action, steps: task.history.length }
   }
 }
 

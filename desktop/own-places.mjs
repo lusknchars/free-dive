@@ -70,13 +70,16 @@ const nearest = (all, place, limit) =>
 // The labels that stand on the same paper as this one.
 export const around = (labels, label) => labels.filter((o) => !o.aside === !label.aside)
 
+// Text from right to left begins at its other end, and nobody has tried that. So it is not changed.
+const isTurned = ({ text }) => /[\p{Script=Hebrew}\p{Script=Arabic}]/u.test(text)
+
 // Where a line ends, or where it begins if something has to go above it. A long line
 // fills several rows: its end is in the last one.
 export function findLine(labels, { line, x, y }, above, near) {
   const want = letters(line)
   const all = labels.flatMap((label) => {
     const words = wordPlaces(label)
-    if (!words.length) return []
+    if (!words.length || isTurned(label)) return []
     const row = letters(words.map((o) => o.text).join(''))
     const size = Math.min(row.length, want.length)
     const piece = (text) => (above ? text.slice(0, size) : text.slice(-size))
@@ -88,14 +91,15 @@ export function findLine(labels, { line, x, y }, above, near) {
   })
   // Of very small letters half can be wrong, as in "- eus" for "- eggs". Then the row at the
   // model's place counts, and nothing gets lost when a new line goes next to another one.
-  const here = ({ label }) =>
-    Math.abs(label.y - y) * 2 <= label.height && Math.abs(label.x - x) * 2 <= label.width + 60
+  const here = ({ label }) => Math.abs(label.y - y) * 2 <= label.height && Math.abs(label.x - x) * 2 <= label.width + 60
   const found = want && nearest(near ? all.filter(here) : all, { x, y }, near ? 0.6 : 0.3)
   return found && { x: Math.round(found.edge), y: found.y, label: found.label }
 }
 
 // In front of a line of a list stands a sign or a number.
 export const isDash = (text) => /^(?:[^\p{L}\p{N}]|\d{1,3}[.)])$/u.test(text)
+// Such a sign has another meaning in front of a line: "# Settings" is a heading or a remark.
+export const isOdd = (text) => /^[#$%&@/\\{}()[\]<>|"';:!?^]$/.test(text)
 const sameRow = (a, b) => Math.abs(a.y - b.y) * 2 < b.height
 
 // Of small letters the reader takes this sign for a label of its own.
@@ -128,6 +132,15 @@ export function ownSign(labels, label) {
   return one && !isDash(one.text) ? dashApart(around(labels, label), label) : undefined
 }
 
+// Whether the row goes on behind this label, or begins in front of it, as with columns.
+export const goesOver = (labels, label, above) =>
+  around(labels, label).some(
+    (o) => sameRow(o, label) && (above ? o.x < label.x && !dashApart(labels, label) : o.x > label.x),
+  )
+
+// A line that begins with a dash, a number or the like.
+export const isSigned = (line) => /^\s*(?:[^\p{L}\p{N}\s]|\d{1,3}[.)])\s/u.test(line)
+
 // The same. If the reader has missed it, one of another line of that list tells the place.
 export const signOf = (labels, label) => ownSign(labels, label) ?? missedDash(around(labels, label), label)
 
@@ -136,7 +149,13 @@ export const signOf = (labels, label) => ownSign(labels, label) ?? missedDash(ar
 const small =
   /^(?:an?|and|are|at|be|by|can|do|for|from|has|have|her|his|i|in|is|it|its|me|my|no|not|of|off|on|or|our|out|please|save|so|that|the|their|them|then|there|this|to|was|we|with|you|your)$/
 export const unspaced = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u
-const parts = (text) => (text.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((o) => !small.test(o))
+const parts = (text) =>
+  (
+    text
+      .normalize('NFKC')
+      .toLowerCase()
+      .match(/[\p{L}\p{N}]+/gu) ?? []
+  ).filter((o) => !small.test(o))
 // "onion" and "onions" are the same thing.
 const more = (a, b) => a === b || (Math.min(a.length, b.length) > 3 && a.slice(0, -1) === b.slice(0, a.length - 1))
 const same = (a, b) => more(a, b) || more(b, a)
@@ -158,7 +177,11 @@ export function namesToo(goal, words, gone) {
 }
 // The request without the words of the lines that have changed already.
 export const without = (goal, lines) =>
-  lines.length ? parts(goal).filter((word) => !lines.some((line) => parts(line).some((o) => same(o, word)))).join(' ') : goal
+  lines.length
+    ? parts(goal)
+        .filter((word) => !lines.some((line) => parts(line).some((o) => same(o, word))))
+        .join(' ')
+    : goal
 
 // A small model likes to write a whole text once more to correct one line of it. What it forgets
 // would be lost. So this says which line it means: the one that differs, if the request names it.
@@ -294,6 +317,7 @@ export function findWords(labels, { old, x, y }) {
   const solid = name.replaceAll(' ', '')
   const digits = (text) => text.replace(/\D/g, '')
   const all = labels.flatMap((label) => {
+    if (isTurned(label)) return []
     const words = wordsOf(label)
     const dashOf = (i) =>
       i ? (i === 1 && isDash(words[0].text) ? words[0] : undefined) : missedDash(around(labels, label), label)
@@ -319,7 +343,10 @@ export function findWords(labels, { old, x, y }) {
       const middle = (first.left + run.at(-1).right) / 2
       const here = {
         score,
-        exact: run.map((o) => o.text).join(' ').includes(want.join(' ')),
+        exact: run
+          .map((o) => o.text)
+          .join(' ')
+          .includes(want.join(' ')),
         x: middle,
         y: label.y,
         label,
@@ -346,7 +373,9 @@ export function findWords(labels, { old, x, y }) {
     .sort((a, b) => far(a, { x, y }) - far(b, { x, y }))
   const missed = !here(found) && (others.some(here) || lineMissed(labels, found.label, y))
   const away = missed || (!here(found) && (others.length > 0 || Math.abs(found.y - y) > found.label.height * 2.5))
-  return { ...found, off: !here(found), ...(away && { away, missed, other: others[0]?.label }) }
+  // Another word that only looks like it, in another row: the reader can have missed the right one.
+  const vague = !here(found) && found.score > 0.05
+  return { ...found, off: !here(found), vague, ...(away && { away, missed, other: others[0]?.label }) }
 }
 
 // Nothing was read at this height, but a whole line fits in between the lines above and below:

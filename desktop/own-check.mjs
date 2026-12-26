@@ -2,7 +2,7 @@
 // early that it is done, so what the text reader finds on the new picture counts.
 import { because } from '../src/actions.mjs'
 import { wordPlaces } from './ocr.mjs'
-import { around, isDash, letters, ownSign, sameWord, signOf, unlike, unspaced } from './own-places.mjs'
+import { around, isDash, isOdd, letters, ownSign, sameWord, signOf, unlike, unspaced } from './own-places.mjs'
 
 export const undo = { name: 'key', key: 'primary+z', [because]: '上一步没有做对，先撤回' }
 
@@ -26,19 +26,47 @@ function rowOf(labels, label) {
 // Readers tear the number of a line off and give it as a label of its own. Some take "5." for "S.".
 const isSign = (text) => isDash(text) || /^\p{L}[.)]$/u.test(text)
 
-// The rows of the text that this one belongs to, from top to bottom: they begin at the same place.
+// The rows that begin at the same place as this one, from top to bottom.
 const rowsOf = (labels, { left, sign }) =>
+  allRows(labels).filter((o) => [left, sign?.left].some((x) => beside(o.left, x) || beside(o.sign?.left, x)))
+const allRows = (labels) =>
   labels
     .map((label) => rowOf(labels, label))
     .filter((o) => o.words.length > 1 || (o.words.length && !isSign(o.words[0].text)))
-    .filter((o) => [left, sign?.left].some((x) => beside(o.left, x) || beside(o.sign?.left, x)))
     .sort((a, b) => a.y - b.y)
+
+// All rows of the text that this one belongs to. A heading and what stands below it do not begin
+// at the same place: `apart` are such rows, if nothing else stands beside them, and if they are
+// next to a row of the text in all directions. The gap is how far one row is from the next.
+function textOf(labels, line) {
+  const own = rowsOf(labels, line)
+  if (!line.words.length) return { rows: own, gap: gapOf(own, line) }
+  const isBeside = (a, b) => Math.abs(a.y - b.y) * 2 < Math.max(a.height, b.height)
+  const others = allRows(labels).filter((o) => /\p{L}/u.test(o.text) && !own.some((row) => isBeside(o, row)))
+  const letter = (line.words.at(-1).right - line.left) / spoken(line).length
+  const near = (a, b) => Math.min(...[a.left, a.sign?.left ?? a.left].map((x) => Math.abs(x - b.left))) < letter * 9
+  const column = others.filter((o) => own.some((row) => near(row, o)))
+  const gap = gapOf(
+    [...own, ...column].sort((a, b) => a.y - b.y),
+    line,
+  )
+  const rows = [...own]
+  const isNext = (o) => rows.some((row) => near(row, o) && Math.abs(o.y - row.y) < gap * 1.5)
+  for (let next = others; next.length;) {
+    next = others.filter((o) => !rows.some((row) => isBeside(row, o)) && isNext(o)).slice(0, 1)
+    rows.push(...next.map((o) => ({ ...o, apart: true })))
+  }
+  return { rows: rows.sort((a, b) => a.y - b.y), gap }
+}
 // Another window next to this one does not count.
 const paperOf = (labels) => labels.filter((o) => !o.aside)
 
 // How far one row is from the next.
 function gapOf(rows, { height }) {
-  const gaps = rows.slice(1).map((o, i) => o.y - rows[i].y).filter((gap) => gap > height * 0.8)
+  const gaps = rows
+    .slice(1)
+    .map((o, i) => o.y - rows[i].y)
+    .filter((gap) => gap > height * 0.8)
   return gaps.length ? Math.min(...gaps) : height * 1.6
 }
 
@@ -47,12 +75,12 @@ function gapOf(rows, { height }) {
 export function isFirst(all, label) {
   const labels = around(all, label)
   const line = rowOf(labels, label)
-  const rows = rowsOf(labels, line)
+  const { rows, gap } = textOf(labels, line)
   const i = rows.findIndex((o) => o.y === line.y)
   const next = rows[i + 1]
   // Its own dash can be there, and only the reader has missed it.
-  if (!next || (next.sign && !line.sign)) return false
-  return i < 1 || line.y - rows[i - 1].y > gapOf(rows, line) * 1.5
+  if (!next || (next.sign && !line.sign && beside(next.left, line.left))) return false
+  return i < 1 || line.y - rows[i - 1].y > gap * 1.5
 }
 
 // The words of the line that is at this place, or that ends right in front of it: what is typed
@@ -84,6 +112,42 @@ function times(labels, line) {
   }).length
 }
 
+// An editor can take back more than the new words: all that was typed since the last click, also by the
+// person. This is a line that has gone with them, although those next to it are there. Where a row is
+// read in another way than before, nobody knows.
+export function goneToo({ before }, looks) {
+  const rows = paperOf(before).filter((o) => size(o.text) > 1)
+  const isNew = (o) => size(o.text) > 1 && !times(before, o.text)
+  const isGone = (o) => {
+    const near = [rows.findLast(({ y }) => y < o.y - o.height / 2), rows.find(({ y }) => y > o.y + o.height / 2)]
+    const isAnother = (row) => isNew(row) && Math.abs(row.y - o.y) < o.height * 4
+    return looks.every(
+      (seen) =>
+        !isBack(before, seen, o.text) &&
+        near.every((row) => !row || isBack(before, seen, row.text)) &&
+        !paperOf(seen).some(isAnother),
+    )
+  }
+  return rows.length > 1 ? rows.find(isGone)?.text : undefined
+}
+
+// Whether the text is now as a step wanted it, wherever that is.
+export function isReached({ did, label }, seen) {
+  const rows = paperOf(seen).map((o) => letters(o.text))
+  const has = (row) =>
+    rows.some((read) => read === row || (row.length > 5 && (read.includes(row) || unlike(read, row) < 0.1)))
+  if (did.name === 'newLine') return did.text.split('\n').every((row) => !size(row) || has(letters(row)))
+  const [line, old, now] = [label?.text ?? '', did.old, did.new].map(letters)
+  if (line.includes(old) && size(line.replace(old, now))) return has(line.replace(old, () => now))
+  const plain = (text) =>
+    ` ${text
+      .split(/\s+/)
+      .map(letters)
+      .filter((word) => size(word))
+      .join(' ')} `
+  return size(now) ? paperOf(seen).some((o) => plain(o.text).includes(plain(did.new))) : !times(seen, line || old)
+}
+
 // A click that has not worked leaves the text cursor where it was before, and the new words go
 // there, into another line. The answer has that line as it was and as it is now. Words that are
 // `glued` only count where they touch the words of that line.
@@ -91,6 +155,12 @@ export function spoiled({ before, typed, glued }, seen) {
   const lines = paperOf(before).filter((o) => size(o.text) > 1)
   const gone = lines.filter((o) => !(glued && opens.test(o.text)) && !isBack(before, seen, o.text))
   const rows = gone.length ? paperOf(seen).filter((o) => !lines.some(({ text }) => text === o.text)) : []
+  // The other end of a line that was torn in two: it is in the next row.
+  const isTorn = (label, line, piece) =>
+    rows.some((o) => {
+      const [more, apart] = [letters(o.text), Math.abs(o.y - label.y)]
+      return apart > label.height * 0.8 && apart < label.height * 3 && (piece + more === line || more + piece === line)
+    })
   for (const words of typed.filter((o) => size(o) > 1)) {
     const text = letters(words)
     for (const label of rows) {
@@ -101,10 +171,13 @@ export function spoiled({ before, typed, glued }, seen) {
       const [start, end] = from < 0 ? [] : [read.slice(0, from), read.slice(from + text.length)]
       // A line break has gone there with them, and they have only a part of the line.
       const isPart = (line) =>
-        line !== start + end && (start ? !end && line.startsWith(start) : line.endsWith(end)) && (start + end).length > 1
+        line !== start + end &&
+        (start ? !end && line.startsWith(start) : line.endsWith(end)) &&
+        (start + end).length > 1
       const line = gone.find((o) => {
         const old = letters(o.text)
         const isLike = (whole) => unlike(read, whole) <= 0.12 && unlike(read, whole) < known
+        if (known && from >= 0 && !(start && end) && isTorn(label, old, start + end)) return true
         if (known && from >= 0 && (start + end === old || isPart(old))) {
           const edges = [from, from + text.length].filter((at) => at && at < read.length)
           return glued ? edges.some((at) => meets(label, at, true)) : edges.every((at) => meets(label, at))
@@ -131,7 +204,12 @@ function meets(label, at, glued) {
 
 // Some editors take such words back one by one, and then the line break. So what is still there
 // of them, in that line or in a row of their own next to `label`?
-export function remains({ before, words, line, label }, seen) {
+export function remains({ before, typed, words, line, label, gone }, seen) {
+  // The whole text was selected, and has gone with the first letter.
+  if (gone && !isBack(before, seen, gone)) return { now: 'another text' }
+  // Of several new rows the last one goes first.
+  const row = typed.find((o) => size(o) > 1 && times(seen, o) > times(before, o))
+  if (row) return { now: row }
   const text = letters(words)
   const rows = paperOf(seen)
   const whole = letters(line ?? '')
@@ -150,7 +228,8 @@ export function remains({ before, words, line, label }, seen) {
     }
     if (!isBack(before, seen, line)) return
   }
-  const isPart = (o) => size(o.text) > 1 && text.startsWith(letters(o.text)) && times(seen, o.text) > times(before, o.text)
+  const isPart = (o) =>
+    size(o.text) > 1 && text.startsWith(letters(o.text)) && times(seen, o.text) > times(before, o.text)
   const part = !line && rows.find(isPart)
   if (part) return { now: part.text }
   // An empty row: what stands below it is one row lower than before.
@@ -280,10 +359,9 @@ export function judge({ did, typed, before: all, label, mends, shown, closed, sy
   const before = around(all, label)
   const labels = paperOf(seen)
   const line = rowOf(before, label)
-  const old = rowsOf(before, line)
-  const now = rowsOf(labels, line)
+  const { rows: old, gap } = textOf(before, line)
+  const { rows: now } = textOf(labels, line)
   const i = old.findIndex((o) => o.y === line.y && o.left === line.left)
-  const gap = gapOf(old, line)
   if (i < 0) return { unsure: true }
   if (system === 'darwin' && !uncovered && isCovered({ did, typed }, old, now, i, gap))
     return { uncover: [{ name: 'key', key: 'primary+left' }] }
@@ -294,22 +372,73 @@ export function judge({ did, typed, before: all, label, mends, shown, closed, sy
 }
 
 // The window may still have been on its way when its words were read. Then the line is not
-// where it was, and the pointer may have taken another one.
-export function hasMoved({ label, before }, seen) {
-  const same = (o) => !o.aside && alike(letters(o.text), letters(label.text))
-  const [there, twin] = (seen ?? []).filter(same)
-  if (!there || twin || before.filter(same).length > 1) return false
-  return Math.abs(there.y - label.y) * 2 > Math.max(there.height, label.height)
+// where it was, and the pointer may have taken another one. The answer is how far it has gone, or
+// 0 if nobody can tell where it is.
+export function movedBy({ label, before }, seen) {
+  const words = letters(label.text)
+  const rows = paperOf(seen ?? [])
+  const isThere = (o) => Math.abs(o.y - label.y) * 2 < label.height && Math.abs(o.x - label.x) * 2 < label.width
+  const other = rows.find((o) => size(o.text) > 1 && letters(o.text) !== words && isThere(o))
+  const isOther = !!other && before.some((o) => letters(o.text) === letters(other.text))
+  const isSame = (o) => letters(o.text) === words
+  const isSure = rows.some(isSame)
+  const same = isSure ? isSame : (o) => !o.aside && alike(letters(o.text), words)
+  const [there, twin] = rows.filter(same)
+  if (!there || twin || before.filter(same).length > 1) return isOther ? 0 : undefined
+  const by = there.y - label.y
+  return Math.abs(by) * 2 > Math.max(there.height, label.height) ? (isSure ? by : 0) : undefined
+}
+
+// Whether a row begins further to the right than another one of its text. Its line begins there, too.
+export function isIndented(labels, label) {
+  const near = around(labels, label)
+  const line = rowOf(near, label)
+  const start = (o) => o.sign?.left ?? o.left
+  return textOf(near, line).rows.some((o) => start(o) < start(line) - 6)
+}
+
+// What stands where a row has just been emptied: its old words, or those of a long line that have come up.
+// Then there is no empty row to delete.
+export function filledWith({ label }, seen) {
+  const isThere = (o) =>
+    Math.abs(o.y - label.y) * 2 < label.height && Math.abs(o.x - label.x) * 2 < label.width + o.width
+  const row = paperOf(seen ?? []).find((o) => size(o.text) > 1 && isThere(o))
+  return row && (alike(letters(row.text), letters(label.text)) ? 'old' : 'new')
 }
 
 // The row that was there before, in the new picture.
 const again = (now, row, y = row.y) =>
   now.filter((o) => alike(o.text, row.text)).sort((a, b) => Math.abs(a.y - y) - Math.abs(b.y - y))[0]
 
+const isNumber = (o) => /^\d/.test(o?.text)
+// Whether the numbers in front of these rows count them. If they do not, they belong to the words, like
+// the day in "7. May". Of less than two numbers nobody knows.
+function countsUp(rows) {
+  const all = rows.filter((o) => !o.apart && isNumber(o.own)).map((o) => parseInt(o.own.text))
+  return all.length < 2 ? undefined : all.some((n, k) => k && n === all[k - 1] + 1)
+}
+// What stands in front of the lines of the list that this one belongs to: a sign, a number that counts
+// them, or nothing that a new line needs, too.
+export function listOf(labels, label) {
+  const near = around(labels, label)
+  const { rows } = textOf(near, rowOf(near, label))
+  const sign = signOf(labels, label)
+  if (!sign || (isNumber(sign) && countsUp(rows) === false)) return
+  return isNumber(sign) ? 'number' : sign.text
+}
+
 function added({ did, typed, before, labels, line, old, now, i, gap, mends, system, bubble }) {
   const above = /^(?:start|above)$/.test(did.where)
   const anchor = again(now, line)
-  if (!anchor) return { unsure: true }
+  const count = (rows, text) => rows.filter((o) => alike(o.text, text)).length
+  if (!anchor) {
+    // If all rows of the text have gone, the whole text was selected, and the new words have replaced it.
+    const all = typed.every((words) => count(now, letters(words)) > count(old, letters(words)))
+    const none = all && !old.some((o) => now.some((row) => alike(row.text, o.text)))
+    const at = line.y + (above ? gap * typed.length : 0)
+    const words = spoken(line)
+    return { wrong: wrong.lost(words), done: all, at, ...(none ? { astray: typed[0], gone: words } : {}) }
+  }
   const at = now.indexOf(anchor)
   // A click that has not worked leaves the text cursor somewhere else, and the words go there. So no
   // other row may stand between them and the line, only the rest of a line that is a long one.
@@ -323,7 +452,6 @@ function added({ did, typed, before, labels, line, old, now, i, gap, mends, syst
     const between = above ? now.slice(k + 1, at) : now.slice(at + 1, k)
     return (above ? k < at : k > at) && !between.some((o) => others.some((other) => alike(o.text, other.text)))
   }
-  const count = (rows, text) => rows.filter((o) => alike(o.text, text)).length
   const found = typed.map((words, k) => {
     const text = letters(words)
     // Right next to the line one letter more may be wrong.
@@ -344,7 +472,11 @@ function added({ did, typed, before, labels, line, old, now, i, gap, mends, syst
   if (taken && found.some(({ words }, k) => dashed(words.at(-1).text) && !dashed(typed[k])))
     return { wrong: wrong.added(typed[0]), astray: typed[0] }
   const moved = anchor.y - line.y
-  const gone = lost({ before, labels, old, now, i, gap, bubble }, moved, found.map((o) => o.text))
+  const gone = lost(
+    { before, labels, old, now, i, gap, bubble },
+    moved,
+    found.map((o) => o.text),
+  )
   if (gone) {
     const room = above ? gone.y < line.y && -gap : gone.y > line.y && gap
     return { wrong: wrong.lost(spoken(gone)), done: true, at: gone.y + moved + room * typed.length }
@@ -353,18 +485,25 @@ function added({ did, typed, before, labels, line, old, now, i, gap, mends, syst
   // does not: then the words begin where the dash of the line next to them stands.
   const { sign } = line
   if (!sign || line.left - sign.left < 4) return right.there()
-  const isNumber = (o) => /^\d/.test(o?.text)
+  // One such line is a heading, several are a list of remarks.
+  const isAlone = ![old[i - 1], old[i + 1]].some((o) => o?.own?.text === sign.text)
+  if (isNumber(sign) ? countsUp(old) === false : isOdd(sign.text) && isAlone) return right.there()
   // If the reader has not seen the number of that line, now or before, the model may know the next
   // one. Else FreeDive counts on from a line above.
-  const from = old.findLastIndex((o, k) => k <= i && isNumber(o.own))
+  const list = old.filter((o) => !o.apart)
+  const own = list.indexOf(old[i])
+  const from = list.findLastIndex((o, k) => k <= own && isNumber(o.own))
   const read = [line.own, anchor.own].find(isNumber)
-  const number = read ? parseInt(read.text) : from < 0 ? NaN : parseInt(old[from].own.text) + i - from
+  const number = read ? parseInt(read.text) : from < 0 ? NaN : parseInt(list[from].own.text) + own - from
   // Inside a numbered list the numbers below would have to change too, so only the model knows the
   // new one. What stands far below is another text.
-  const next = old[i + 1]
-  const inside = isNumber(sign) && (!number || above || (next?.sign && next.y - line.y < gap * 1.6))
+  const next = list[own + 1]
+  const isClose = next?.sign && old.slice(i + 1, old.indexOf(next) + 1).every((o, k) => o.y - old[i + k].y < gap * 1.6)
+  const inside = isNumber(sign) && (!number || above || isClose)
   const given = did.text.split('\n').map((row) => row.trim().match(/^(\d{1,3}[.)])\s+(.+)/) ?? [])
   const signs = typed.map((words, k) => {
+    // Words with a sign of their own need no other one: "+ 200 refund" below "- 500 rent".
+    if (/^\s*[^\p{L}\p{N}\s]\s/u.test(words)) return
     if (!isNumber(sign)) return sign.text
     const mine = given.find(([, , text]) => text && letters(text) === letters(words))?.[1]
     return inside || (mine && !read) ? mine : number + 1 + k + sign.text.replace(/\d+/, '')
@@ -381,11 +520,13 @@ function added({ did, typed, before, labels, line, old, now, i, gap, mends, syst
   const cursor = (row) => inLast && row === found.at(-1)
   const middle = ({ words: [{ left, right }] }) => Math.round((left + right) / 2)
   return {
-    mend: bare.reverse().flatMap((row) => [
-      ...(cursor(row) ? [] : [{ name: 'click', x: middle(row), y: row.y }]),
-      { name: 'key', key: system === 'darwin' ? 'primary+left' : 'home' },
-      { name: 'type', text: signs[found.indexOf(row)] + ' ' },
-    ]),
+    mend: bare
+      .reverse()
+      .flatMap((row) => [
+        ...(cursor(row) ? [] : [{ name: 'click', x: middle(row), y: row.y }]),
+        { name: 'key', key: system === 'darwin' ? 'primary+left' : 'home' },
+        { name: 'type', text: signs[found.indexOf(row)] + ' ' },
+      ]),
   }
 }
 
@@ -395,7 +536,8 @@ function changed({ did, before, labels, label, line, old, now, i, gap, mends, sh
   const kept = (side) => wordPlaces(label).filter((o) => o !== line.sign && side(o))
   const rest = [kept((o) => o.right <= words[0].left), kept((o) => o.left >= words.at(-1).right)]
   const part = inside && words[0].text.toLowerCase().replace(did.old.trim().toLowerCase(), to)
-  const want = joined([...rest[0], part || to, ...rest[1]])
+  // Only signs, like a colon that the reader makes of a speck, are no words that stay.
+  const want = to || rest.flat().some((o) => size(o.text)) ? joined([...rest[0], part || to, ...rest[1]]) : ''
   const [former, next] = [old[i - 1], old[i + 1]]
   const above = former && again(now, former)
   const moved = above ? above.y - former.y : 0
@@ -407,18 +549,33 @@ function changed({ did, before, labels, label, line, old, now, i, gap, mends, sh
     // Without a small word a long row still reads almost the same.
     const nearer = (o) => unlike(o.text, want) <= unlike(o.text, line.text)
     // The words may go on in the next row now.
-    const count = (rows) => rows.map((o) => o.text).join('').split(letters(to)).length
+    const count = (rows) =>
+      rows
+        .map((o) => o.text)
+        .join('')
+        .split(letters(to)).length
     const there = now.some((o) => alike(o.text, want) && nearer(o)) || (letters(to) && count(now) > count(old))
     if (!there && to) return { wrong: wrong.changed(to) }
-    // If the row itself was not read, nobody can tell.
-    if (!there) return now.some((o) => alike(o.text, line.text)) ? { wrong: wrong.stays(did.old.trim()) } : { unsure: true }
+    if (!there && now.some((o) => alike(o.text, line.text))) return { wrong: wrong.stays(did.old.trim()) }
+    if (!there)
+      return {
+        wrong: wrong.lost(
+          rest
+            .flat()
+            .map((o) => o.text)
+            .join(' '),
+        ),
+        done: true,
+        at: line.y + moved,
+      }
   } else if (here && alike(here.text, line.text) && !(next && alike(next.text, line.text))) {
     // One more row like it can have come up to its place: then the next one has come up, too.
     const up = next && again(now, next, line.y + moved)
     if (!up || up.y > next.y + moved - gap / 2) return { wrong: wrong.stays(did.old.trim()) }
   }
   const gone = lost({ before, labels, old, now, i, gap, bubble }, moved, want ? [want] : [])
-  if (gone) return { wrong: wrong.lost(spoken(gone)), done: true, at: gone.y + moved - (!want && gone.y > line.y && gap) }
+  if (gone)
+    return { wrong: wrong.lost(spoken(gone)), done: true, at: gone.y + moved - (!want && gone.y > line.y && gap) }
   if (to) return right.there(to)
   // The reader can miss the last letters of a word. They stay, and stand behind the row above then.
   const left = above?.text.startsWith(former.text) ? above.text.slice(former.text.length) : ''
@@ -428,15 +585,17 @@ function changed({ did, before, labels, label, line, old, now, i, gap, mends, sh
   if (closed) return right.gone([former, next])
   // The row itself has to go too, with its dash: the one below it takes its place.
   const below = next && again(now, next, line.y + moved)
-  const alone = labels.some((o) => {
-    const signs = wordPlaces(o)
-    return Math.abs(o.y - line.y - moved) * 2 < gap && signs.length === 1 && isDash(signs[0].text)
-  })
+  const signAt = (labels, y) =>
+    labels.find((o) => Math.abs(o.y - y) * 2 < gap && wordPlaces(o).length === 1 && isDash(wordPlaces(o)[0].text))
+  // A row with only a sign, such as "}", can have stood below it, and come up.
+  const lower = signAt(before, line.y + gap)
+  const isUp = lower && !signAt(labels, lower.y + moved)
+  const alone = !isUp && signAt(labels, line.y + moved)
   const open = below
     ? above
       ? below.y - above.y > next.y - former.y - gap / 2
       : below.y > (next.y + line.y) / 2
-    : alone
+    : alone || (lower && !isUp)
   // If that does not help, it may be the first row of its text after all.
   const key = below && !alone && mends > 1 ? 'delete' : 'backspace'
   return open ? { mend: [{ name: 'key', key, review: emptyLine }], shown: above?.text } : right.gone([former, next])

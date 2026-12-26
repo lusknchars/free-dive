@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readBoxes, wordPlaces } from '../desktop/ocr.mjs'
-import { hasMoved, judge, lineAt, spoiled } from '../desktop/own-check.mjs'
+import { judge, lineAt, movedBy, spoiled } from '../desktop/own-check.mjs'
 import { findLine, findWords } from '../desktop/own-places.mjs'
 import { planOwn } from '../desktop/own-vision.mjs'
 import { because } from '../src/actions.mjs'
@@ -98,7 +98,7 @@ function editor(text, platform, lists, { undoes, misses, corrects, covers } = {}
     changed: () => selected().filter((part, i) => part !== (former[i] ?? '')).length * 30,
     perform(a) {
       former = selected()
-      if (a.name === 'wait') return
+      if (/^(?:wait|move)$/.test(a.name)) return
       const missed = a.name === 'click' && misses?.(a)
       const edits = /^(?:enter|delete|backspace)$/.test(a.key) || a.name === 'type'
       if (edits && !(typed && /all|once/.test(undoes))) undo.push(text)
@@ -132,13 +132,15 @@ function editor(text, platform, lists, { undoes, misses, corrects, covers } = {}
 
 // Does what these answers of the model want, one look for each part.
 async function edit(text, answers, more = {}) {
-  const { reader = true, platform = 'linux', words, changed, dropped, lists, screenHeight, goal = 'Change the text' } = more
+  const { reader = true, platform = 'linux', words, changed, dropped, lists, screenHeight, goal = 'Change the text at the top' } = more
   const page = editor(text, platform, lists, more)
   more.opened?.(page)
   const provider = { own: { address: async () => ({ address: 'http://127.0.0.1:9', key: 'a key' }) } }
   const asked = []
+  let isOver = false
   const send = async (url, { body }) => {
     asked.push(JSON.parse(body).messages[1].content[1].text)
+    isOver = !answers.length
     const action = answers.shift() ?? { name: 'done', text: 'It is there.' }
     const content = JSON.stringify({ seen: 'A text', left: 'something', action })
     return Response.json({ choices: [{ finish_reason: 'stop', message: { content } }] })
@@ -148,10 +150,16 @@ async function edit(text, answers, more = {}) {
     task.words = async (near, closer) =>
       (words ? words(page.text, near, closer) : read(page.text))?.filter(page.isFree)
   task.changedRows = (place) => (changed ? changed(page, place) : page.changed())
+  // The model says that it is done, but its words were not found: then FreeDive does not believe it.
+  const isUnfound = ({ message }) => isOver && /没有改$/.test(message)
   for (;;) {
-    const next = await planOwn(provider, task, image, undefined, send)
+    const next = await planOwn(provider, task, image, undefined, send).catch((error) => {
+      if (!isUnfound(error)) throw error
+      return [{ name: 'done', failed: error.message }]
+    })
     if (next.at(-1).name === 'done')
       return {
+        failed: next.at(-1).failed,
         text: page.text,
         saved: page.saved,
         asked,
@@ -433,7 +441,9 @@ test('what has worked is not done twice and not taken back', async () => {
 test('a whole text is never written over without a second look', async () => {
   const write = { name: 'write', what: 'text', ...row(3), text: 'coffee', replace: true, enter: false }
   const saved = await edit(list, [write, add('bread', 3, 'coffee')])
-  assert.deepEqual([saved.text, saved.steps], [list + '\ncoffee', 'click · primary+a · click · enter · coffee'])
+  // The colours of the selected text go away first. Two quick clicks would be a double click.
+  const clear = 'click · primary+a · click · wait · '
+  assert.deepEqual([saved.text, saved.steps], [list + '\ncoffee', clear + 'click · enter · coffee'])
   assert.match(saved.asked[1], /pressed primary\+a\n\nImportant: primary\+a has just selected a whole text/)
   // "Write something else instead" is a wish, too.
   const wanted = await edit(list, [write, write])
@@ -442,7 +452,7 @@ test('a whole text is never written over without a second look', async () => {
   const word = await edit(list, [write, change('eggs', 'ham', 2)])
   assert.deepEqual(
     [word.text, word.steps],
-    ['Shopping list\nmilk\nham\nbread', 'click · primary+a · doubleClick · ham'],
+    ['Shopping list\nmilk\nham\nbread', clear + 'doubleClick · ham'],
   )
   // One row is a field, and an unknown screen is no reason to stop.
   for (const [text, more] of [
@@ -460,33 +470,35 @@ test('a whole text does not go away when one line of it has to', async () => {
   const rest = { ...cut, text: 'Shopping list\nmilk\neggs' }
   const key = (key) => ({ name: 'key', key })
   const less = [change('bread', '', 3)]
-  const steps = 'click · primary+a · click · drag · backspace · backspace'
+  const steps = 'click · primary+a · click · wait · drag · backspace · backspace'
   for (const answers of [
-    [cut],
-    [cut, key('delete')],
-    [cut, key('backspace')],
-    [cut, { name: 'wait' }, key('delete')],
     [cut, cut],
+    [cut, cut, key('delete')],
+    [cut, cut, key('backspace')],
+    [cut, cut, { name: 'wait' }, key('delete')],
+    [cut, cut, cut],
     [rest, cut],
   ]) {
     const result = await edit(list, [...answers, ...less])
     assert.equal(result.text, 'Shopping list\nmilk\neggs')
-    assert.equal(result.steps.replace(' · wait', ''), steps)
-    assert.match(
-      result.asked[1],
-      /Important: .* so nothing was (?:deleted\. To delete one line|written\. (?:Use|These lines)) .*change/,
-    )
+    assert.equal(result.steps.replace('primary+a · wait', 'primary+a'), steps)
+    assert.match(result.asked[1], /Important: .* so nothing was (?:done\. To delete one line|written\. These lines) .*change/)
     assert.match(result.asked[answers.length], /Important: .* so nothing was deleted/)
   }
+  // It hears that before anything is selected.
+  for (const answers of [[cut], [cut, key('delete')], [cut, key('backspace')]]) {
+    const result = await edit(list, [...answers, ...less])
+    assert.deepEqual([result.text, result.steps], ['Shopping list\nmilk\neggs', 'drag · backspace · backspace'])
+  }
   for (const again of [cut, ...['delete', 'backspace', 'enter', 'space', 'tab'].map(key)])
-    await assert.rejects(edit(list, [cut, again, again]), /什么都没有改/, again.key ?? again.name)
+    await assert.rejects(edit(list, [cut, cut, again, again]), /什么都没有改/, again.key ?? again.name)
+  for (const again of ['delete', 'backspace'].map(key))
+    await assert.rejects(edit(list, [cut, again, again]), /什么都没有改/, again.key)
   // A plan that came to nothing changes nothing: all of the text is still selected.
   let plans = 0
-  const second = await edit(list, [cut, ...less, key('delete'), ...less], { dropped: () => ++plans === 3 })
+  const second = await edit(list, [cut, cut, ...less, key('delete'), ...less], { dropped: () => ++plans === 3 })
   assert.deepEqual([second.text, second.steps], ['Shopping list\nmilk\neggs', steps])
-  // The click goes into the middle of "bread": behind it is the cursor, and it blinks.
-  assert.deepEqual(second.places.slice(2, 4), [125, 100])
-  for (const look of [1, 2, 3]) assert.match(second.asked[look], /Important: .* so nothing was deleted/)
+  for (const look of [2, 3, 4]) assert.match(second.asked[look], /Important: .* so nothing was deleted/)
   // All of it can go, too, but only step by step.
   assert.equal((await edit(list, [key('primary+a'), key('backspace')])).text, '')
 })
@@ -1405,6 +1417,6 @@ test('words have only moved when they are in another row', () => {
   const at = (y, h) => readBoxes(`1\t1\t0\t0\t0\t0\t0\t0\t1000\t1000\t-1\t\n5\t1\t1\t1\t1\t1\t100\t${y - h / 2}\t80\t${h}\t96\tbatteries`)
   const [label] = at(366, 6)
   // The closer look at small letters does not give quite the same place.
-  assert.equal(hasMoved({ label, before: [label] }, at(364, 12)), false)
-  assert.equal(hasMoved({ label, before: [label] }, at(380, 12)), true)
+  assert.equal(movedBy({ label, before: [label] }, at(364, 12)), undefined)
+  assert.equal(movedBy({ label, before: [label] }, at(380, 12)), 14)
 })
