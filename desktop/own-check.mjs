@@ -170,11 +170,19 @@ function added({ did, typed, before, line, old, now, i, gap, mends, system, bubb
   // does not: then the words begin where the dash of the line next to them stands.
   const { sign } = line
   if (!sign || line.left - sign.left < 4) return right.there()
-  const bare = found.filter((row) => !row.sign && Math.abs(row.left - sign.left) * 2 < line.left - sign.left)
   const [number] = sign.text.match(/^\d+/) ?? []
-  // The numbers below would have to change too. What stands far below is another text.
+  // Inside a numbered list the numbers below would have to change too, so only the model knows the
+  // new one. What stands far below is another text.
   const next = old[i + 1]
-  if (!bare.length || (number && (above || (next?.sign && next.y - line.y < gap * 1.6)))) return right.there()
+  const inside = number && (above || (next?.sign && next.y - line.y < gap * 1.6))
+  const given = did.text.split('\n').map((row) => row.trim().match(/^(\d{1,3}[.)])\s+(.+)/) ?? [])
+  const signs = typed.map((words, k) => {
+    if (inside) return given.find(([, , text]) => text && letters(text) === letters(words))?.[1]
+    return number ? +number + 1 + k + sign.text.slice(number.length) : sign.text
+  })
+  const starts = (row) => Math.abs(row.left - sign.left) * 2 < line.left - sign.left
+  const bare = found.filter((row, k) => signs[k] && !row.sign && starts(row))
+  if (!bare.length) return right.there()
   // The text cursor is still in the last new line, if that has only one row. So the last one comes
   // first. A click in front of the words could miss the window, so the others get one into a word.
   const cursor = (row) => !above && !mends && row === found.at(-1) && unlike(row.text, letters(typed.at(-1))) <= 0.3
@@ -183,7 +191,7 @@ function added({ did, typed, before, line, old, now, i, gap, mends, system, bubb
     mend: bare.reverse().flatMap((row) => [
       ...(cursor(row) ? [] : [{ name: 'click', x: middle(row), y: row.y }]),
       { name: 'key', key: system === 'darwin' ? 'primary+left' : 'home' },
-      { name: 'type', text: (number ? +number + 1 + found.indexOf(row) + sign.text.slice(number.length) : sign.text) + ' ' },
+      { name: 'type', text: signs[found.indexOf(row)] + ' ' },
     ]),
   }
 }

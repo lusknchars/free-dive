@@ -498,6 +498,10 @@ test('a new line of a list gets its dash, but never two', async () => {
       'click · enter · tea · enter · jam · wait · home · -  · click · home · - ',
     ],
     ['1. rice\n2. beans', add('2. beans', 1, '3. salt'), '1. rice\n2. beans\n3. salt'],
+    // Between two numbers only the model knows which one the new line gets.
+    ['1. rice\n2. beans', add('1. rice', 0, '2. salt'), '1. rice\n2. salt\n2. beans'],
+    ['1. rice\n2. beans', add('1. rice', 0, 'salt'), '1. rice\nsalt\n2. beans'],
+    ['1. rice\n2. beans', add('1. rice', 0, '0. salt\nsugar', 'above'), '0. salt\nsugar\n1. rice\n2. beans'],
     // Another list far below does not count with it.
     ['1. rice\n2. beans\n\n1. tent', add('2. beans', 1, '3. salt'), '1. rice\n2. beans\n3. salt\n\n1. tent'],
     // Under the last row of a list can be other words, and a heading has no dash.

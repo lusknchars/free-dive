@@ -97,6 +97,8 @@ function written(one, numbers) {
     const hours = column.some((o) => o.sign === ':' && o.groups[0].length === groups[0].length)
     return one.sign !== ':' && one.time && hours && fits(one, numbers) ? groups.join(':') : null
   }
+  // “06:30”: no price begins with a zero and one more digit.
+  if (one.sense && one.sign === ':' && /^0\d/.test(groups[0])) return null
   if (one.sense && one.sign !== sign && !sure && !fits(one, numbers)) return null
   const alike = column.filter((o) => o.sign === sign)
   const other = sign === '.' ? ',' : '.'
