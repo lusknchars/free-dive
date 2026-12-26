@@ -296,18 +296,35 @@ function isBehind(labels, line, piece) {
   )
 }
 
-// The numbers of the lines next to it tell the number of a line that the reader has missed.
-function isCounted(labels, label, sign) {
-  if (ownSign(labels, label)) return false
+// The signs of the next lines above and below in the same list. Their words begin where this one does.
+function signsBeside(labels, label, first) {
   const rows = around(labels, label).flatMap((other) => {
     const own = other !== label && Math.abs(other.y - label.y) <= 8 * label.height && ownSign(labels, other)
     const [one, two] = wordPlaces(other)
-    return own && Math.abs((own === one ? two : one).left - wordPlaces(label)[0].left) <= 4 ? [{ y: other.y, own }] : []
+    return own && Math.abs((own === one ? two : one).left - first.left) <= 4 ? [{ y: other.y, own }] : []
   })
-  const above = rows.filter((o) => o.y < label.y).toSorted((a, b) => b.y - a.y)[0]
-  const below = rows.filter((o) => o.y > label.y).toSorted((a, b) => a.y - b.y)[0]
-  const fits = (row, k) => !row || row.own.text === sign.replace(/\d+/, (n) => +n + k)
+  const above = rows.filter((o) => o.y < label.y).toSorted((a, b) => b.y - a.y)[0]?.own
+  const below = rows.filter((o) => o.y > label.y).toSorted((a, b) => a.y - b.y)[0]?.own
+  return { above, below }
+}
+
+// The numbers of the lines next to it tell the number of a line that the reader has missed.
+function isCounted(labels, label, sign) {
+  if (ownSign(labels, label)) return false
+  const { above, below } = signsBeside(labels, label, wordPlaces(label)[0])
+  const fits = (own, k) => !own || own.text === sign.replace(/\d+/, (n) => +n + k)
   return !!(above ?? below) && fits(above, -1) && fits(below, 1)
+}
+
+// The reader can take a number for something else, as in "S. eggs" for "5. eggs", or miss its dot. The
+// other numbers of that list tell where it stands, and whether one is missing there at all.
+function isNumberOf(labels, label, word, first) {
+  if (!/^(?:\d{1,3}|[\p{L}\p{N}]{1,3}[.,:)])$/u.test(word.text)) return false
+  const { above, below } = signsBeside(labels, label, first)
+  const next = above ?? below
+  if (!next || !/\d/.test(next.text)) return false
+  if (Math.min(Math.abs(word.left - next.left), Math.abs(word.right - next.right)) > 4) return false
+  return !above || !below || parseInt(below.text) - parseInt(above.text) > 1
 }
 
 // The words of a line, if the reader has given its dash or its number apart from them, or missed it.
@@ -340,8 +357,11 @@ export function findWords(labels, { old, x, y }) {
   const all = labels.flatMap((label) => {
     if (isTurned(label)) return []
     const words = wordsOf(label)
-    const dashOf = (i) =>
-      i ? (i === 1 && isDash(words[0].text) ? words[0] : undefined) : missedDash(around(labels, label), label)
+    const dashOf = (i) => {
+      if (!i) return missedDash(around(labels, label), label)
+      const [one, two] = words
+      return i === 1 && (isDash(one.text) || isNumberOf(labels, label, one, two)) ? one : undefined
+    }
     // The reader can also take one word for several, as in "on Lon s", or two for one.
     const torn = (first, i) =>
       words.slice(i, solid.length < 4 || want.some(isDash) ? i : i + want.length + 3).flatMap((last, k) => {
@@ -415,10 +435,14 @@ export const seenAt = (labels, { x, y }) =>
       /[\p{L}\p{N}]/u.test(o.text) && Math.abs(o.y - y) * 2 <= o.height + 10 && Math.abs(o.x - x) * 2 <= o.width + 150,
   )
 
-// If nothing else stands in the row of these words, or only the dash of a list.
-export const wholeRow = (labels, { label, before, after, dash }) =>
-  (!before || !!dash) &&
-  !after &&
-  around(labels, label).every((o) => o === label || !sameRow(o, label) || (!!dash && wordPlaces(o)[0] === dash))
+// If nothing else stands in the row of these words, or only the dash or the number of a list. A sign
+// that is much higher than the row is no part of it, like the pointer of a computer that is busy.
+export function wholeRow(labels, { label, before, after, dash }) {
+  const [first] = wordPlaces(label)
+  const isIts = ([one, more]) => !!dash && (one === dash || (!more && isNumberOf(labels, label, one, first)))
+  const isPointer = (o) => o.text.length < 3 && o.height > label.height * 1.8
+  const isFree = (o) => o === label || !sameRow(o, label) || isPointer(o) || isIts(wordPlaces(o))
+  return (!before || !!dash) && !after && around(labels, label).every(isFree)
+}
 
 export const sameLine = (a, b) => letters(a) === letters(b)

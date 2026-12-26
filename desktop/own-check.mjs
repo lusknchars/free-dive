@@ -617,10 +617,11 @@ function added({ did, typed, before, labels, line, old, now, i, gap, mends, show
   const isClose = next?.sign && old.slice(i + 1, old.indexOf(next) + 1).every((o, k) => o.y - old[i + k].y < gap * 1.6)
   const inside = isNumber(sign) && (!number || above || isClose)
   const given = did.text.split('\n').map((row) => row.trim().match(/^(\d{1,3}[.)])\s+(.+)/) ?? [])
+  const usual = usualSign(sign.text, [...list, ...now.filter((o) => !o.apart && !found.includes(o))])
   const signs = typed.map((words, k) => {
     // Words with a sign of their own need no other one: "+ 200 refund" below "- 500 rent".
     if (/^\s*[^\p{L}\p{N}\s]\s/u.test(words)) return
-    if (!isNumber(sign)) return sign.text
+    if (!isNumber(sign)) return usual
     const mine = given.find(([, , text]) => text && letters(text) === letters(words))?.[1]
     return inside || (mine && !read) ? mine : number + 1 + k + sign.text.replace(/\d+/, '')
   })
@@ -648,6 +649,16 @@ function added({ did, typed, before, labels, line, old, now, i, gap, mends, show
   }
 }
 
+// The reader can take the dash of a row for another sign, as in "~ milk" or "• milk". So the one that
+// most rows of that list have counts, and of two that are as frequent the plain dash.
+const dashes = /^[-–—~_=•·.]$/
+function usualSign(sign, rows) {
+  if (!dashes.test(sign)) return sign
+  const all = rows.map((row) => row.own?.text).filter((text) => dashes.test(text))
+  const count = (text) => all.filter((o) => o === text).length
+  return all.reduce((best, text) => (count(text) > count(best) ? text : best), count('-') ? '-' : sign)
+}
+
 function changed({ did, before, labels, label, line, old, now, i, gap, mends, shown, closed, bubble }) {
   const { words, inside } = did.found
   const to = did.new.replace(/\s+/g, ' ').trim()
@@ -657,8 +668,10 @@ function changed({ did, before, labels, label, line, old, now, i, gap, mends, sh
   // The texts of the rows are without the number of a line, so it is taken off here, too.
   const number = rest[0].length ? undefined : to.match(/^\d{1,3}[.)](?=\s|$)/)?.[0]
   const plain = number ? to.slice(number.length).trim() : to
-  // Only signs, like a colon that the reader makes of a speck, are no words that stay.
-  const want = to || rest.flat().some((o) => size(o.text)) ? joined([...rest[0], part || plain, ...rest[1]]) : ''
+  // Only signs, like a colon that the reader makes of a speck, are no words that stay. Of a whole row
+  // nothing stays, also not a number that the reader has taken for a letter.
+  const stays = !did.row && rest.flat().some((o) => size(o.text))
+  const want = to || stays ? joined([...rest[0], part || plain, ...rest[1]]) : ''
   const [former, next] = [old[i - 1], old[i + 1]]
   const above = former && again(now, former)
   const moved = above ? above.y - former.y : 0

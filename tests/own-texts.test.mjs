@@ -1860,3 +1860,54 @@ test('words have only moved when they are in another row', () => {
   assert.equal(movedBy({ label, before: [label] }, at(364, 12)), undefined)
   assert.equal(movedBy({ label, before: [label] }, at(380, 12)), 14)
 })
+
+test('a number that the reader takes for a letter goes with its line', async () => {
+  // Small screens make "5." look like "S.", and a number alone in its row is not read at all.
+  const seen = (now) => now.replace(/^(?:\d\.|-) ?$/gm, '')
+  const bad = (now) => (word) => (word === '5.' && now.includes('candles') ? 'S.' : word)
+  const whole = (now) => read(seen(now), bad(now))
+  const isNumber = (word) => /^\d\.$/.test(word)
+  const parts = (now) =>
+    [true, false].flatMap((sign) => read(seen(now), (word) => (isNumber(word) === sign ? bad(now)(word) : ' ')))
+  const list = '1. beans\n2. apples\n3. batteries\n4. onions\n5. candles\n6. celery'
+  for (const words of [whole, parts])
+    for (const old of ['5. candles', 'candles']) {
+      const { text, steps } = await edit(list, [change(old, '', 4)], { words })
+      assert.deepEqual([text, steps], [list.replace('5. candles\n', ''), 'drag · backspace · backspace'], old)
+    }
+  // Between 1 and 2 no number is missing, so these are the letters of a name, and they stay.
+  const names = 'Guests\n1. Ann Lee\nJ. Smith\n2. Bob Lee'
+  await assert.rejects(edit(names, [change('Smith', '', 2)]), /检查/)
+  // The round pointer of a busy computer looks like a high 8 next to the row.
+  const busy = (now) => {
+    const row = read(seen(now)).find((o) => o.text.includes('charger'))
+    const [pointer] = read(' '.repeat(19) + '8')
+    const isThere = row && Object.assign(pointer, { y: row.y - 1, height: row.height * 2.4 })
+    return [...read(seen(now)), ...(isThere ? [pointer] : [])]
+  }
+  const bring = 'To bring\n- charger\n- bus tickets\n- water bottle'
+  for (const old of ['- charger', 'charger'])
+    assert.equal((await edit(bring, [change(old, '', 1)], { words: busy })).text, bring.replace('- charger\n', ''), old)
+})
+
+test('a new line gets the sign that most lines of its list have', async () => {
+  // The reader takes the sign of one row for another one.
+  const bad = (sign, at, given) => () => {
+    let i = 0
+    return (word) => (word === sign && ++i === at ? given : word)
+  }
+  const before = (now) => (word) => (word === '-' && !now.includes('honey') ? '~' : word)
+  for (const [list, misread] of [
+    ['- chairs\n- rice\n- leek', bad('-', 3, '~')],
+    ['- chairs\n- rice\n- leek', bad('-', 3, '•')],
+    ['• chairs\n• rice\n• leek', bad('•', 3, '-')],
+    ['- leek', before],
+    ['~ leek', bad()],
+    ['– rice\n– leek', bad()],
+    ['- rice\n+ leek', bad()],
+  ]) {
+    const last = list.split('\n').length
+    const { text } = await edit('Shop:\n' + list, [add('leek', last, 'honey')], { words: (now) => read(now, misread(now)) })
+    assert.equal(text, `Shop:\n${list}\n${list.at(-6)} honey`, list)
+  }
+})
