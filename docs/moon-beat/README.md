@@ -10,7 +10,7 @@ A made-up open-air concert to practice with, by voice or by typing. The two page
 | **Edit the poster** | Open the [original](before.excalidraw) and the [edited scene](after.excalidraw) in Excalidraw. Compare the background, the date and the position of the sticker with the [exported poster](poster.png). |
 | **Change seats** | Download the [sample seating plan](seats.html) and open it in a browser. Select A4 and A5. Clear the selection, then choose C4 through C6. The page cannot place an order. |
 
-FreeDive's own practice canvas has the poster, too. There, one sentence changes the color, the date and the sticker. [Try it yourself](../getting-started.md) · [The file it saved](one-sentence.excalidraw)
+FreeDive's [practice page](https://lusknchars.github.io/free-dive/free-dive.html) has the poster, too. There, one sentence changes the color, the date and the sticker. [Try it yourself](../getting-started.md) · [The file it saved](one-sentence.excalidraw)
 
 <a id="zh"></a>
 

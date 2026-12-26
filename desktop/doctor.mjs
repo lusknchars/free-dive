@@ -43,18 +43,20 @@ export async function tesseractLanguages({
     .filter((s) => s && !s.startsWith('List of available'))
 }
 
-async function checkTesseract(exec, env, platform, arch, exists) {
+async function checkTesseract(exec, env, platform, arch, exists, reads) {
   // A Mac reads the screen by itself, unless the settings name a Tesseract. That
   // is slow on an Intel Mac, so a Tesseract that is installed goes first there.
-  const builtIn = platform === 'darwin' &&
+  // Windows does it too, in the languages of its user.
+  const system = platform === 'darwin' ? 'macOS' : platform === 'win32' && (await reads?.()) ? 'Windows' : ''
+  const builtIn = !!system &&
     !env.FREEDIVE_TESSERACT && {
       id: 'tesseract',
       label: 'Reading the screen',
       status: 'ok',
-      detail: 'built into macOS',
+      detail: 'built into ' + system,
       fix: '',
     }
-  if (builtIn && arch !== 'x64') return builtIn
+  if (builtIn && !(platform === 'darwin' && arch === 'x64')) return builtIn
   try {
     const langs = await tesseractLanguages({ exec, env, platform, exists })
     const hasEng = langs.includes('eng')
@@ -147,7 +149,7 @@ function checkPlatformPermissions(platform, env, systemPreferences) {
             : wayland
               ? 'Wayland only (no X11 DISPLAY)'
               : 'no DISPLAY set',
-        fix: ok ? '' : 'Desktop control requires an X11 session; practice canvas works on Wayland.',
+        fix: ok ? '' : 'Desktop control requires an X11 session.',
       },
     ]
   }
@@ -219,12 +221,13 @@ export async function runDoctor({
   exists = existsSync,
   settingsFile = '',
   shortcuts = null,
+  reads = null, // Does the computer itself know the language of the text on the screen?
 } = {}) {
   const voiceReady = Boolean(checkVoice(config?.voicePath || env.FREEDIVE_ASR_DIR))
   const checks = [
     checkNode(nodeVersion),
     ...checkPlatformPermissions(platform, env, systemPreferences),
-    await checkTesseract(exec, env, platform, arch, exists),
+    await checkTesseract(exec, env, platform, arch, exists, reads),
     {
       id: 'speech',
       label: 'Offline Speech Pack',

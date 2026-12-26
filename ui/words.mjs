@@ -47,6 +47,49 @@ const translations = {
   其他应用: 'Other app',
   '已复制。粘贴到任何 AI 应用的 MCP 设置中。': 'Copied. Paste it into the MCP settings of any AI app.',
   '无法复制，请在全部设置中手动复制。': 'Could not copy. Open All settings and copy it by hand.',
+  '本机免费 AI': 'Free AI on this computer',
+  '听懂你自己的说法，一步步完成。': 'Understands requests in your own words.',
+  '免费、无需账号、可离线。': 'Free, no account, works offline.',
+  '准备好后会自动启用。你可以继续使用 FreeDive。': 'It starts by itself when it is ready. You can go on using FreeDive.',
+  '已启用。': 'It is on.',
+  '它可能出错，请检查结果。': 'It can be wrong, so check the result.',
+  '每看一次屏幕需要几秒钟。': 'Each look at the screen takes a few seconds.',
+  '没有较强的显卡时，每看一次屏幕需要一分钟或更久。':
+    'Without a strong graphics chip, each look at the screen takes a minute or longer.',
+  '本机 AI 已就绪': 'Your free AI is ready',
+  停用: 'Turn off',
+  停止下载: 'Stop',
+  继续下载: 'Continue',
+  下载进度: 'Download progress',
+  '正在校验…': 'Checking…',
+  再次点击即可删除: 'Click again to remove it',
+  '需要 Apple 芯片的 Mac 和 Apple 芯片版 FreeDive。': 'Needs a Mac with an Apple chip and FreeDive for Apple silicon.',
+  '需要 macOS 13.3 或更高版本。': 'Needs macOS 13.3 or newer.',
+  '这台电脑还没有可用的版本。': 'There is no version for this computer yet.',
+  '需要约 12 GB 内存。': 'Needs a computer with about 12 GB of memory.',
+  '下载中断，请检查网络。可以从中断处继续。': 'The download stopped. Check your connection. It goes on from here.',
+  '有一个文件已损坏，已将其删除。请重新下载。': 'One file was damaged, so it was removed. Start the download again.',
+  'Windows 需要先安装 Microsoft Visual C++ 运行库。': 'Windows needs Microsoft’s Visual C++ runtime first.',
+  '它无法在这台电脑上启动。': 'It does not start on this computer.',
+  '这台电脑没有它能使用的显卡，运行会太慢。':
+    'It would be too slow here: this computer has no graphics chip that it can use.',
+  '本机 AI 的文件不完整，请重新下载': 'Some files of the free AI are missing. Download it again.',
+  '本机 AI 没有启动，请重试': 'The free AI did not start. Try again.',
+  '本机 AI 5 分钟内没有回答，这台电脑可能太慢': 'The free AI gave no answer for 5 minutes. This computer may be too slow for it.',
+  '屏幕上找不到要改的文字，什么都没有改': 'I could not find that text on the screen, so I changed nothing.',
+  '有些文字在屏幕上找不到，那里没有改':
+    'I could not find some of the text on the screen, so I did not change that part.',
+  '做完了，但屏幕上读不到结果，请检查': 'I did the steps, but I cannot see the result on the screen. Please check it.',
+  '有文字写进了别的行，请检查': 'Some words went into another line. Please check it.',
+  '文字总是写进别的行，已撤回': 'The words kept going into another line, so I took them back.',
+  '上一步没有做对，先撤回': 'The last step went wrong, so this takes it back.',
+  '文字移动了，再选一次': 'The words have moved, so this selects them again.',
+  '上一次点击没有任何变化，换个办法再试': 'The last click changed nothing, so FreeDive tries another way.',
+  '整段文字被选中了，先取消选择': 'All of the text is selected, so this click takes the selection away first.',
+  '它想重写整段文字，为避免丢字已停下':
+    'I stopped: the AI wanted to write the whole text again, and other lines could get lost.',
+  '本机 AI 已停止，请重试': 'The free AI has stopped. Try again.',
+  '本机 AI 没有回答，请重试': 'The free AI gave no answer. Try again.',
   '或使用自己的 AI 模型': 'Or use your own AI model',
   添加: 'Add',
   '连接 AI': 'Connect an AI',
@@ -66,8 +109,8 @@ const translations = {
   '密钥仅本次运行有效。': 'The key lasts until you quit FreeDive.',
   '已连接。点击小条，说出你想做的事。': 'Connected. Click the pill and say what to do.',
   '点击小条，说出你想做的事，或直接打字。': 'Click the pill and say what to do. Or just type.',
-  'FreeDive 现在就在这个小条里。点击它，然后说话或打字。原来的窗口在“练习画布”里。':
-    'FreeDive now lives in this pill. Click it to talk or type. The big window is still there under Practice canvas.',
+  'FreeDive 现在就在这个小条里。点击它，然后说话或打字。':
+    'FreeDive now lives in this pill. Click it to talk or type.',
   '请提供 1 到 120 个字符的查找内容': 'Enter 1 to 120 characters to find.',
   '文字为空、过长或含有控制字符': 'Text is empty, too long or contains control characters.',
   '尚未执行操作，无法确认结果，请检查屏幕': 'No action was taken. Check the screen to confirm the result.',
@@ -121,8 +164,8 @@ const translations = {
   提前定位屏幕控件: 'Locate screen controls in advance',
   '打开麦克风时，即使还没说话，也会将所选范围的一张截图发给同一模型，可能产生 API 费用。控件位置在本机缓存约 30 秒。这本身不会点击。':
     'Turning on the microphone sends one screenshot of the selected area to the same model, even before you speak. API charges may apply. Control positions are cached locally for about 30 seconds. This alone never clicks.',
-  '用“然后”“接着”或“then”分隔步骤。你还在说时，应用可以先执行明确的画布操作、屏幕标注和滚动指令。桌面上有风险的步骤总会先问你。已执行的操作不会自动撤销。':
-    'Separate steps with “then”. While you speak, the app can carry out clear requests to edit the canvas, mark the screen or scroll. Risky steps on the desktop always ask you first. Completed steps are not undone automatically.',
+  '用“然后”“接着”或“then”分隔步骤。你还在说时，应用可以先执行明确的屏幕标注和滚动指令。桌面上有风险的步骤总会先问你。已执行的操作不会自动撤销。':
+    'Separate steps with “then”. While you speak, the app can carry out clear requests to mark the screen or scroll. Risky steps on the desktop always ask you first. Completed steps are not undone automatically.',
   '试说“点击日落，然后点击收藏”。说后半句时，第一步就可以执行。':
     'Try “Click Sunset, then click Favorite.” The first step can run while you finish speaking.',
   '启用快速 + 边说边规划': 'Enable Fast + planning',
@@ -360,9 +403,12 @@ const translations = {
   现在是另一个窗口: 'Another window is in front now.',
   '窗口已经变了，请重新查看屏幕': 'The window has changed. Look at the screen again.',
   这会替换全部文字: 'This replaces all the text.',
+  这会改写那里的文字: 'This can write over text that is there.',
   '同意后，只有有风险的步骤才会再问': 'After your yes, only risky steps ask again.',
   '这个按键可能会发送、删除或确认': 'This key can send, delete or confirm.',
   拖动可能会移动或删除内容: 'Dragging can move or delete something.',
+  删除空行: 'Deletes the empty line.',
+  替换整段文字: 'Replaces the whole text.',
   '出现了密码框，已停止输入': 'A password field has appeared. Typing has stopped.',
   '请核对语音指令的点击位置。': 'Check the highlighted target against your spoken request.',
   '输入新的指令以调整…': 'Type to steer…',
@@ -410,8 +456,8 @@ const translations = {
   '模型连接失败，请检查网络和基础地址': 'Could not connect to the model. Check the endpoint.',
   '请在“隐私与安全性 → 辅助功能”中授权当前应用，然后重试':
     'Grant Accessibility access in Privacy & Security and retry.',
-  '桌面控制需要 X11 会话。请注销，若登录界面有 X11（Xorg）选项请选择它，或改用 Xfce 等桌面。练习画布在这里也能用。':
-    'Desktop control requires an X11 session on Linux. Sign out and pick X11 (Xorg) on the login screen if it is offered, or use a desktop such as Xfce. The practice canvas works here too.',
+  '桌面控制需要 X11 会话。请注销，若登录界面有 X11（Xorg）选项请选择它，或改用 Xfce 等桌面。':
+    'Desktop control requires an X11 session on Linux. Sign out and pick X11 (Xorg) on the login screen if it is offered, or use a desktop such as Xfce.',
   此系统暂不支持控制桌面: 'Desktop control is unavailable on this system.',
   // Launch screen and AI apps panel.
   'FreeDive 用什么来思考？': 'How should FreeDive think?',
@@ -565,6 +611,10 @@ export function english(text) {
   if (checked) return checked[1] + ' checked the screen. Done'
   const risk = /^(.+) · (需确认|风险待确认)$/.exec(text)
   if (risk) return risk[1] + (risk[2] === '需确认' ? ' · please check' : ' · risk not clear')
+  const swaps = /^把“(.+)”改成“(.+)”$/.exec(text)
+  if (swaps) return 'Changes “' + swaps[1] + '” to “' + swaps[2] + '”.'
+  const removes = /^删除“(.+)”$/.exec(text)
+  if (removes) return 'Deletes “' + removes[1] + '”.'
   const jev = /^TypeSafe Jev 请求失败 \(HTTP (\d+)\)/.exec(text)
   if (jev) return 'TypeSafe Jev request failed (HTTP ' + jev[1] + '). Check the key and try again.'
   const verbs = {

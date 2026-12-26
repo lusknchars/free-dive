@@ -1,25 +1,25 @@
 # Desktop packages
 
-## Install FreeDive 0.7.0
+## Install FreeDive 0.8.0
 
 Choose a file and its matching checksum under **Assets** on [GitHub Releases](https://github.com/lusknchars/free-dive/releases). The desktop packages include Electron, the native input driver and the speech recognition runtime. You need no account and no separate Node.js installation. The pill works offline with typed commands, and the [speech pack](#optional-speech-pack) adds your voice.
 
 | System | Download | Install and launch |
 | --- | --- | --- |
-| Mac · Apple silicon (M1 and newer) | `FreeDive-0.7.0-mac-arm64.dmg` or `.pkg` | Drag **FreeDive** from the disk image into **Applications**, or run the package installer. Use one method. |
-| Mac · Intel | `FreeDive-0.7.0-mac-x64.dmg` or `.pkg` | Same as above. |
-| Windows · x64 | `FreeDive-0.7.0-windows-x64.exe` | Run under your own account. Launch from **Start → FreeDive**. Installs to `%LOCALAPPDATA%\Programs\FreeDive`. Uninstall from **Installed apps**. Also runs on Windows 11 on Arm through emulation. |
-| Windows · Arm (Snapdragon and other Arm PCs) | `FreeDive-0.7.0-windows-arm64.exe` | Same as above, but native and faster on Arm. The installer refuses to run on x64 PCs. |
-| Debian or Ubuntu · x64 | `free-dive_0.7.0_amd64.deb` | Open with your package manager. Launch from the applications menu or run `free-dive`. |
-| Debian or Ubuntu · Arm64 (Raspberry Pi 5, Arm laptops) | `free-dive_0.7.0_arm64.deb` | Same as above. |
+| Mac · Apple silicon (M1 and newer) | `FreeDive-0.8.0-mac-arm64.dmg` or `.pkg` | Drag **FreeDive** from the disk image into **Applications**, or run the package installer. Use one method. |
+| Mac · Intel | `FreeDive-0.8.0-mac-x64.dmg` or `.pkg` | Same as above. |
+| Windows · x64 | `FreeDive-0.8.0-windows-x64.exe` | Run under your own account. Launch from **Start → FreeDive**. Installs to `%LOCALAPPDATA%\Programs\FreeDive`. Uninstall from **Installed apps**. Also runs on Windows 11 on Arm through emulation. |
+| Windows · Arm (Snapdragon and other Arm PCs) | `FreeDive-0.8.0-windows-arm64.exe` | Same as above, but native and faster on Arm. The installer refuses to run on x64 PCs. |
+| Debian or Ubuntu · x64 | `free-dive_0.8.0_amd64.deb` | Open with your package manager. Launch from the applications menu or run `free-dive`. |
+| Debian or Ubuntu · Arm64 (Raspberry Pi 5, Arm laptops) | `free-dive_0.8.0_arm64.deb` | Same as above. |
 | Other Linux · x64 or Arm64, portable | `free-dive-linux-x64.tar.gz` or `free-dive-linux-arm64.tar.gz` | [Extract and launch](#portable-linux) as your regular desktop user. |
 
 Not sure which Mac you have? Open **Apple menu → About This Mac**. "Chip: Apple M…" means Apple silicon, "Processor: Intel" means Intel. On Windows, open **Settings → System → About** and look at **System type**.
 
 **Before opening a download**, get the matching checksum from `SHA256SUMS.txt` in the same release. Stop if the digest differs. A match detects corruption and mismatched files. It cannot establish the publisher's identity.
 
-- On macOS, run `shasum -a 256 FreeDive-0.7.0-mac-arm64.pkg` and compare with the line in `SHA256SUMS.txt`.
-- In Windows PowerShell, run `Get-FileHash .\FreeDive-0.7.0-windows-x64.exe -Algorithm SHA256`.
+- On macOS, run `shasum -a 256 FreeDive-0.8.0-mac-arm64.pkg` and compare with the line in `SHA256SUMS.txt`.
+- In Windows PowerShell, run `Get-FileHash .\FreeDive-0.8.0-windows-x64.exe -Algorithm SHA256`.
 - On Linux, run `sha256sum -c --ignore-missing SHA256SUMS.txt`.
 
 Keep the security protections of your system on. The Windows installers and Linux packages are unsigned, so Windows SmartScreen may ask you to confirm with **More info → Run anyway**. The standalone `free-dive.html` offers a local practice canvas in a browser.
@@ -42,7 +42,7 @@ macOS then asks for two permissions, each when FreeDive needs it for the first t
 
 <a id="update"></a>
 
-## Updating from 0.5.0
+## Updating
 
 Install the new version over the old one. Your model connection, settings file and speech pack stay.
 
@@ -53,10 +53,26 @@ Install the new version over the old one. Your model connection, settings file a
 | Debian or Ubuntu | Quit FreeDive and install the new `.deb`. |
 | Portable Linux | Quit FreeDive and extract the new archive into a new folder. |
 
-- **FreeDive now starts as the pill.** The big window is one click away: click the logo, then **Practice canvas**. To open it at every start, add `FREEDIVE_START=window` to your [settings file](#settings-file).
+- **The practice canvas has left the app.** Its exercises are on the [practice page](https://lusknchars.github.io/free-dive/free-dive.html), which runs in any browser. A line `FREEDIVE_START=window` in your settings file does nothing any more.
+- **Coming from 0.5.0?** FreeDive now starts as the pill, not as a big window.
 - **You still approve every click** and everything FreeDive types, until you turn on [one yes for a whole list](getting-started.md#lists), [Ask only before risky steps](getting-started.md#alone) or [hands-free](getting-started.md#hands-free). **Control+Space** now puts the cursor into the pill, and **Esc** twice puts the pill away.
 - **On a Mac, permissions may need a new switch.** They belong to one exact copy of the app. If FreeDive asks for Accessibility or Screen Recording although it is already on, turn it off and on again in **System Settings → Privacy & Security**. If that does not help, remove FreeDive from that list with the minus button and let it ask again. macOS may also ask for your login password once, so that the new version can read your saved model key.
 - **AI apps need a restart** to get the new tools. A setup with `FREEDIVE_MCP_PORT` and `FREEDIVE_MCP_TOKEN` keeps working, and the names of the old tools are the same. New setups need only [one line](mcp.md#one-line).
+
+### What we checked for 0.8.0
+
+The same builds as [for 0.6.0](#what-we-checked-for-060), and the same tries with the installed app, now on six fresh machines: Windows Server 2025 on x64, Windows 11 on Arm, macOS 26 on an Apple chip, macOS 15 on an Intel chip, and Ubuntu 24.04 on x64 and Arm64. Nothing was added to Windows and to the Intel Mac: FreeDive reads the screen there by itself.
+
+- **A click by name**, such as “click Rename”, finds its word on the screen, on all six.
+- **Ask only before risky steps** and **Approve a whole list at once** work on Windows without Tesseract now, on x64 and on Arm, and on Ubuntu and the Mac with an Apple chip. The steps in a text editor need one yes, and “Send” still asks. On the Intel Mac, without Tesseract, both switches say what is missing, and FreeDive asks before each step.
+- **A spoken command** with three steps, after a click on the microphone: a click on a button, a text, and Ctrl+S or Command+S. FreeDive did all three, with a yes for each.
+- **Hands-free:** the name and a command were enough for the same three steps, without a click and without a question. The saved text had to be right.
+- **Everyday work without a question.** An AI app went through a shop, a mail page, forms and settings in a browser, and through a text editor. This was on Windows and Ubuntu on x64, on macOS 26, and on macOS 15 with an Apple chip and with an Intel chip, there with Tesseract. No usual step asked, and each step that sends, deletes or pays did.
+- **Its own AI for long requests.** The real model worked in the installed app on Windows and Ubuntu, on x64 and without a graphics chip. 49 of 52 small changes to lists and notes came out right. No text was lost, and each step asked first. On web pages it was 29 of 44. GitHub's Macs are too slow for the model, so a script gave the answers there: 27 of 27 changes came out right. On a Mac with an M4 Pro chip, each look at the screen takes 5 to 7 seconds.
+
+A computer voice spoke into a made-up microphone. On these Macs the script that starts FreeDive has the permissions to click and to see the screen.
+
+**Not checked:** a person's own voice with a real microphone, and a person who turns on the permissions of a Mac in System Settings. Try both with a test document first.
 
 ### What we checked for 0.7.0
 
@@ -67,7 +83,9 @@ The same builds and the same tries on five fresh machines as [for 0.6.1](#what-w
 - Each ring has to be where its click goes, also on a Windows screen with a taskbar.
 - On Windows 11 on Arm, without Tesseract, the switch says what is missing, and FreeDive still asks before each step.
 
-**Not checked in the finished app:** a whole list on a Mac. GitHub's Macs give no app the permission to click, so the try there ends at the switch and its hint.
+**Added on December 24, 2026:** the same with the installed 0.7.0 on two of GitHub's Macs, macOS 15 with an Intel chip and macOS 26 with an Apple chip. An AI app wrote a note in TextEdit and saved it, with a real click on **Approve** for each step, and every letter was right. Then one yes covered a list of four steps, and FreeDive asked again before “Send”. From now on this is a part of the tries for each release.
+
+On these Macs the script that starts FreeDive has the permissions to click and to see the screen. **Not checked there:** a person who turns them on in System Settings.
 
 ### What we checked for 0.6.1
 
@@ -91,7 +109,7 @@ Then it [installs five of them](../tools/check-installed.mjs) on fresh machines 
 
 **Known limit:** on a Windows touch screen, use a mouse or a touchpad for **Approve**. FreeDive sometimes takes a tap there for typing, and then stops the step.
 
-**Not checked:** a microphone on Windows. Only a person can turn on the permissions of a Mac, so clicking and typing there was last checked with 0.5.0, in the Figma demo. Treat Mac and Windows control as experimental.
+**Not checked for 0.6.0:** speech on Windows, and clicking and typing on a Mac. We checked the Mac [for 0.7.0](#what-we-checked-for-070), and speech with a computer voice [for 0.8.0](#what-we-checked-for-080).
 
 ## Portable Linux
 
@@ -117,17 +135,17 @@ sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox
 
 - **Linux input** requires an X11 session, libX11 and libXtst. On Wayland, see [Linux on Wayland](#linux-on-wayland). Linux input has been exercised on an isolated X11 display.
 - **Mac input** requires Accessibility permission. Screen capture needs Screen Recording access. Only grant microphone access if using speech.
-- **Windows input** needs no permission. It cannot reach windows that run as administrator. Treat Mac and Windows control as experimental: for a first try, turn on **Guide only** under **All settings** or use a test document.
-- **Reading the screen (OCR)** finds buttons and menus by their name, on your computer. A Mac does it by itself, with the text recognition that is part of macOS. Windows and Linux need [Tesseract](#tesseract). The Mac's own reader is slow on an Intel Mac, so FreeDive uses Tesseract there first if you install it. For languages other than English, name them in [your settings file](#settings-file), such as `FREEDIVE_OCR_LANG=eng+chi_sim` for English and Simplified Chinese.
+- **Windows input** needs no permission. It cannot reach windows that run as administrator. For a first try on any system, turn on **Guide only** under **All settings** or use a test document.
+- **Reading the screen (OCR)** finds buttons and menus by their name, on your computer. Macs and Windows 10 and 11 do it by themselves, with the text recognition that is part of the system. Linux needs [Tesseract](#tesseract). The Mac's own reader is slow on an Intel Mac, so FreeDive uses Tesseract there first if you install it. For languages other than English, name them in [your settings file](#settings-file), such as `FREEDIVE_OCR_LANG=eng+chi_sim` for English and Simplified Chinese. Windows reads the languages that you have added under **Settings → Time & language → Language & region**, one at a time. For two at once, such as English and Chinese, FreeDive uses Tesseract there.
 - **AI models** are optional. Without one, the pill understands built-in commands such as “click Save” or “scroll down”, offline. For more, click the logo, then **Add**, and paste one key for DeepSeek, OpenAI, Anthropic, Gemini, OpenRouter or another compatible service. **Ollama, LM Studio or another service** connects a model on your own computer. When available, system encryption can remember the key. For launch-time variables see [the configuration example](../.env.example). Remove any saved connection in the app before uninstalling if you want to clear it. The Windows uninstaller leaves user data and downloaded speech files in place.
 
 <a id="tesseract"></a>
 
 ### Install Tesseract
 
-Tesseract is a free program that reads text on the screen, on your computer. With it, “click Save” finds the button by its name on Windows and Linux, and you can get [fewer questions](mcp.md#fewer-questions) there and on Intel Macs. You install it once. Macs with Apple silicon do not need it.
+Tesseract is a free program that reads text on the screen, on your computer. On Linux, FreeDive needs it to find a button by its name, as in “click Save”. A Mac with an Intel chip can do that without it, but slowly. Both need it for [fewer questions](mcp.md#fewer-questions). You install it once. Windows and Macs with Apple silicon read by themselves, and there it only adds languages that the system cannot read.
 
-- **Windows:** open [Tesseract's releases](https://github.com/tesseract-ocr/tesseract/releases) and get the newest file that starts with `tesseract-ocr-w64-setup`, under **Assets**. Keep the folder that the installer suggests.
+- **Windows, optional:** open [Tesseract's releases](https://github.com/tesseract-ocr/tesseract/releases) and get the newest file that starts with `tesseract-ocr-w64-setup`, under **Assets**. Keep the folder that the installer suggests, and stay online: it gets the English data from the internet. If FreeDive says that it cannot read the language of this computer, run the installer again.
 - **Debian and Ubuntu:** it normally comes with the FreeDive package. If it is missing, run `sudo apt install tesseract-ocr` in a terminal.
 - **Mac with an Intel chip:** run `brew install tesseract` in a terminal, with [Homebrew](https://brew.sh). Homebrew [no longer makes ready packages for Intel Macs](https://docs.brew.sh/Support-Tiers) and builds it on your computer, which can take long.
 - **More languages:** English comes with it. The Windows installer has a list with others, on Debian and Ubuntu each one is a package, such as `tesseract-ocr-chi-sim`, and on a Mac `brew install tesseract-lang` adds them all. FreeDive uses them once you name them in [your settings file](#settings-file).
@@ -147,8 +165,6 @@ Installed copies of FreeDive read optional settings from `settings.env` in the a
 Write one setting per line and restart FreeDive afterwards. Only `FREEDIVE_` settings are read from this file. Add model keys in the app instead (click the logo, then **Add**), where system encryption can protect them. A variable set when the app is launched takes priority over the file.
 
 ```sh
-# Open the big practice window at start instead of the pill.
-FREEDIVE_START=window
 # Use Ctrl+Shift+K (Command+Shift+K on a Mac) to put the cursor into the pill.
 FREEDIVE_SHORTCUT=CommandOrControl+Shift+K
 # Turn off the voice shortcut.
@@ -170,11 +186,11 @@ The **System & permission check** shows which shortcuts are active, or says when
 
 ## Linux on Wayland
 
-FreeDive controls Linux desktops through X11. Wayland, the default on most new distributions, does not let one app move the pointer or press keys in other apps' windows. FreeDive therefore refuses to control a Wayland desktop instead of sending input that would only reach some windows. The practice window opens there instead of the pill and says why, and AI apps get the same answer. The practice canvas and offline speech still work.
+FreeDive controls Linux desktops through X11. Wayland, the default on most new distributions, does not let one app move the pointer or press keys in other apps' windows. FreeDive therefore refuses to control a Wayland desktop instead of sending input that would only reach some windows. A window opens there instead of the pill and says why, and AI apps get the same answer.
 
 To check your session, run `echo $XDG_SESSION_TYPE` in a terminal. It prints `x11` or `wayland`.
 
-To control the desktop, sign out and pick an X11 session on the login screen if one is offered. It is usually listed as **Xorg** or **X11**, for example **Plasma (X11)**. Recent GNOME releases no longer include an X11 session. On those systems, use the practice canvas, or a desktop that runs on X11, such as Xfce, MATE or Cinnamon.
+To control the desktop, sign out and pick an X11 session on the login screen if one is offered. It is usually listed as **Xorg** or **X11**, for example **Plasma (X11)**. Recent GNOME releases no longer include an X11 session. On those systems, use a desktop that runs on X11, such as Xfce, MATE or Cinnamon.
 
 ## Optional speech pack
 
@@ -203,7 +219,7 @@ One command builds one installer. The [installer script](../tools/build-installe
 | `win32-x64`, `win32-arm64` | Linux or macOS | `unzip` and NSIS (`apt install nsis` or `brew install makensis`) | `npm run package:installer -- win32-x64` |
 | `linux-x64`, `linux-arm64` | Linux | `unzip` and `dpkg-deb` | `npm run package:installer -- linux-arm64` |
 
-The builder runs the packaged runtime as a smoke test only when the build machine has the target's OS and CPU. Cross builds print a notice and skip that step. On macOS the PKG is written first. If the DMG step fails, the PKG remains available. Set `FREEDIVE_SKIP_DMG=1` to skip the disk image.
+The builder runs the packaged runtime as a smoke test only when the build machine has the target's OS and CPU. Cross builds print a notice and skip that step. On macOS the PKG is written first. The builder tries the disk image several times, because macOS can be busy with the new files. If it still fails, the PKG remains available. On a build server, where `CI` is set, that counts as an error. Set `FREEDIVE_SKIP_DMG=1` to skip the disk image.
 
 The portable Linux archive uses the Electron installed in `node_modules`, so build it on the Linux CPU you are targeting:
 
@@ -217,7 +233,7 @@ The portable builder checks the installed Electron version against the manifest 
 
 The MCP server has two small packages of its own, `free-dive-mcp.tgz` for `npx` and `free-dive.mcpb` for Claude Desktop. `node tools/build-mcp.mjs` writes both to `out/` in under a second.
 
-**Releases.** Pushing a tag such as `v0.7.0` runs the [release workflow](../.github/workflows/release.yml). It runs the unit tests on a Mac, builds all six targets on GitHub Actions, [tries five of them](#what-we-checked-for-060) on fresh machines, writes `SHA256SUMS.txt` and opens a draft release for review. Nothing is published until you publish the draft. To build and check without a release, start the workflow by hand. Only then it also tries Apple silicon, because GitHub often has no such machine for hours, and a run that gets none counts as failed. You can also try that installer on a Mac of your own. The **pictures** files show what the machines had on their screens.
+**Releases.** Pushing a tag such as `v0.8.0` runs the [release workflow](../.github/workflows/release.yml). It runs the unit tests on a Mac, builds all six targets on GitHub Actions, [tries five of them](#what-we-checked-for-060) on fresh machines, writes `SHA256SUMS.txt` and opens a draft release for review. Nothing is published until you publish the draft. To build and check without a release, start the workflow by hand. Only then it also tries Apple silicon, because GitHub often has no such machine for hours, and a run that gets none counts as failed. You can also try that installer on a Mac of your own. The **pictures** files show what the machines had on their screens.
 
 The public package excludes `tools/internal-decisions.mjs`, test profiles and project `.env` files. To use Jev with the current source build of the app, start it with `FREEDIVE_DUAL_DECIDER=jev` and a personal `TYPESAFE_API_KEY` or `JEV_API_KEY`. Use `FREEDIVE_GOAL_DECIDER=jev` separately for OCR verification. Both use [TypeSafe System One](https://docs.typesafe.ai/introduction/quickstart) directly. The installed app never uses the planner's proxy token for Jev. Do not embed a key in a package.
 

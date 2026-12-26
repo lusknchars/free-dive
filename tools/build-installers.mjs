@@ -202,24 +202,30 @@ async function buildMac(dir) {
   const dmg = base + '-mac-' + arch + '.dmg'
   symlinkSync('/Applications', join(payload, 'Applications'))
   try {
-    exec('hdiutil', [
-      'create',
-      '-volname',
-      'FreeDive',
-      '-srcfolder',
-      payload,
-      '-fs',
-      'HFS+',
-      '-format',
-      'UDZO',
-      join(dir, dmg),
-    ])
-    exec('hdiutil', ['verify', join(dir, dmg)])
+    await diskImage(payload, join(dir, dmg))
   } catch (e) {
+    // A release needs both files. For a build on your own Mac the PKG is enough.
+    if (process.env.CI) throw e
     console.warn('PKG built. Optional DMG unavailable: ' + e.message)
     return
   }
   await deliver(join(dir, dmg), dmg)
+}
+
+// macOS sometimes looks through the new app just then and answers "Resource busy". A little later it works.
+async function diskImage(folder, file) {
+  const options = ['-ov', '-volname', 'FreeDive', '-srcfolder', folder, '-fs', 'HFS+', '-format', 'UDZO']
+  for (let left = 6; ; left--) {
+    try {
+      exec('hdiutil', ['create', ...options, file])
+      break
+    } catch (e) {
+      if (!left) throw e
+      console.warn('No disk image yet. Trying again in 5 seconds.')
+      await new Promise((done) => setTimeout(done, 5000))
+    }
+  }
+  exec('hdiutil', ['verify', file])
 }
 
 function extractElectron(payload) {
@@ -336,7 +342,7 @@ async function buildLinux(dir) {
       'Depends: libc6, libgtk-3-0t64 | libgtk-3-0, libnss3, libx11-6, libxtst6, libxss1, libgbm1, libasound2t64 | libasound2, libatk-bridge2.0-0t64 | libatk-bridge2.0-0, libdrm2, libxkbcommon0, libxcomposite1, libxdamage1, libxfixes3, libxrandr2, libdbus-1-3, libnspr4',
       'Recommends: tesseract-ocr, tesseract-ocr-eng, curl, bzip2, tar',
       'Description: Desktop control with local voice and optional model assistance',
-      ' FreeDive supports practice, screen annotation, local speech and',
+      ' FreeDive supports screen annotation, local speech and',
       ' reviewed desktop actions. Desktop control on Linux requires X11.',
       '',
     ].join('\n'),

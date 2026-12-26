@@ -2,21 +2,24 @@
 
 FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive) 0.4.0 (commit `cc2df15`). This file lists what FreeDive changes. For earlier history, see the Open Skydive repository.
 
-## Unreleased · total hands-free, and fewer questions
+## 0.8.0 · a new look, total hands-free, and fewer questions
+
+**Updating?** Install the new version over the old one. Your settings stay, but the app is in English only for now. On a Mac, quit FreeDive first. macOS may ask for its permissions again. [Steps for each system](https://github.com/lusknchars/free-dive/blob/main/docs/packaging.md#update)
 
 ### A new look
 
 - **One calm look everywhere.** The pill, its cards, every window and the project page are now very round, dark grey cards with smooth letters (Inter). Every button and shortcut from before is still there, except the one for Chinese at the top of the window.
 - **A wave of small squares shows what FreeDive does.** It follows your voice, runs from side to side while FreeDive thinks, moves one way while it works, turns orange when FreeDive needs your yes, stands still when you pause it and runs once in teal when it is done. Words and icons always say the same. At rest there is no wave, and nothing is drawn.
 - **A new logo:** a mouse pointer that dives into the wave. It takes the place of the parachute in the app icon, the menu bar, the pill and the guides.
-- **The menu bar icon opens a small card** with the same five entries. The menu of the system is still there with a right-click, and on Linux.
+- **The menu bar icon opens a small card** with the same entries. The menu of the system is still there with a right-click, and on Linux.
+- **The practice canvas has left the app.** The large window with a poster to try things on is now only on the [practice page](https://lusknchars.github.io/free-dive/free-dive.html), which runs in any browser. The app itself is the pill with its card, and one small window for the setup. A line `FREEDIVE_START=window` in your settings file does nothing any more.
 - **English on every computer.** The app no longer offers Chinese for now, also not on a computer set to Chinese. Commands in Mandarin work as before.
 - **The old videos and pictures are gone** from the project page and the guides, because they showed the old look.
 - **Less motion when you want it.** With reduced motion switched on in your system, the wave stands still. High contrast and the keyboard work in every new part.
 
 ### Hands-free
 
-- **Nothing to touch any more.** Click the logo once and switch on **Hands-free**. From then on, say “FreeDive” and what to do, such as “FreeDive, scroll down” or “FreeDive, click on Save”. For eight seconds after a command, the next one needs no name. This is off until you turn it on. [How it works](https://github.com/lusknchars/free-dive/blob/main/docs/getting-started.md#hands-free)
+- **Nothing to touch any more.** Click the logo once and switch on **Hands-free**. From then on, say “FreeDive” and what to do, such as “FreeDive, scroll down” or “FreeDive, click on Save”. For eight seconds after a command, the next one needs no name. A short pause inside a command is fine, as in “press control … S”. This is off until you turn it on. [How it works](https://github.com/lusknchars/free-dive/blob/main/docs/getting-started.md#hands-free)
 - **Yes, no and stop work by voice.** The pill shows what to say. “Stop” works at once and never needs the name.
 - **What you say yourself is your yes.** FreeDive still asks before it clicks a button that sends, deletes, buys or confirms something, before passwords and dangerous lines in a terminal, and when it cannot tell what a button does. Every step from an AI app or an AI model asks as before, unless you turn on **Ask only before risky steps**.
 - **A word that only you can see.** Risky steps, and every question about an AI app, need “yes” and a word that the pill shows, such as “yes maple”. So a video, a phone call or an AI app cannot say yes for you. The word is not in the pictures that FreeDive gives to an AI app.
@@ -32,23 +35,54 @@ FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive)
 - **An AI app asks once before its first step.** It asks again after you say no, stop it or take over, and when you have gone to another window. No AI app and no voice can turn the switch on.
 - **It can click the wrong thing.** Nobody looks at the usual steps before they happen, so use it for work that you can undo.
 - **A question now always waits for you.** Before, with some choices under **All settings** and an AI model that sees pictures, a plain click ran 2.5 seconds after the question unless you stopped it. That is gone, and so is the old option **Click without asking me (risky)**. The new switch takes its place.
-- **A better look before each step.** This helps one yes for a whole list, too. A small cross or picture at the end of a name now counts as a button of its own, so it asks. And there are fewer needless questions: about a quarter fewer in our test with button names in 41 languages.
+- **A better look before each step.** This helps one yes for a whole list, too. A small cross or picture at the end of a name now counts as a button of its own, so it asks. And there are fewer needless questions: about a quarter fewer in our test with button names in 41 languages. On a Mac, FreeDive now also knows the names next to empty boxes to tick, and looks a second time, twice as close, before it says that it cannot tell what is there.
 - **One yes for a whole list has moved.** You find **Approve a whole list at once** under **All settings → Speech and action options**. The small card shows it only while it is on.
+
+### A free AI on your own computer
+
+- **Longer requests in your own words.** For these, FreeDive can download a small AI model (3.7 GB). It costs nothing, needs no account and no key, and works without the internet. Pictures of your screen stay on your computer. You still approve every click and everything it types. In a text that is already there, it adds lines and corrects words, and leaves the rest alone. Before words go away, the question shows which ones, and afterwards FreeDive reads the text again. New words that landed in a wrong place are taken back. Ask “Where can I change the language?”, and it circles the place instead. It makes mistakes, and it is slow without a strong graphics chip. [What it needs](https://github.com/lusknchars/free-dive/blob/main/docs/getting-started.md#own-ai)
+
+### Reading the screen
+
+- **Nothing to install on Windows any more.** To find “Save”, FreeDive now uses the text recognition that is part of Windows 10 and 11. Before, it needed the extra program Tesseract. It reads the languages that you have added to Windows. For English and Chinese at the same time, it still uses Tesseract.
+- **It is quicker there, too.** One look at the screen takes a third of the time that Tesseract needs, and the last look right before a click a tenth.
+- **A Mac finds the names of buttons that it overlooked before.** Apple's text recognition misses many short names that stand alone on a wide screen. FreeDive now shows it the screen in parts, and if a name is still missing, it looks again, twice as close. In our test on a full HD screen, the first look finds 422 of 432 names, before it was 351. [How we measured](https://github.com/lusknchars/free-dive/blob/main/docs/performance.md#reading-the-screen)
+- **Numbers keep their decimal point.** Text recognition now and then takes a sign for another one, such as 12:50 for 12.50, and is sure of it all the same. FreeDive now compares each number with the others in its column. In 144 test invoices on a Mac, 6,326 of 6,374 amounts were right. AI models that cannot see pictures also learn to check a number that looks wrong before they copy it. Windows and Linux read small amounts less well (about 86 and 77 of 100 in the same test), so check those before you use them.
+- **Short rows of a list no longer get lost on a Mac.** In our test with lists in small letters, the reader missed 21 of 268 rows. AI models and agents that work with the words on the screen now get a closer look. It misses one, and takes 0.4 seconds.
+- **Rows in a code editor or a terminal stay whole on a Mac.** There, a space is as wide as a letter, and FreeDive took many of these spaces for the gap between two columns.
 
 ### Fixes
 
+- **No word out of nothing.** After a click on the microphone, speech recognition could hear a letter in plain silence, and FreeDive took it for the start of your command. Now it rests until there is a sound.
 - **On a Mac, a click right after your yes now also works on red buttons and in texts.** A click on the pill gives it the keyboard. macOS then used the next click on a red button such as “Replace”, or into a text, only to bring that app to the front. FreeDive said that the step was done, but nothing had happened. Now FreeDive brings the app to the front first, and it clicks only when macOS says that the pill is out of the way.
+- **On a Mac, a click right after a keyboard shortcut is a plain click.** On macOS 26, the first click after a shortcut such as Command+S counted as a click with the Command key held down, so it did not put the cursor into a text. Now every click says for itself which keys are down.
 - **Menus that are still opening.** For “click File then click Save As”, FreeDive looks for “Save As” while the menu is still moving. The name was then no longer where FreeDive had found it, and the whole task ended with “Target moved”. Now FreeDive looks for it again, up to two more times. If you had said yes to the first place, it asks again.
 - **Hands-free keeps hearing well.** After 30 seconds of listening, a part of the sound could get lost, most of all on a busy computer. FreeDive then missed words or heard them wrong. Now nearly all of it arrives.
+- **A short pause in a command.** Speech recognition can cut “press enter, then type … hello” into two sentences, and then FreeDive did not type the text. Now it joins them, also when the first part already stands in the pill as a question. It can also write a comma for a pause, as in “press control, S”. That works now too, and so do steps without “then”: “click File, click Save As, type rooftop, press Enter”. And “type” also works when it is heard as “typed” or “tight”.
+- **The end of a command arrives.** Hands-free no longer loses the last letter of a shortcut, such as the S in “press control S”. A softly spoken “then” after a pause goes on with the same command.
+- **Days and months get their capital letter** in a text that you speak. Before, “June twentieth” could come out as “june twentieth”.
+- **A clean first start on a Mac.** Right after the installation, a cut-off piece of the large window could show for a moment in the place of the card. Now nothing shows until the card is ready.
+- **FreeDive says why it stopped.** If it can no longer tell when you use the mouse yourself, it stops, and the pill comes back with the reason. Before, the practice canvas opened. And when a start from the page for the setup fails, you now always see its message.
+- **On a Mac, the pill also shows above apps in full screen.** At a quick start, macOS kept the pill behind them. Now it is in front, and your app stays in full screen when you open FreeDive once more, for example with Spotlight. The Dock can still show FreeDive's symbol among the apps that you used last, as it does with every app.
+- **On a Mac, your app has the keyboard again after the start.** When FreeDive had started, or when you closed its page for the setup, the Finder often got the keyboard. Now the app that you used before gets it back, so “type hello” goes there at once.
+- **A blinking text cursor is no change of the screen.** When the cursor blinked right where the next click goes, FreeDive often asked the AI for a new plan, or stopped with “The screen keeps changing”.
+- **A click on Approve leaves the plan alone.** While you click on Approve, the pill has the keyboard, and your app shows its text cursor and its selected words differently. FreeDive could take that for a change of the screen. Then it asked the AI for a new plan, or stopped with “The screen keeps changing” or “Another window came to the front”. Now it first gives your app the keyboard back, and compares after that.
+- **FreeDive no longer closes by itself on Windows.** After a click on Approve, FreeDive gives the keyboard back to your app. In our tests it sometimes vanished at that moment, without a word. Now it hands the keyboard over in another way.
+- **Your yes counts for the page that you saw.** Some AIs move the pointer first and ask for the click after that. If the page changed while that question was open, the click could go out on the new page. Now FreeDive compares the whole page once more, and makes a new plan if it is another one.
 - **A slow computer is no hand on the mouse.** When a computer was busy, FreeDive could take its own mouse move for yours and pause the task.
 - **Clearer questions.** For a click by name, the pill now names the button it wants to click. Before, it showed only the position.
 - **No question left behind.** When an AI app took a step back at once, the pill could still show its question. Now it goes away.
-- **Menu names on Windows, Linux and Intel Macs.** In many menu bars the names stand close together, and FreeDive took them for one long name. Now “click File” finds its menu. Where large letters stand very close together, it can still miss.
-- **Small letters and colored buttons on Windows, Linux and Intel Macs.** Tesseract now gets the screen as sharp as it is, with dark letters on white. Before, it got a smaller picture, and on a full HD screen most small names were lost in it. In our test with made-up windows of 1920 × 1080 pixels, FreeDive now finds 268 of 276 names. Version 0.7.0 found 100. When FreeDive misses a name, it looks again, twice as close.
-- **White names on colored buttons, and menu names with dots.** On Windows, Linux and Intel Macs, “click Send” now also finds a white name on a colored button or in a thin colored bar. In our test with 43 public web pages, this finds 89 more of 1,277 short names. And on every system, “click Save As” finds “Save As...”.
-- **Fewer failed clicks after your yes.** Right before a click by name, FreeDive looks for the name once more, while the button already lights up under the pointer. On Windows, Linux and Intel Macs it often missed a name in a thin frame then, and the click could fail, as on “Yes” when Windows asks about replacing a file. Now it reads the name without the frame. In our test with 680 names on drawn buttons, this quick look finds 657. Version 0.7.0 found 111.
+- **Menu names on Linux and Intel Macs.** In many menu bars the names stand close together, and FreeDive took them for one long name. Now “click File” finds its menu. Where large letters stand very close together, it can still miss.
+- **Small letters and colored buttons on Linux and Intel Macs.** Tesseract now gets the screen as sharp as it is, with dark letters on white. Before, it got a smaller picture, and on a full HD screen most small names were lost in it. In our test with made-up windows of 1920 × 1080 pixels, FreeDive now finds 268 of 276 names. Version 0.7.0 found 100. When FreeDive misses a name, it looks again, twice as close.
+- **White names on colored buttons, and menu names with dots.** On Linux and Intel Macs, “click Send” now also finds a white name on a colored button or in a thin colored bar. In our test with 43 public web pages, this finds 89 more of 1,277 short names. And on every system, “click Save As” finds “Save As...”.
+- **Fewer failed clicks after your yes.** Right before a click by name, FreeDive looks for the name once more, while the button already lights up under the pointer. On Linux and Intel Macs it often missed a name in a thin frame then, and the click could fail, as on “Yes” when Windows asks about replacing a file. Now it reads the name without the frame. In our test with 680 names on drawn buttons, this quick look finds 657. Version 0.7.0 found 111.
+- **Names on Intel Macs without Tesseract.** Reading a button by its name no longer runs out of time. It still takes 3 to 12 seconds there.
+- **The same field, another text.** An AI may now write a second text into a field that it has just used. Before, FreeDive took that for a repeated step and stopped. The same text twice still stops it. A click right after a double click on the same place also counts as a new step now.
+- **Long pages.** An AI can now scroll through a long page as often as it needs to. Before, the third step of the same kind in a row counted as a repetition, and FreeDive stopped, although the page had moved.
+- **Clicks beside a light gray field.** Many forms on web pages have such fields. FreeDive refused every click beside one with “The screen keeps changing”. Now it clicks.
+- **Clicks in an empty place.** With an AI model that sees your screen, your yes now also counts for a click where nothing is, such as in a new document. Before, FreeDive took such a place for a mistake and did not click.
 
-Not tried yet: people's own voices with a real microphone.
+Not tried yet: people's own voices with a real microphone, and the free AI on a PC with a strong graphics chip.
 
 ## 0.7.0 · one yes for a whole list
 

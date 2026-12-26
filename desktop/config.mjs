@@ -47,7 +47,8 @@ export function adoptSettingsFile(file, env = process.env, warn = console.warn) 
   }
   const used = []
   for (const [key, value] of Object.entries(values)) {
-    if (!key.startsWith('FREEDIVE_') || env[key] != null) continue
+    // Earlier versions could start with the practice window. Only the checks still do.
+    if (!key.startsWith('FREEDIVE_') || key === 'FREEDIVE_START' || env[key] != null) continue
     env[key] = value
     used.push(key)
   }
@@ -149,7 +150,7 @@ export function loadConfig(file, env = process.env) {
     voicePath: opts.FREEDIVE_ASR_DIR,
     shortcuts: shortcutList(opts.FREEDIVE_SHORTCUT, DEFAULT_SHORTCUTS),
     voiceShortcuts: shortcutList(opts.FREEDIVE_VOICE_SHORTCUT, DEFAULT_VOICE_SHORTCUTS),
-    // The floating pill, or the big window of the practice canvas.
+    // The floating pill, or the practice window of the checks.
     start: opts.FREEDIVE_START?.trim().toLowerCase() === 'window' ? 'window' : 'pill',
   }
 }
@@ -201,6 +202,8 @@ export function selectModel(config, slot = 'primary') {
       textOnly: false,
       deepseekKey: config.deepseekKey,
     }
+  // Only while its files are on this computer. It needs no key and no network.
+  if (slot === 'own' && config.own) return { model: config.own.model, textOnly: false, own: config.own }
   throw Error('所选模型未配置，请检查设置')
 }
 
@@ -227,6 +230,7 @@ export function modelMenu(config) {
     ...(config.deepseekKey && {
       deepseek: { ...describe(selectModel(config, 'deepseek')), endpoint: 'https://api.deepseek.com' },
     }),
+    ...(config.own && { own: { ...describe(selectModel(config, 'own')), endpoint: '', local: true } }),
     endpoint: config.responses.origin,
   }
 }

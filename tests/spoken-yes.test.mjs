@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createStepCheck } from '../desktop/step-check.mjs'
-import { describe, ocrTarget } from '../src/actions.mjs'
+import { because, describe, ocrTarget } from '../src/actions.mjs'
 import { ownRisk, reasons } from '../src/risk.mjs'
 import { Session } from '../src/session.mjs'
 import { clock } from './clock.mjs'
@@ -203,6 +203,18 @@ test('what a model or an AI app plans always asks', async (t) => {
   assert.deepEqual(world.asked.map((o) => !!o.risky), [true])
 })
 
+test('a step that FreeDive adds itself says why, and is no riskier for that', async (t) => {
+  const why = '上一步没有做对，先撤回'
+  const plan = async ({ observe, rounds }) => {
+    observe({ hash: 'screen ' + rounds })
+    return [rounds === 1 ? { name: 'key', key: 'primary+z', [because]: why } : { name: 'done', text: 'ok' }]
+  }
+  const { session, world, play } = start(t, { config: { mode: 'vision' }, plan })
+  session.submit('write a greeting', { voice: true })
+  assert.equal((await play()).phase, 'done')
+  assert.deepEqual(world.asked.map((o) => [o.review, !!o.risky]), [[why, false]])
+})
+
 test('with a model, spoken typing and keys still run on this computer', async (t) => {
   let plans = 0
   const plan = async () => (plans++, [{ name: 'done', text: 'ok' }])
@@ -215,5 +227,19 @@ test('with a model, spoken typing and keys still run on this computer', async (t
   assert.equal(plans, 0)
   for (const text of ['type a short reply', 'click the blue button', 'type hello if the page is open']) await say(text)
   assert.equal(plans, 3)
+})
+
+test('with the free AI of this computer, only a wish in free words asks for each step', async (t) => {
+  const steps = [{ name: 'click', x: 1, y: 1 }, { name: 'type', text: 'milk' }, { name: 'key', key: 'enter' }]
+  const plan = async ({ observe, rounds }) => {
+    observe({ hash: 'screen ' + rounds })
+    return [steps[rounds - 1] ?? { name: 'done', text: 'ok' }]
+  }
+  const { world, say } = start(t, { config: { mode: 'vision', modelSlot: 'own' }, plan })
+  assert.deepEqual(await say('click Save'), { phase: 'done', done: ['点击 (5, 5)'], asked: [] })
+  assert.deepEqual((await say('click Send')).asked, [reasons.send])
+  assert.equal((await say('put milk on my list')).done.length, 3)
+  // A yes is enough for the usual steps. An Enter could send something and needs the word too.
+  assert.deepEqual(world.asked.map((o) => !!o.risky), [false, false, true])
 })
 

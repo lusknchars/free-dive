@@ -38,7 +38,12 @@ export function endpointSilence(speed) {
 }
 
 const rate = 16000
+const audible = 0.003 // The loudest sample of a quiet room is softer than this.
 const padding = new Float32Array(rate * 1.2)
+const step = rate * 0.16 // What the recognizer takes in at once.
+// It writes a word down up to half a second after its sound. "Press control S" was over
+// before that, and lost its "S".
+const written = rate * 0.6
 
 // The decoder can mark an endpoint on a repair word while the user is
 // already speaking the replacement. Preserve that context for at most
@@ -60,7 +65,7 @@ export class SpeechLead {
     this.#tail = new Float32Array(rate * seconds)
   }
 
-  take(samples, loud = 0.003) {
+  take(samples, loud = audible) {
     const at = samples.findIndex((sample) => Math.abs(sample) >= loud)
     const quiet = at < 0 ? samples : samples.subarray(0, at)
     const n = Math.min(quiet.length, this.#tail.length)
@@ -102,7 +107,7 @@ export class Room {
 
   /** From here on it is more than the room. A single sample can be six times its level. */
   get sound() {
-    return Math.max(0.003, this.#floor * 7)
+    return Math.max(audible, this.#floor * 7)
   }
 
   /** From here on somebody speaks. */
@@ -208,6 +213,10 @@ export class Speech {
     this.stream = this.recognizer.createStream()
     this.last = ''
     this.deferred = 0
+    this.still = 0
+    this.given = 0 // How much of what was said is in the stream, and how much of it is read.
+    this.taken = 0
+    this.padded = false
     this.listen()
   }
 
@@ -218,6 +227,12 @@ export class Speech {
     this.hint = this.lookahead ? new ShortCommandHint() : null
   }
 
+  // Silence that was not there, for the words that are still on their way.
+  pad() {
+    this.padded = true
+    this.stream.acceptWaveform({ sampleRate: rate, samples: padding })
+  }
+
   push(samples) {
     if (!samples.length) return
     const { recognizer: decoder, stream, room } = this
@@ -225,11 +240,13 @@ export class Speech {
     const onset = this.lead ? this.lead.take(samples, room?.sound) : samples
     if (!onset) return
     this.lead = null
+    this.still = samples.some((sample) => Math.abs(sample) >= audible) ? 0 : this.still + samples.length
     stream.acceptWaveform({ sampleRate: rate, samples: onset })
-    if (this.hint?.push(decoder, samples, this.last, this.onText, this.lookahead === 'continuous', room))
-      stream.acceptWaveform({ sampleRate: rate, samples: padding })
+    this.given += onset.length
+    if (this.hint?.push(decoder, samples, this.last, this.onText, this.lookahead === 'continuous', room)) this.pad()
     while (decoder.isReady(stream)) {
       decoder.decode(stream)
+      this.taken += step
       const { text } = decoder.getResult(stream)
       const clean = text.trim()
       if (clean && clean !== this.last) {
@@ -244,11 +261,23 @@ export class Speech {
           this.deferred++
           continue
         }
-        if (this.last) this.onText(this.last, true)
         // In a loud room the next word can already be in this stream. Then go on with it.
-        const over = !room || this.hint?.flushed || room.quiet >= rate
-        if (over && (room || this.hint)) {
+        const over = (room || this.hint) && (!room || this.hint?.flushed || room.quiet >= rate)
+        const quiet = room?.quiet ?? this.hint?.quiet
+        if (over && this.last && quiet >= step && this.taken < this.given - quiet + written) {
+          if (!this.padded) this.pad()
+          if (decoder.isReady(stream)) continue
+        }
+        if (this.last) this.onText(this.last, true)
+        if (over) {
           this.reset()
+          return
+        }
+        // After half a minute without a sound the recognizer writes down a letter that nobody
+        // has said. So it rests until there is something to hear.
+        if (!this.last && this.still >= rate) {
+          this.reset()
+          this.lead = new SpeechLead(0.32)
           return
         }
         decoder.reset(stream)

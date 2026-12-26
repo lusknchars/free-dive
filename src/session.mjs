@@ -1,5 +1,6 @@
 import {
   action,
+  because,
   delay,
   describe,
   gesture,
@@ -11,10 +12,11 @@ import {
   staysInWindow,
   TargetMoved,
   visibleOnly,
+  repeatedStep,
 } from './actions.mjs'
 import { PlanningTurn, StalePlan, untilAbort } from './planning-turn.mjs'
 import { Activity } from './activity.mjs'
-import { quickPlan, spokenPlan } from './fast.mjs'
+import { plainPlan, quickPlan, spokenPlan } from './fast.mjs'
 import { planLocal, withdrawn } from './local.mjs'
 
 export const defaults = Object.freeze({
@@ -71,20 +73,37 @@ function modelGoal(goal, revisions) {
 
 // Coordinates are in thousandths of the viewport. Ignore small aiming errors
 // and intermediate moves/waits, including A-B-A and other short toggle loops.
-// Distinct verified OCR labels can legitimately occupy the same location.
+// Distinct verified OCR labels can legitimately occupy the same location. A click
+// and a double click there are two different tries: one opens a text, the other
+// puts the cursor into it.
+const samePlace = (a, b) => Math.abs(a.x - b.x) <= 8 && Math.abs(a.y - b.y) <= 8
+
 function repeatedInput(history, a) {
+  const lastClick = (steps) => steps.findLast((b) => clicks.has(b.name))
   if (a.name === 'type') {
-    const last = history.findLast((b) => isInput(b) && b.key !== 'primary+a')
-    return last?.name === 'type' && last.text === a.text
+    const last = history.findLastIndex((b) => b.name === 'type' && b.text === a.text)
+    if (last < 0) return false
+    const since = history.slice(last + 1).filter((b) => isInput(b) && b.key !== 'primary+a')
+    // FreeDive has taken these words back, so they are not there any more.
+    if (since.some((b) => b[because] && b.key === 'primary+z')) return false
+    if (!since.length) return true
+    // The same words once more, into the same field.
+    const field = lastClick(history.slice(0, last))
+    const now = lastClick(since)
+    return !!(field && now && samePlace(field, now))
   }
   if (!clicks.has(a.name)) return false
+  // A list takes one entry after the other in the same field. So a click
+  // there is no repetition when a text has gone in since the last one.
+  const typed = history.findLastIndex((b) => b.name === 'type')
   return history
+    .slice(typed + 1)
     .filter((b) => clicks.has(b.name))
     .slice(-4)
     .some((b) => {
       if (a[ocrTarget] && b[ocrTarget] && a[ocrTarget].toLowerCase() !== b[ocrTarget].toLowerCase())
         return false
-      return Math.abs(a.x - b.x) <= 8 && Math.abs(a.y - b.y) <= 8
+      return a.name === b.name && samePlace(a, b)
     })
 }
 
@@ -110,10 +129,14 @@ function claimedAction(goal, answer) {
   )
 }
 
+// A long page takes many turns of the wheel. As long as it moves, the next one is no repetition.
+const hasMoved = ({ before, frame }) => before != null && frame != null && before !== frame
+
 function checkModelStep(task, a, config) {
   if (a.name === 'done') {
     const acted = task.history.some(isInput)
-    if (acted && (task.before == null || task.frame == null || task.before === task.frame))
+    // The answer to a question comes from the screen, also when the last step has changed nothing.
+    if (acted && !a[because] && (task.before == null || task.frame == null || task.before === task.frame))
       throw Error('未观察到界面变化，无法确认操作结果，请检查屏幕')
     if (
       config.desktop &&
@@ -124,10 +147,12 @@ function checkModelStep(task, a, config) {
       throw Error('尚未执行操作，无法确认结果，请检查屏幕')
     return
   }
+  // What FreeDive does by itself to correct a step may look the same several times. It has its own limits.
+  if (a[because]) return
   const last = task.history.slice(-2)
-  const repeated =
-    !clicks.has(a.name) && last.length === 2 && last.every((old) => describe(old) === describe(a))
-  if (repeated || repeatedInput(task.history, a)) throw Error('检测到连续重复的动作，请接管或换个说法')
+  const same = last.length === 2 && last.every((old) => describe(old) === describe(a))
+  const goesOn = a.name === 'scroll' && hasMoved(task)
+  if ((same && !clicks.has(a.name) && !goesOn) || repeatedInput(task.history, a)) throw Error(repeatedStep)
 }
 
 // Undefined means no desktop guard. A null token is a real observation
@@ -160,15 +185,20 @@ function modelBatch(batch, adaptive, before, frame) {
   // An input must be observed before a completion claim can be trusted.
   if (batch.at(-1)?.name === 'done' && batch.some(isInput)) batch.pop()
   const next = adaptive ? oneInteraction(batch) : batch
-  if (adaptive && before != null && (frame == null || frame === before) && next.some(isInput))
+  // The free AI may try another place after a click that has hit nothing. It says so in its reason.
+  const input = next.find(isInput)
+  if (adaptive && before != null && (frame == null || frame === before) && input && !input[because])
     throw Error('未观察到界面变化，无法确认操作结果，请检查屏幕')
   return next
 }
 
 function batchSignature(task) {
-  const signature = JSON.stringify(task.pending.map((a) => [describe(a), a[ocrTarget]]))
-  if (task.previousBatch === signature && (task.repeatedBatch || task.pending.some((a) => a.name === 'type')))
-    throw Error('检测到连续重复的动作，请接管或换个说法')
+  const steps = task.pending.map((a) => [describe(a), a[ocrTarget]])
+  const onlyScrolls = task.pending.every((a) => a.name === 'scroll' || !isInput(a))
+  const signature = JSON.stringify(onlyScrolls && hasMoved(task) ? [...steps, task.frame] : steps)
+  const twice = task.previousBatch === signature && !task.pending.some((a) => a[because])
+  if (twice && (task.repeatedBatch || task.pending.some((a) => a.name === 'type')))
+    throw Error(repeatedStep)
   return signature
 }
 
@@ -179,6 +209,7 @@ async function modelPlan(host, task, config, memory, signal, inputHeld) {
   let frame
   task.reviewer = null
   let adaptive = false
+  let underWay = false
   let focus = config.desktop && !config.guide ? host.focusToken?.() : undefined
   if (rounds === 1) {
     if (revisions && (focus === null || focus !== task.revisionTarget))
@@ -232,8 +263,18 @@ async function modelPlan(host, task, config, memory, signal, inputHeld) {
       config,
       memory: memory.slice(),
       unchanged: (hash) => before != null && hash === before,
+      // The next step of a text that is under way is no new answer, so it does not count.
+      // It also goes on if the one before it had nothing to change: primary+a in an empty
+      // field, or a click where the cursor already is.
+      sameRound() {
+        signal.throwIfAborted()
+        task.rounds--
+        underWay = true
+      },
       canVerifyGoal: () => before != null && frame != null && frame !== before,
-      assertNextStep: (next) => checkModelStep({ goal, revisions, history, before, frame }, next, config),
+      // `first` are the steps of the same plan that come before it.
+      assertNextStep: (next, first = []) =>
+        checkModelStep({ goal, revisions, history: [...history, ...first], before, frame }, next, config),
       observe: ({ hash }) => {
         frame = hash
       },
@@ -267,7 +308,7 @@ async function modelPlan(host, task, config, memory, signal, inputHeld) {
   const plan = await untilAbort(planning, signal)
   signal.throwIfAborted()
   turn.select(plan)
-  const next = modelBatch(plan.map(action), adaptive && !config.guide, before, frame)
+  const next = modelBatch(plan.map(action), adaptive && !config.guide, underWay ? null : before, frame)
   task.adaptive = adaptive
   task.focus = focus
   task.frame = frame
@@ -287,7 +328,7 @@ export class Session {
     this.seq = 0
     this.escAt = -Infinity
     this.typed = '' // What stands in the line that Enter would send.
-    this.selected = false // Everything is selected, and new text would replace it.
+    this.selected = false // Or why new text needs a question: it would replace what is selected.
     this.known = null // What an AI app may go on with, from one of its tasks to the next.
     this.trusted = new Set() // AI apps that may go on without a question.
   }
@@ -297,6 +338,12 @@ export class Session {
     if (this.task && ['done', 'error', 'idle'].includes(phase)) extra.report = this.task.activity.report()
     this.state = { phase, text, step: this.task?.history.length ?? 0, ...extra }
     this.publish(this.state)
+  }
+
+  // The free AI of this computer can take a while to look. Until its next question
+  // nothing happens, so the pointer is free. A click or a key still takes over.
+  get looking() {
+    return this.state.phase === 'thinking' && this.task?.local === false && this.config.modelSlot === 'own'
   }
 
   interrupt() {
@@ -463,7 +510,7 @@ export class Session {
       const text = steps ? '执行这 ' + steps.length + ' 步？' : stepText(a)
       this.update('review', text, {
         id,
-        review: why || a.review || '',
+        review: why || a.review || a[because] || '',
         ...(steps && { steps }),
         ...(risky && { risky }),
       })
@@ -499,7 +546,7 @@ export class Session {
       }
       if (elsewhere && (alone || isTyped(a))) why ||= reasons.window
       if (alone && this.selected && (a.name === 'type' || a.key === 'tab' || a.key === 'shift+tab'))
-        why ||= reasons.replace
+        why ||= reasons[this.selected]
       return !why && (alone || approved.steps.has(step)) ? null : { why }
     }
     const asks = task.pending.filter((o) => needsReview({ name: gesture(o), review: o.review }, this.config))
@@ -713,9 +760,11 @@ export class Session {
         signal.throwIfAborted()
         task.activity.route = 'local'
         const first = task.rounds === 1 && !task.flow && !task.revisions
-        const quick = first
+        const exact = first
           ? (quickPlan(task.goal, cfg, previous) ?? (task.voice ? spokenPlan(task.goal, cfg) : null))
           : null
+        task.plain = first && !exact ? plainPlan(task.goal, cfg) : null
+        const quick = exact ?? task.plain
         task.local = cfg.mode === 'local' || !!quick
         if (!task.local) task.activity.route = cfg.mode
         if (!task.local) task.turn = new PlanningTurn(parent, this.host.timing)
@@ -759,10 +808,18 @@ export class Session {
       const step = task.pending[0]
       let a = step
       if (a.name === 'locate') {
-        if (!cfg.desktop || !cfg.localOcr) throw Error('请在设置中启用本地文字定位')
+        if (!cfg.desktop || !(cfg.localOcr || task.plain)) throw Error('请在设置中启用本地文字定位')
         this.update('thinking', a.label)
         signal.throwIfAborted()
-        a = action(await this.host.locate(a, signal))
+        try {
+          a = action(await this.host.locate(a, signal))
+        } catch (error) {
+          signal.throwIfAborted()
+          if (!task.plain) throw error
+          // Nothing on the screen has exactly this name. Now the AI looks for it.
+          task.pending = []
+          continue
+        }
         signal.throwIfAborted()
         if (a.name !== step.gesture) throw Error('文字定位结果无效')
       }
@@ -870,6 +927,8 @@ export class Session {
       } else if (crossCheck) await untilAbort(verifyTarget(), signal)
       signal.throwIfAborted()
       if (review || crossCheck) task.reviewer = null
+      // Later steps of the same plan change the page themselves, so only the first one is watched.
+      let watched = false
       // A wait is also a boundary. Do not take a subsequent click from
       // the old frame just because the two actions arrived separately.
       if (task.turn && (!visibleOnly.has(a.name) || (a.name === 'wait' && task.turn.streaming))) {
@@ -881,6 +940,7 @@ export class Session {
           const nativeCheck = (cfg.fastDecision && isInput(a)) ||
             (review && task.evidence && clicks.has(a.name) && this.host.recheck)
           if (!nativeCheck && task.turn.watcher && (review || suffix || crossCheck)) {
+            if (question) await untilAbort(this.host.giveBack?.(signal, task.evidence), signal)
             if (task.turn.preview) {
               this.host.clearPreview?.()
               await delay(40, signal)
@@ -889,6 +949,9 @@ export class Session {
             await task.turn.check(a)
             signal.throwIfAborted()
           }
+          // A pointer that only moved has changed nothing yet.
+          watched = !!(task.turn.watcher || task.turn.isPointed)
+          task.turn.isPointed = watched && a.name === 'move'
           task.turn.stopWatching()
         }
       }
@@ -908,7 +971,11 @@ export class Session {
           if (!current) throw new StalePlan('revalidation')
         } else if (review && task.evidence && clicks.has(a.name)) {
           assertFocus()
-          await untilAbort(this.host.recheck?.(task.evidence, a, signal, cfg.speed === 'fast' && !cfg.localOcr), signal)
+          const compact = cfg.speed === 'fast' && !cfg.localOcr
+          // An empty place, like an empty page to write on, is fine after a yes, or when FreeDive
+          // itself has just looked at what is there.
+          const seen = !!(question || task.approved)
+          await untilAbort(this.host.recheck?.(task.evidence, a, signal, compact, seen, watched), signal)
           signal.throwIfAborted()
         }
         if (!announced) this.update('running', describe(a), { kind: a.name })
@@ -985,7 +1052,9 @@ export class Session {
       task.history.push(a)
       if (a.name === 'type') this.typed = (this.typed + a.text).slice(-500)
       else if (clicks.has(a.name) || a.key === 'enter' || a.key === 'escape') this.typed = ''
-      if (a.key === 'primary+a') this.selected = true
+      // The free AI selects words with the mouse, to write over them.
+      if (cfg.modelSlot === 'own' && (a.name === 'doubleClick' || a.name === 'drag')) this.selected = 'over'
+      else if (a.key === 'primary+a') this.selected = 'replace'
       else if (isInput(a) && !keepsSelection.has(a.key) && a.name !== 'scroll' && a.name !== 'rightClick')
         this.selected = false
       const { approved } = task

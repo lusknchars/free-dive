@@ -74,6 +74,12 @@ test('spoken commands tolerate sentence punctuation without changing dictated te
   assert.equal(planLocal('Type until then, press enter')[0].text, 'until then, press enter')
   assert.equal(spoken('Type until then, press enter').text, 'until then, press enter')
   assert.equal(spoken('Type "until then, press enter"').text, 'until then, press enter')
+  // Days and months get their capital letter in a dictated text, names of files do not.
+  assert.equal(spoken('type june twentieth, or on fridays').text, 'June twentieth, or on Fridays')
+  assert.equal(spoken('Type maybe in march or may').text, 'maybe in march or may')
+  assert.equal(spoken('Type friday.txt for sunday@example.com').text, 'friday.txt for sunday@example.com')
+  assert.equal(spoken('Type "monday"').text, 'monday')
+  assert.equal(planLocal('type monday')[0].text, 'monday')
   assert.equal(spoken('Press Page Up.').key, 'pageup')
   assert.equal(spoken('Press control S.').key, 'primary+s')
   assert.equal(spoken('Click Run Selected Cell.').label, 'Run Selected Cell')
@@ -113,6 +119,58 @@ test('spoken number words become digits for coordinates and number-only values',
   assert.equal(spokenDigits('two hundred fifty three hundred'), '250, 300')
   assert.equal(spokenDigits('five and six'), 'five and six')
   assert.equal(spokenDigits('twenty-five, nine'), '25, 9')
+})
+
+test('spoken "type" also counts when it is heard as "typed" or "tight"', () => {
+  const spoken = (s) =>
+    planLocal(s, undefined, { voice: true })
+      .slice(0, -1)
+      .map((a) => a.text ?? a.key)
+  for (const text of ['typed hello', 'Tight hello', 'and then types hello', 'type hello'])
+    assert.deepEqual(spoken(text), ['hello'], text)
+  assert.deepEqual(spoken('press enter, then typed tight jeans'), ['enter', 'tight jeans'])
+  // One text, as with "type". It never becomes a click.
+  assert.deepEqual(spoken('typed hello and click save'), ['hello and click save'])
+  assert.throws(() => spoken('types of thing'))
+  assert.throws(() => planLocal('typed hello')) // On the keyboard it is a mistake.
+})
+
+test('a short pause in a spoken command can be heard as a comma', () => {
+  const spoken = (s) =>
+    planLocal(s, undefined, { voice: true })
+      .slice(0, -1)
+      .map((a) => a.text ?? a.key ?? a.label ?? a.dy)
+  for (const [said, ...steps] of [
+    ['Type, bring a snack and a friend', 'bring a snack and a friend'],
+    ['press control, S', 'primary+s'],
+    ['press, the return, key', 'enter'],
+    ['press page, down', 'pagedown'],
+    ['press enter,', 'enter'],
+    ['scroll down, a little', 200],
+    ['copy, that', 'primary+c'],
+    ['click on, save', 'save'],
+    ['click, on the, save button', 'save'],
+    ['click reply, all', 'reply all'],
+    ['click, select all', 'select all'],
+    // A list of steps.
+    ['click file, click save as, type rooftop, press enter.', 'file', 'save as', 'rooftop', 'enter'],
+    ['press enter and, type, hello', 'enter', 'hello'],
+    ['click file, save', 'file save'], // One name, or two. A "wait" is no step here either.
+    ['click save, wait', 'save wait'],
+    // In a dictated text a comma is a comma, unless a key comes next.
+    ['type milk, eggs and bread', 'milk, eggs and bread'],
+    ['type, hello and click save', 'hello and click save'],
+    ['type hello, press the button', 'hello, press the button'],
+    ['type I went home then, typed it up', 'I went home then, typed it up'],
+    ['type until then, press enter', 'until then, press enter'],
+    ['type hello, then, press enter', 'hello', 'enter'],
+    ['type hello and press enter, type world and press control S', 'hello', 'enter', 'world', 'primary+s'],
+  ])
+    assert.deepEqual(spoken(said), steps, said)
+  assert.deepEqual(planLocal('click, 500, 300', undefined, { voice: true })[0], { name: 'click', x: 500, y: 300 })
+  // On the keyboard a comma is meant.
+  assert.equal(planLocal('click reply, all')[0].label, 'reply, all')
+  assert.throws(() => planLocal('type, hello'))
 })
 
 test('design tool shortcuts accept a bare letter or digit and shift+letter, never other modifiers', () => {
