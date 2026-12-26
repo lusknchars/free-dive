@@ -1409,7 +1409,7 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
         isJustMore(task.goal) &&
         !/[.!?,;。！？，；]$/.test(about.label.text.trim()) &&
         (goesAbove(action) || goesFurther(labels, about.label)) &&
-        mentions(task.goal, about.label.text) === false
+        namesToo(task.goal, about.label.text, action.text) === false
       const isAbove = isAhead && !titles.test(task.goal) && isHeading(labels, about.label)
       if (isAbove || (isAhead && !ahead.test(task.goal)) || isInside) {
         told = true

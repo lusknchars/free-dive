@@ -1502,6 +1502,9 @@ test('one more line for a list goes to its end, if nobody has said where', async
   const end = await edit(list, [inside[0], add('bread', 3, 'coffee', 'end')], more)
   assert.equal(end.text, list + '\ncoffee')
   assert.match(end.asked[1], /Important: "coffee" would stand inside that text, next to "milk", and the request does not name/)
+  // The milk in “oat milk” is not the line “milk”.
+  const oat = [add('milk', 1, 'oat milk'), add('bread', 3, 'oat milk', 'end')]
+  assert.equal((await edit(list, oat, { goal: 'Add oat milk to the list' })).text, list + '\noat milk')
   const middle = list.replace('milk', 'milk\ncoffee')
   // The same answer once more counts.
   assert.equal((await edit(list, [inside[0], ...inside], more)).text, middle)
