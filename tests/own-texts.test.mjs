@@ -2270,3 +2270,61 @@ test('a long request to swap two lines is not done while one of them is nowhere'
   const both = await edit('- rice\n- salt\n- honey', [add('- rice', 0, 'honey\nrice', 'above'), said], twice)
   assert.equal(both.text, '- honey\n- rice\n- salt')
 })
+
+test('words and numbers that the reader misses in its first look do not hide the first line', async () => {
+  const say = { name: 'done', text: 'Done.' }
+  const store = { name: 'key', key: 'primary+s' }
+  // “Things to do” without its first word stands where a line of the list stands.
+  const tall =
+    'Things to do\n- iron the shirts\n- water the plants\n- buy stamps\n- pay the rent\n- call mom\n- feed the cat'
+  const isHidden = (word) => /^(?:Things|iron)$/.test(word)
+  const names = ['carrots', 'potatoes', 'onions', 'leek', 'celery', 'beans', 'parsley', 'pepper', 'honey', 'salt', 'rice']
+  const market = `For the market\n${names.map((name, i) => `${i + 1}. ${name}`).join('\n')}`
+  for (const platform of ['linux', 'win32', 'darwin']) {
+    const list = await edit(tall, [add('call mom', 5, 'call mom', 'start'), change('call mom', '', 5), store, say, say], {
+      goal: 'Move the call to mom to the top of the list and save it',
+      platform,
+      words: (now, place, closer) => read(now, (word) => (!closer && now === tall && isHidden(word) ? '' : word)),
+    })
+    const right =
+      'Things to do\n- call mom\n- iron the shirts\n- water the plants\n- buy stamps\n- pay the rent\n- feed the cat'
+    assert.equal(list.failed, undefined, platform)
+    assert.equal(list.text, right, platform)
+    assert.equal(list.saved, right, platform)
+    // In a dark window “1.” to “5.” were not there at all. “6.” and “7.” tell where the list begins.
+    const numbers = await edit(market, [add('10. salt', 10, '10. salt', 'start'), store, say, say], {
+      goal: 'Move the salt to the top of the list and save it',
+      platform,
+      words: (now) => read(now, (word) => (/^[1-5]\.$/.test(word) ? '' : word)),
+    })
+    const [title, ...lines] = market.split('\n')
+    const moved = [title, 'salt', ...lines.filter((line) => !/salt/.test(line))].join('\n')
+    assert.equal(numbers.text, moved, platform)
+    assert.equal(numbers.saved, moved, platform)
+  }
+})
+
+test('a word that the reader misreads before a move does not stop it half way', async () => {
+  const say = { name: 'done', text: 'Done.' }
+  const store = { name: 'key', key: 'primary+s' }
+  for (const platform of ['linux', 'win32', 'darwin']) {
+    // Windows' reader took “eggs” for “eus”, and one look later it read it right. “bread” is there twice then.
+    const text = 'Shopping\n- milk\n- eggs\n- bread'
+    const list = await edit(text, [add('bread', 0, 'bread', 'start'), store, say, say], {
+      goal: 'Put the bread first and save it',
+      platform,
+      words: (now) => read(now, (word) => (now === text && word === 'eggs' ? 'eus' : word)),
+    })
+    const right = 'Shopping\n- bread\n- milk\n- eggs'
+    assert.deepEqual([list.failed, list.text, list.saved], [undefined, right, right], platform)
+    // “call mom” was “call moa” before the step. Its old place has to go all the same.
+    const calls = 'Things to do\n- iron the shirts\n- buy stamps\n- call mom\n- feed the cat'
+    const page = await edit(calls, [add('call mom', 2, 'call mom', 'start'), store, say, say], {
+      goal: 'Move the call to mom to the top of the list and save it',
+      platform,
+      words: (now) => read(now, (word) => (now === calls && word === 'mom' ? 'moa' : word)),
+    })
+    const moved = 'Things to do\n- call mom\n- iron the shirts\n- buy stamps\n- feed the cat'
+    assert.deepEqual([page.failed, page.text, page.saved], [undefined, moved, moved], platform)
+  }
+})

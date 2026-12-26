@@ -735,13 +735,18 @@ async function endOf(task, labels, label, isEnd, { rowAt = endRow(task.goal), at
     if (isAll && !isClose) return { row, looks }
     place = { x: row.x, y: top }
     const more = await task.words?.(place, isClose).catch(() => null)
-    from = more && findLine(more, { line: row.text, x: row.x, y: row.y })?.label
+    // “to do” looked like a line of the list, and now it is “Things to do”, the title above it.
+    const isTitle = (o) => Math.abs(o.y - row.y) < o.height / 2 && letters(o.text).endsWith(letters(row.text))
+    from = more && (findLine(more, { line: row.text, x: row.x, y: row.y })?.label ?? (isClose && more.find(isTitle)))
     if (isClose) {
       // The reader can miss a whole row in the middle of a list. A closer look shows it.
       const next = from && rowAt(more, from, isEnd)
-      if (!next || next.maybe || (next.y - row.y) * (isEnd ? 1 : -1) < from.height / 2) return { row, looks }
+      const further = next && !next.maybe ? (next.y - row.y) * (isEnd ? 1 : -1) : 0
+      const isOther = further < 0 && letters(from.text).length > letters(row.text).length
+      if (!from || Math.abs(further) < from.height / 2 || (further < 0 && !isOther)) return { row, looks }
       looks.push(more)
       row = next
+      if (isOther) return { row, looks }
       continue
     }
     if (!from) break
