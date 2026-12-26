@@ -819,6 +819,19 @@ test('a bubble on a Mac that nobody can read is closed before the lines are comp
     assert.equal(result.asked.length, 2)
     assert.match(result.asked[1], /and that has worked/)
   }
+  // The bubble itself can be read as a row with the new words.
+  const before = read('Packing\n* bus tickets\n* charger\n* rice\n* lamp')
+  const now = read('Packing\n* bus tickets\nstamps\nStamps x*\n* I1UC\n* lamp')
+  const one = { did: add('* charger', 2, '* stamps', 'above'), typed: ['stamps'], before, label: before[2] }
+  const { uncover } = judge({ ...one, system: 'darwin' }, now)
+  assert.deepEqual(uncover?.map((a) => a.key), ['primary+left'])
+  assert.equal(judge({ ...one, system: 'linux' }, now).uncover, undefined)
+  // If a row can have gone behind it, too, FreeDive closes it before it says that all is right.
+  const old = read('Packing\nstamps\nguitar\nhoney\nlamp\ncarrots')
+  const did = { ...change('stamps', 'camera', 1), found: { words: wordPlaces(old[1]) } }
+  const looks = { did, typed: ['camera'], before: old, label: old[1], system: 'darwin' }
+  assert.ok(judge(looks, read('Packing\ncamera\nCamera x\nlamp\ncarrots')).uncover)
+  assert.match(judge({ ...looks, uncovered: true }, read('Packing\ncamera\nhoney\nlamp\ncarrots')).wrong, /guitar/)
 })
 
 test('a row that the reader has only read in part at first is not lost', async () => {
@@ -1245,6 +1258,100 @@ test('a save alone does not do what the request asks for', async () => {
   // It can be there already, and a request can want nothing else.
   assert.equal((await edit(list, [save, done, done], { goal })).saved, list)
   assert.equal((await edit(list, [save, done], { goal: 'Please save it' })).asked.length, 2)
+})
+
+test('a click into a line does not change it', async () => {
+  const bring = 'Bring:\n- tent\n- lamp\n- guitar'
+  const goal = 'Delete the line with the guitar and save it'
+  const click = { name: 'click', what: "the line with 'guitar'", ...row(3) }
+  const save = { name: 'key', key: 'primary+s' }
+  const done = { name: 'done', text: "The line with 'guitar' has been deleted and the file saved." }
+  const gone = change('- guitar', '', 3)
+  const less = await edit(bring, [click, save, done, gone, save, done], { goal })
+  assert.equal(less.saved, 'Bring:\n- tent\n- lamp')
+  assert.match(less.asked[3], /Important: you have only clicked so far, .* The line "guitar" is still there\./)
+  // Without the save, too.
+  const other = await edit(bring, [click, done, gone, done], { goal: 'Delete the line with the guitar' })
+  assert.equal(other.text, 'Bring:\n- tent\n- lamp')
+  // It asks once, and not when the request wants nothing but a click.
+  assert.equal((await edit(bring, [click, save, done, done], { goal })).saved, bring)
+  assert.equal((await edit(bring, [click, done], { goal: 'Click on the guitar' })).asked.length, 2)
+  // After a click somewhere else nobody knows more than the model.
+  const menu = { ...click, what: 'Heading 1', x: 700 }
+  assert.equal((await edit(bring, [menu, save, done], { goal: 'Make the title a heading and save it' })).asked.length, 3)
+})
+
+test('what the request says about the old words is no new text', async () => {
+  const text = 'We meet in the small room at 10.\nPlease bring your cup.'
+  const goal = 'We meet in the big hall, not in the small room. Please correct that and save it'
+  const save = { name: 'key', key: 'primary+s' }
+  const first = change('small room', 'big hall', 0)
+  const right = text.replace('small room', 'big hall')
+  const more = change('big hall at 10.', 'big hall, not in the small room.', 0)
+  const room = await edit(text, [first, more, save, said], { goal })
+  assert.equal(room.saved, right)
+  assert.match(room.asked[2], /Important: the request says "not in the small room" to tell what is wrong/)
+  // The first answer can have it, too.
+  const whole = change('in the small room', 'in the big hall, not in the small room', 0)
+  assert.equal((await edit(text, [whole, first, save, said], { goal })).saved, right)
+  // Other words for it, when the old words come back into their line.
+  const again = change('big hall', 'big hall and no longer the small room', 0)
+  const back = await edit(text, [first, again, save, said], { goal: 'It is the big hall and no longer the small room. Correct it' })
+  assert.equal(back.saved, right)
+  assert.match(back.asked[2], /Important: you have already .* would bring "small room" back/)
+  // It only asks once. The person sees the new words before they are typed.
+  const sure = await edit(text, [first, more, more, save, said], { goal })
+  assert.equal(sure.saved, text.replace('small room at 10.', 'big hall, not in the small room.'))
+})
+
+test('a piece of the window behind does not hide the line that the model means', async () => {
+  const before = 'Packing\npassport\ncharger\nsocks\nbook'
+  const words = (now) => {
+    const labels = read(now)
+    const left = labels[0].x - labels[0].width / 2
+    const behind = read('level info\n338.2 and more\ncorrela\n498\n{"level').map((o) =>
+      Object.assign(o, { x: left - 30, width: 40, aside: true }),
+    )
+    return [...labels, ...behind]
+  }
+  const goal = 'Delete the line with the socks and save it'
+  const less = await edit(before, [change('498a socks', '', 3), said], { words, goal })
+  assert.equal(less.saved, before.replace('socks\n', ''))
+  assert.equal(less.asked.some((question) => /Important/.test(question)), false)
+  const more = await edit(before, [change('498a socks', '498a warm socks', 3)], { words })
+  assert.equal(more.text, before.replace('socks', 'warm socks'))
+  // Without that window the words are not there, and nothing is guessed.
+  assert.equal((await edit(before, [change('498a socks', '', 3)])).text, before)
+})
+
+test('two words can change their places, and nothing is lost half way', async () => {
+  const text = 'Buy\ntea\nmilk\nbread'
+  const swap = { goal: 'Swap the tea and the milk' }
+  const [first, second] = [change('tea', 'milk', 1), change('milk', 'tea', 2)]
+  const right = 'Buy\nmilk\ntea\nbread'
+  assert.equal((await edit(text, [first, second], swap)).text, right)
+  // Both rows have the same word now, and the model points to the one that is right already.
+  assert.equal((await edit(text, [first, change('milk', 'tea', 1)], swap)).text, right)
+  const row = 'Name\nAnna Berg\nLunch'
+  const names = await edit(row, [change('Anna', 'Berg', 1), change('Berg', 'Anna', 1)], { goal: 'Swap Anna and Berg' })
+  assert.equal(names.text, row.replace('Anna Berg', 'Berg Anna'))
+  // The model says that it is done, but one of the two is nowhere any more.
+  const half = await edit(text, [first, said, second], swap)
+  assert.equal(half.text, right)
+  assert.match(half.asked[2], /Important: "tea" has left its place, and now it is nowhere in the text\./)
+  await assert.rejects(edit(text, [first, said, said], swap), /请检查/)
+  // A line that moves goes away first.
+  const move = { goal: 'Move the bread to the top' }
+  const away = change('bread', '', 3)
+  const top = await edit(text, [away, said, add('tea', 1, 'bread', 'above')], move)
+  assert.equal(top.text, 'Buy\nbread\ntea\nmilk')
+  await assert.rejects(edit(text, [away, said, said], move), /请检查/)
+  // Here the old words have to go.
+  const coffee = await edit(text, [change('tea', 'coffee', 1)], { goal: 'Swap the tea for coffee' })
+  assert.deepEqual([coffee.text, coffee.asked.length], [text.replace('tea', 'coffee'), 2])
+  const time = 'Team\nMeeting at 2 pm\nLunch'
+  const later = await edit(time, [change('2 pm', '3 pm', 1)], { goal: 'Move the meeting from 2 pm to 3 pm' })
+  assert.deepEqual([later.text, later.asked.length], [time.replace('2 pm', '3 pm'), 2])
 })
 
 test('a new line without a text is no way to delete one', async () => {

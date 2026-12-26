@@ -275,15 +275,18 @@ function bubbleOf(typed, labels, next, gap) {
 function isCovered({ did, typed }, old, now, i, gap) {
   const above = did.name === 'newLine' && /^(?:start|above)$/.test(did.where)
   const words = joined([typed?.at(-1) || did.new || ''])
-  const row = now.findLast((o) => (did.name === 'newLine' ? alike(o.text, words) : o.text.includes(words)))
   const rest = old.slice(above ? i : i + 1)
-  if (!words || !row || !rest.length) return false
-  const lower = now.filter((o) => o.y > row.y)
-  const find = (o) => lower.find((next) => alike(next.text, o.text))
-  const k = rest.findIndex(find)
-  if (k < 0) return rest.length < 3
-  const down = above ? gap + rest[k].y - old[i].y : rest[k].y - old[i].y
-  return k > 0 && k < 3 && Math.abs(find(rest[k]).y - row.y - down) < gap / 2
+  if (!words || !rest.length) return false
+  // The bubble itself can be read as such a row, too.
+  const isRow = (o) => (did.name === 'newLine' ? alike(o.text, words) : o.text.includes(words))
+  return now.filter(isRow).some((row) => {
+    const lower = now.filter((o) => o.y > row.y)
+    const find = (o) => lower.find((next) => alike(next.text, o.text))
+    const k = rest.findIndex(find)
+    if (k < 0) return rest.length < 3
+    const down = above ? gap + rest[k].y - old[i].y : rest[k].y - old[i].y
+    return k > 0 && k < 3 && Math.abs(find(rest[k]).y - row.y - down) < gap / 2
+  })
 }
 
 // The reader has missed some words of a row this time. The others have not moved, also not the
@@ -355,6 +358,8 @@ const right = {
   },
 }
 
+const uncover = [{ name: 'key', key: 'primary+left' }]
+
 // `change` is what the model wanted, the texts that FreeDive has typed for it, the labels from
 // before and the one that it was about. The answer is empty if all is as it should be. Else it
 // has the steps that mend it or what is wrong, or it says that nobody can tell. A bubble that
@@ -368,12 +373,16 @@ export function judge({ did, typed, before: all, label, mends, shown, closed, sy
   const { rows: now } = textOf(labels, line)
   const i = old.findIndex((o) => o.y === line.y && o.left === line.left)
   if (i < 0) return { unsure: true }
-  if (system === 'darwin' && !uncovered && isCovered({ did, typed }, old, now, i, gap))
-    return { uncover: [{ name: 'key', key: 'primary+left' }] }
+  if (system === 'darwin' && !uncovered && isCovered({ did, typed }, old, now, i, gap)) return { uncover }
   const bubble = system === 'darwin' && bubbleOf(typed?.at(-1) || did.new || '', labels, old[i + 1], gap)
-  return did.name === 'newLine'
-    ? added({ did, typed, before, labels, line, old, now, i, gap, mends, shown, system, bubble })
-    : changed({ did, before, labels, label, line, old, now, i, gap, mends, shown, closed, bubble })
+  const look = (bubble) =>
+    did.name === 'newLine'
+      ? added({ did, typed, before, labels, line, old, now, i, gap, mends, shown, system, bubble })
+      : changed({ did, before, labels, label, line, old, now, i, gap, mends, shown, closed, bubble })
+  const found = look(bubble)
+  // If a row can have gone behind the bubble, nobody can tell before it is closed.
+  const isHidden = bubble && !uncovered && !found.wrong && !!look().wrong
+  return isHidden ? { uncover } : found
 }
 
 // The window may still have been on its way when its words were read. Then the line is not

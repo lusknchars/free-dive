@@ -430,6 +430,11 @@ const repeats = (did, a) =>
       ((sameLine(did.old, a.new) && sameLine(did.new, a.old)) ||
         (sameLine(did.old, a.old) && sameLine(did.new, a.new) && a.new.includes(a.old) && Math.abs(did.y - a.y) < 15))
     : a.name === 'newLine' && did.name === 'newLine' && sameLine(did.text, a.text)
+// In a swap the second change is the first one the other way round, but in another place.
+const isTurned = ({ did, right }, a) =>
+  right && a.name === 'change' && did.name === 'change' && sameLine(did.old, a.new) && sameLine(did.new, a.old)
+const isAt = (found, o) =>
+  Math.abs(o.y - found.y) < found.label.height && (!o.words || o.words[0].left < found.words.at(-1).right)
 // Words that are not there any more, because they were changed or deleted before.
 const gone = (did, a) =>
   a.name === 'change' && did.name === 'change' && sameLine(did.old, a.old) && sameLine(did.new, a.new)
@@ -561,6 +566,15 @@ async function steps({ action: a }, last, task, note, about) {
     case 'change': {
       const find = (how) => (labels) => how(labels, withoutOdd(labels, a))
       about.before = (await wordsAt(task, a, find(findWords), find(findApart))) ?? []
+      // The second half of a swap means the other place with these words, not the one that has just changed.
+      const turned = turns.test(task.goal) && note.whole.findLast((o) => isTurned(o, a))?.did.found
+      const other =
+        turned &&
+        findWords(
+          about.before.filter((o) => Math.abs(o.y - turned.y) * 2 >= o.height),
+          a,
+        )
+      if (other) Object.assign(a, { x: (other.words[0].left + other.words.at(-1).right) / 2, y: other.y })
       about.signed = isSigned(a.old)
       Object.assign(a, withoutOdd(about.before, a))
       const all = changing(a, about.before, system, about)
@@ -799,7 +813,33 @@ const mine = (history) =>
     if (a.key === 'primary+z') return Math.max(0, n - 1)
     return n + (a.name === 'type' ? a.text.trim().split(/\s+/).length : edits(a) ? 1 : 0)
   }, 0)
+// “…, not in the small room” only tells what is wrong there now. It is no text to write down.
+const wrongPart = /[,;]\s*(?:and\s+|but\s+)?(not\b[^,.;:!?\n"“”]*)|\b((?:instead of|rather than)\b[^,.;:!?\n"“”]*)/gi
+const writes = /\b(?:write|type|add|append|insert|put|say|says)\b|写|输入|加/i
+const turns = /\b(?:swap|switch|exchange|reverse|reorder|sort|move)\b|交换|调换|排序|移/i
+function notText(note, goal, a) {
+  if (a.name !== 'change' || typeof goal !== 'string') return
+  const isNew = (words) => letters(a.new).includes(letters(words)) && !letters(a.old).includes(letters(words))
+  const told = !writes.test(goal) && [...goal.matchAll(wrongPart)].map((m) => (m[1] ?? m[2]).trim()).find(isNew)
+  if (told)
+    return `the request says "${brief(told, 80)}" to tell what is wrong. Those words do not belong in the text. Only change what is still wrong there. If the text is right now, go on with what is left, or use done.`
+  const { did, text } =
+    note.whole.findLast(
+      ({ right, did, label }) =>
+        right &&
+        did.name === 'change' &&
+        !repeats(did, a) &&
+        letters(did.old).length > 2 &&
+        letters(did.new) &&
+        isNew(did.old) &&
+        Math.abs((label ?? did).y - a.y) < 2 * (label?.height ?? 30),
+    ) ?? {}
+  if (did && !turns.test(goal))
+    return `you have already ${text}, and that has worked. This change would bring "${brief(did.old, 80)}" back. Only do that if the request asks for it. If not, go on with what is left, or use done.`
+}
 function tooMuch(note, { goal, history }, a) {
+  const strange = notText(note, goal, a)
+  if (strange) return { hint: strange }
   const one = note.whole.at(-1)
   if (a.key === 'primary+z' && one?.right && !undoes.test(goal) && !history.slice(one.end).some(edits))
     return {
@@ -864,6 +904,49 @@ function goesOn({ x, y, text }, line) {
   return { name: 'change', old: line, new: line + ' ' + words.trim(), x, y }
 }
 
+// A swap or a move that has stopped half way: words that the request names have left their place, and
+// they do not stand anywhere else. In a swap the other words are there twice now.
+const moves = /\b(?:move|bring|put|sort|reorder|reverse)\b/i
+const deletes = /\b(?:delete|remove|erase|cross|take|get rid)\b/i
+const spaced = (text) =>
+  ` ${String(text ?? '')
+    .split(/\s+/)
+    .map(letters)
+    .filter(Boolean)
+    .join(' ')} `
+const shows = (labels, words) => labels.some((o) => !o.aside && spaced(o.text).includes(spaced(words)))
+async function halfWay({ whole }, { goal, words }) {
+  const isHalf = ({ did, label, before, right }) =>
+    right &&
+    did.name === 'change' &&
+    mentions(goal, did.old, true) &&
+    (letters(did.new)
+      ? mentions(goal, did.new, true) &&
+        shows(
+          (before ?? []).filter((o) => o !== label),
+          did.new,
+        )
+      : moves.test(goal) && !deletes.test(goal))
+  const one = whole.findLast(isHalf)
+  const seen = one && (await words?.(one.label ?? one.did).catch(() => null))
+  return seen && !shows(seen, one.did.old) ? one.did.old : undefined
+}
+const nowhereNow = (old) =>
+  `"${brief(old, 80)}" has left its place, and now it is nowhere in the text. The request does not say that it has to go away. Write it at the place where the request wants it.`
+
+// A small model can take its click into a line for the whole step. The answer is that line.
+const alters =
+  /\b(?:delete|remove|erase|cross|take|get rid|add|put|insert|write|type|replace|rename|change|correct|fix)\b|删|去掉|加|写|改|换/i
+async function clickedLine(note, { goal, history, words }) {
+  const isIdle = (a) => rests(a) || a.name === 'click' || a.name === 'scroll' || a.key === 'primary+s'
+  const at = history.every(isIdle) && history.findLast((a) => a.name === 'click')
+  const labels = at && (await words?.(at).catch(() => null))
+  const line = labels && lineAt(labels, at)
+  return line && mentions(`${goal} ${note.names.get(place(at)) ?? ''}`, line) !== false ? line : undefined
+}
+const justClicked = (line) =>
+  `you have only clicked so far, and a click changes no text. The line "${brief(line, 80)}" is still there. To change or delete a line, use change. Only use done if the picture already shows everything that the request asks for.`
+
 // The model says that it is done. Is it? The answer is what is still open.
 async function open(note, task) {
   const { goal, history } = task
@@ -871,8 +954,12 @@ async function open(note, task) {
   if (wrong) return { hint: wrong }
   if (typeof goal !== 'string' || asks.test(goal)) return {}
   if (await isOpen(note, task)) return { hint: stillOpen(note.missed), unfound: true }
+  const half = await halfWay(note, task)
+  if (half) return { hint: nowhereNow(half) }
   const only = savesIt.test(goal) && !/^\s*(?:(?:please|then)\s+)?save\b|^\s*保存/i.test(goal)
   if (!history.some((a) => !rests(a) && !(only && a.key === 'primary+s'))) return { hint: idle, once: true }
+  const line = (only || alters.test(goal)) && (await clickedLine(note, task))
+  if (line) return { hint: justClicked(line), once: true }
   const saved = history.findLastIndex(
     (a) => a.key === 'primary+s' || (a.name === 'click' && /\bsave\b|保存/i.test(note.names.get(place(a)) ?? '')),
   )
@@ -1005,7 +1092,8 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
     const worked = note.whole.filter(
       (o) => (!o.wrong || o.done) && !task.history.slice(o.end).some((a) => a.key === 'primary+z'),
     )
-    let twice = worked.find(({ did }) => repeats(did, action))
+    const isSwap = turns.test(task.goal)
+    let twice = worked.find((o) => repeats(o.did, action) && !(isSwap && isTurned(o, action)))
     const empties = erases.test(action.key) || (action.replace && (old || !clean(action.text).trim()))
     const lost = note.warned && empties
     const about = { sure: again, goal: task.goal }
@@ -1030,8 +1118,10 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
     const away = isText && !all ? await outOfTheWay(task, action) : []
     if (away.length) return clear(away)
     const other = all && about.did && worked.find((o) => elsewhere(o, action, about.did.found))
+    if (isSwap && all && about.did?.found)
+      twice ??= worked.find((o) => isTurned(o, action) && isAt(o.did.found, about.did.found))
     const unseen = all && about.did?.found && note.whole.some((o) => isUnseen(o, action, about.before, about.did.found))
-    if (all && !other && !unseen) {
+    if (all && !twice && !other && !unseen) {
       if (!again && more.redo) all.find((a) => /^(?:drag|doubleClick)$/.test(a.name))[because] = '文字移动了，再选一次'
       const labels = action.name === 'write' ? await task.words?.(action).catch(() => null) : about.before
       signal?.throwIfAborted()

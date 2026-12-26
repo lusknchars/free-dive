@@ -268,11 +268,27 @@ export const onlyOld = (labels, text) =>
 
 // A small model sometimes puts a number of its own before the dash of a line: “3448- onions”.
 // It goes, unless something stands there that the reader may only have read wrongly.
+// Or it takes a piece of the window behind for the first word of the line: “498a socks”.
 const odd = /^\s*\d+\p{L}?\s*(?=[-–—•*]\s+\S)/u
 export function withoutOdd(labels, a) {
-  if (!odd.test(a.old) || findWords(labels, a)) return a
-  const plain = { ...a, old: a.old.replace(odd, ''), new: a.new.replace(odd, '') }
-  return findWords(labels, plain)?.before ? a : plain
+  const behind = labels.some((o) => o.aside) && /^\s*\S+\s+(?=\S)/.exec(a.old)?.[0]
+  const start = odd.exec(a.old)?.[0] ?? behind
+  if (!start || findWords(labels, a)) return a
+  const plain = { ...a, old: a.old.slice(start.length), new: a.new.replace(odd, '') }
+  if (plain.new.startsWith(start)) plain.new = plain.new.slice(start.length)
+  const found = findWords(labels, plain)
+  if (odd.test(a.old)) return found?.before ? a : plain
+  return found && !found.before && !found.label.aside && isBehind(labels, found.label, start) ? plain : a
+}
+// Whether another window shows these letters right in front of this line.
+function isBehind(labels, line, piece) {
+  const words = letters(piece)
+  const starts = (o) =>
+    letters(o.text).length > 1 && (letters(o.text).startsWith(words) || words.startsWith(letters(o.text)))
+  return labels.some(
+    (o) =>
+      o.aside && Math.abs(o.y - line.y) < line.height && o.x < line.x - line.width / 2 && words.length > 1 && starts(o),
+  )
 }
 
 // The numbers of the lines next to it tell the number of a line that the reader has missed.
