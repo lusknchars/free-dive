@@ -1,24 +1,18 @@
 name: CI
 
+# Which places of saved web pages does the check before a click refuse (temporary branch).
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  actions: read
 
 jobs:
-  test:
-    name: Unit tests and offline canvas
+  mask:
+    name: Places that are refused
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,63 +21,12 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - name: Install locked dependencies without package scripts
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test
-      - name: Verify the downloadable HTML matches the sources
-        run: |
-          npm run build:demo -- --docs
-          git diff --exit-code -- docs/free-dive.html docs/field-guide.html docs/field-guide-zh.html
-      - name: Exercise both languages on desktop and mobile layouts
-        run: PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome)" npm run test:ui
-
-  test-windows:
-    name: Unit tests on Windows
-    runs-on: windows-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-      - name: Install locked dependencies without package scripts
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test
-
-  # Only when you start it by hand. GitHub often has no free Mac, and a run that
-  # gets none counts as failed. Before a release, release.yml runs these tests too.
-  test-macos:
-    name: Unit tests on macOS
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: macos-15-intel
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-      - name: Install locked dependencies without package scripts
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test
-
-  test-linux-arm:
-    name: Unit tests on Linux arm64
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-      - name: Install locked dependencies without package scripts
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node node_modules/electron/install.js
+      - run: sudo apt-get update && sudo apt-get install -y xvfb
+      - run: |
+          for i in 1 2 3 4; do gh run download 51923163498 -R "$GITHUB_REPOSITORY" -n "pictures-ubuntu-24.04-web-$i" -D "$RUNNER_TEMP/pictures/$i"; done
+          ls "$RUNNER_TEMP/pictures" | head
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: PICTURES="$RUNNER_TEMP/pictures" xvfb-run -a npx electron --no-sandbox tools/lab-mask.mjs
