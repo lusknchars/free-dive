@@ -3,7 +3,7 @@
 // is left to do, and then names the step. The runner holds it to this form.
 // Somebody who only wants to be shown a place gets other rules and one answer.
 import { caution, describe, parseResult } from '../src/actions.mjs'
-import { emptyLine, hasMoved, isBack, isFirst, judge, lineAt, remains, spoiled } from './own-check.mjs'
+import { emptyLine, hasMoved, isBack, isFirst, judge, lineAt, remains, spoiled, undo } from './own-check.mjs'
 import {
   corrected,
   far,
@@ -565,7 +565,7 @@ async function takeBack(note, task, words) {
   // An editor may take them back word by word, and then the line break.
   const most = since.filter((a) => a.key === 'enter').length + one.typed.join(' ').split(/\s+/).length + 1
   if (found && since.filter((a) => a.key === 'primary+z').length < Math.min(most, 12))
-    return { next: remember(note, history, [press('primary+z')]) }
+    return { next: remember(note, history, [undo]) }
   const { line } = one
   const there = !!seen && (!line || isBack(one.before, seen, line))
   if (!found && !there && !one.late) {

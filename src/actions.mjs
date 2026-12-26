@@ -49,6 +49,8 @@ export const treeTarget = Symbol('accessibility target')
 // Why this step needs its own yes: a key of `reasons`. Set when the screen shows a
 // risky question, or when a check of the step found a risk.
 export const caution = Symbol('caution')
+// Why FreeDive adds a step of its own. The question shows it, and it makes no step risky.
+export const because = Symbol('because')
 // What the card says about a step that needs its own yes. The session needs these
 // texts in the browser too, where the long word lists of risk.mjs do not belong.
 export const reasons = {
@@ -147,6 +149,7 @@ export function action(input) {
   if (input[ocrTarget]) a[ocrTarget] = input[ocrTarget]
   if (input[treeTarget]) a[treeTarget] = true
   if (input[caution]) a[caution] = input[caution]
+  if (input[because]) a[because] = input[because]
   return a
 }
 

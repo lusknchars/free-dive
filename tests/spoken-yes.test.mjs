@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createStepCheck } from '../desktop/step-check.mjs'
-import { describe, ocrTarget } from '../src/actions.mjs'
+import { because, describe, ocrTarget } from '../src/actions.mjs'
 import { ownRisk, reasons } from '../src/risk.mjs'
 import { Session } from '../src/session.mjs'
 import { clock } from './clock.mjs'
@@ -201,6 +201,18 @@ test('what a model or an AI app plans always asks', async (t) => {
   session.submitActions([{ name: 'type', text: 'hello' }])
   assert.equal((await play()).phase, 'done')
   assert.deepEqual(world.asked.map((o) => !!o.risky), [true])
+})
+
+test('a step that FreeDive adds itself says why, and is no riskier for that', async (t) => {
+  const why = '上一步没有做对，先撤回'
+  const plan = async ({ observe, rounds }) => {
+    observe({ hash: 'screen ' + rounds })
+    return [rounds === 1 ? { name: 'key', key: 'primary+z', [because]: why } : { name: 'done', text: 'ok' }]
+  }
+  const { session, world, play } = start(t, { config: { mode: 'vision' }, plan })
+  session.submit('write a greeting', { voice: true })
+  assert.equal((await play()).phase, 'done')
+  assert.deepEqual(world.asked.map((o) => [o.review, !!o.risky]), [[why, false]])
 })
 
 test('with a model, spoken typing and keys still run on this computer', async (t) => {

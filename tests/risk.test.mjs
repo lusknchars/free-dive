@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { action, caution, ocrTarget } from '../src/actions.mjs'
+import { action, because, caution, ocrTarget } from '../src/actions.mjs'
 import {
   ownRisk,
   reasons,
@@ -299,4 +299,11 @@ test('the mark that a step needs its own yes survives checking and never reaches
   assert.equal(a[caution], 'confirm')
   assert.equal(action(a)[caution], 'confirm')
   assert.equal(JSON.stringify(a), '{"name":"click","x":1,"y":2}')
+})
+
+test('why FreeDive adds a step of its own is only shown', () => {
+  const a = action({ name: 'key', key: 'primary+z', [because]: 'the last step went wrong' })
+  assert.equal(a[because], 'the last step went wrong')
+  assert.equal(ownRisk(a), '')
+  assert.equal(JSON.stringify(a), '{"name":"key","key":"primary+z"}')
 })

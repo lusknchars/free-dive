@@ -1,7 +1,10 @@
 // Looks again at what the free AI has written or deleted. A small model likes to say too
 // early that it is done, so what the text reader finds on the new picture counts.
+import { because } from '../src/actions.mjs'
 import { wordPlaces } from './ocr.mjs'
 import { around, isDash, letters, signOf, unlike, unspaced } from './own-places.mjs'
+
+export const undo = { name: 'key', key: 'primary+z', [because]: '上一步没有做对，先撤回' }
 
 const beside = (a, b) => Math.abs(a - b) <= 6
 const joined = (words) => letters(words.map((o) => o.text ?? o).join(''))
@@ -349,7 +352,7 @@ function changed({ did, before, labels, label, line, old, now, i, gap, mends, sh
   const here = now.find((o) => Math.abs(o.y - line.y - moved) * 2 < gap)
   // The key for the empty row has taken a letter from the row above, so there was none.
   if (mends && !closed && above && shown?.startsWith(above.text) && above.text !== shown)
-    return { mend: [{ name: 'key', key: 'primary+z' }], last: true }
+    return { mend: [undo], last: true }
   if (want) {
     // Without a small word a long row still reads almost the same.
     const nearer = (o) => unlike(o.text, want) <= unlike(o.text, line.text)

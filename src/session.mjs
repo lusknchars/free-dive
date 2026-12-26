@@ -1,5 +1,6 @@
 import {
   action,
+  because,
   delay,
   describe,
   gesture,
@@ -493,7 +494,7 @@ export class Session {
       const text = steps ? '执行这 ' + steps.length + ' 步？' : stepText(a)
       this.update('review', text, {
         id,
-        review: why || a.review || '',
+        review: why || a.review || a[because] || '',
         ...(steps && { steps }),
         ...(risky && { risky }),
       })
