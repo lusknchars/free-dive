@@ -4,7 +4,7 @@
 // of FreeDive does not care which reader was used.
 import koffi from 'koffi'
 import { roughly } from './ocr.mjs'
-import { joinParts, languageCodes, partsOf, separateWords, toTsv } from './system-ocr.mjs'
+import { joinParts, languageCodes, once, partsOf, separateWords, toTsv } from './system-ocr.mjs'
 
 // The word “Open” in 56 × 24 pixels.
 const sample = Buffer.from(
@@ -235,7 +235,7 @@ export function openMacOcr() {
         if (!wanted()) return null
       }
       return toTsv(
-        joinParts(read, width, height).flatMap((words) => separateWords(words, picture)),
+        once(joinParts(read, width, height).flatMap((words) => separateWords(words, picture))),
         width,
         height,
         roughly,

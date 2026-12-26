@@ -111,24 +111,45 @@ export function separateWords(words, { gray, width, height }) {
     else if (x - last > 1) gaps.push({ from: last + 1, to: x })
     last = x
   }
-  if (first < 0 || gaps.length < words.length - 1) return [words]
-  const between = gaps
-    .sort((a, b) => b.to - b.from - (a.to - a.from))
-    .slice(0, words.length - 1)
-    .sort((a, b) => a.from - b.from)
-  const placed = words.map((word, i) => {
-    const from = left + (i ? between[i - 1].to : first)
-    return { ...word, x: from, w: left + (between[i]?.from ?? last + 1) - from }
-  })
-  // In the letters of a typewriter or of code, a space is as wide as they are.
-  const letter = placed.reduce((sum, o) => sum + o.w, 0) / placed.reduce((sum, o) => sum + [...o.text].length, 0)
-  const wide = Math.max(8, (bottom - top) * 0.8, letter * widestSpace)
+  if (first < 0) return [words]
+  gaps.sort((a, b) => b.to - b.from - (a.to - a.from))
+  const place = (words) => {
+    if (gaps.length < words.length - 1) return null
+    const between = gaps.slice(0, words.length - 1).sort((a, b) => a.from - b.from)
+    const placed = words.map((word, i) => {
+      const from = left + (i ? between[i - 1].to : first)
+      return { ...word, x: from, w: left + (between[i]?.from ?? last + 1) - from }
+    })
+    const sum = (size) => placed.reduce((all, o) => all + size(o), 0)
+    const letters = (o) => [...o.text].length
+    const letter = sum((o) => o.w) / sum(letters)
+    // In the letters of a typewriter or of code, a space is as wide as they are.
+    const wide = Math.max(8, (bottom - top) * 0.8, letter * widestSpace)
+    const isWide = (i) => i > 0 && between[i - 1].to - between[i - 1].from > wide
+    // How badly the places fit the words: a long word in a small place, a short one in a large place.
+    const misfit = sum((o) => Math.abs(o.w - letters(o) * letter)) / sum((o) => o.w)
+    return { placed, isWide, misfit }
+  }
+  let found = place(words)
+  // The reader can leave out the gap between a name and its field, as in “Save As:notes”. The
+  // widest gap would then cut that line after “Save”.
+  const cut = words.flatMap(cutAfterName)
+  const other = cut.length > words.length ? place(cut) : null
+  const isBetter = other && other.misfit < 0.3 && (words.length < 2 || other.misfit * 2 < found.misfit)
+  if (isBetter && cut.some((o, i) => o.isField && other.isWide(i))) found = other
+  if (!found) return [words]
   const lines = [[]]
-  placed.forEach((word, i) => {
-    if (i && between[i - 1].to - between[i - 1].from > wide) lines.push([])
+  found.placed.forEach(({ isField, ...word }, i) => {
+    if (found.isWide(i)) lines.push([])
     lines.at(-1).push(word)
   })
   return lines.flatMap(withoutIcons)
+}
+
+// “As:notes” becomes “As:” and “notes”.
+function cutAfterName(word) {
+  const [, name, field] = /^(.*?[\p{L}\p{N}][:：])([\p{L}\p{N}].*)$/u.exec(word.text) ?? []
+  return name ? [{ ...word, text: name }, { ...word, text: field, isField: true }] : [word]
 }
 
 // An icon beside a label is often read as a sign (“• Autofill”). Keep it
@@ -245,6 +266,13 @@ function join(line, next) {
     const [mine, theirs] = [line, next].map((o) => words.filter((word) => o.words.includes(word)))
     return !theirs.length || (mine.length && room(mine) >= room(theirs)) ? mine : theirs
   })
+}
+
+// One part can show a name and its field as two lines, and the next part as one. Cut in two,
+// that line gives the field a second time.
+export function once(lines) {
+  const same = (a, b) => a.length === b.length && a.every((o, i) => o.text === b[i].text && sameWord(o, b[i]))
+  return lines.filter((line, i) => !lines.slice(0, i).some((other) => same(other, line)))
 }
 
 // The columns of Tesseract's own table: one page row, which can have a note, then one row per word.

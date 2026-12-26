@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { crc32, deflateSync, inflateSync } from 'node:zlib'
 import { matchingLabels, nearZoom, readBoxes } from '../desktop/ocr.mjs'
-import { SystemOcr, joinParts, languageCodes, partsOf, separateWords, textReaders, toTsv } from '../desktop/system-ocr.mjs'
+import { SystemOcr, joinParts, languageCodes, once, partsOf, separateWords, textReaders, toTsv } from '../desktop/system-ocr.mjs'
 import { clock } from './clock.mjs'
 
 const signal = new AbortController().signal
@@ -82,6 +82,34 @@ test('words of one name stay together, each at its own place', () => {
       ['note', 58, 30],
     ],
   ])
+})
+
+test('a name and its field that were read as one word are cut at the sign between them', () => {
+  // The window for a new file on a Mac: “Save As:” and a field with “own”. The reader saw no gap.
+  const read = [word('Save', 20, 45), word('As:own', 65, 67)]
+  assert.deepEqual(seen(separateWords(read, draw([20, 4], [56, 3], [110, 3]))), [
+    [
+      ['Save', 20, 30],
+      ['As:', 56, 22],
+    ],
+    [['own', 110, 22]],
+  ])
+  assert.deepEqual(seen(separateWords([word('Tags:home', 20, 110)], draw([20, 5], [100, 4]))), [
+    [['Tags:', 20, 38]],
+    [['home', 100, 30]],
+  ])
+  // A time and a line of code have no such gap, and stay whole.
+  assert.deepEqual(seen(separateWords([word('10:30', 20, 60), word('Meeting', 80, 80)], draw([20, 5], [100, 7]))), [
+    [['10:30', 20, 38]],
+    [['Meeting', 100, 54]],
+  ])
+  assert.deepEqual(seen(separateWords([word('a:b', 20, 22)], draw([20, 3]))), [[['a:b', 20, 22]]])
+})
+
+test('what two parts of the screen show counts once', () => {
+  const own = (x) => [word('own', x, 22)]
+  assert.deepEqual(once([own(20), own(22), own(120), [word('owner', 20, 38)]]).length, 3)
+  assert.deepEqual(once([]), [])
 })
 
 test('in typewriter letters a space is as wide as a letter, and the row stays whole', () => {
