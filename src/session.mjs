@@ -927,6 +927,8 @@ export class Session {
       } else if (crossCheck) await untilAbort(verifyTarget(), signal)
       signal.throwIfAborted()
       if (review || crossCheck) task.reviewer = null
+      // Later steps of the same plan change the page themselves, so only the first one is watched.
+      let watched = false
       // A wait is also a boundary. Do not take a subsequent click from
       // the old frame just because the two actions arrived separately.
       if (task.turn && (!visibleOnly.has(a.name) || (a.name === 'wait' && task.turn.streaming))) {
@@ -938,7 +940,7 @@ export class Session {
           const nativeCheck = (cfg.fastDecision && isInput(a)) ||
             (review && task.evidence && clicks.has(a.name) && this.host.recheck)
           if (!nativeCheck && task.turn.watcher && (review || suffix || crossCheck)) {
-            if (question) await untilAbort(this.host.giveBack?.(signal), signal)
+            if (question) await untilAbort(this.host.giveBack?.(signal, task.evidence), signal)
             if (task.turn.preview) {
               this.host.clearPreview?.()
               await delay(40, signal)
@@ -947,6 +949,9 @@ export class Session {
             await task.turn.check(a)
             signal.throwIfAborted()
           }
+          // A pointer that only moved has changed nothing yet.
+          watched = !!(task.turn.watcher || task.turn.isPointed)
+          task.turn.isPointed = watched && a.name === 'move'
           task.turn.stopWatching()
         }
       }
@@ -970,7 +975,7 @@ export class Session {
           // An empty place, like an empty page to write on, is fine after a yes, or when FreeDive
           // itself has just looked at what is there.
           const seen = !!(question || task.approved)
-          await untilAbort(this.host.recheck?.(task.evidence, a, signal, compact, seen), signal)
+          await untilAbort(this.host.recheck?.(task.evidence, a, signal, compact, seen, watched), signal)
           signal.throwIfAborted()
         }
         if (!announced) this.update('running', describe(a), { kind: a.name })

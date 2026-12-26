@@ -7,7 +7,7 @@ import { letters, sameWord } from './own-places.mjs'
 // what stands in quotes, or all of it without what kind of thing that is.
 const quoted = /(?:^|[\s(])["'“‘„«「]([\p{L}\p{N}][^\n]{0,58}?)["'”’“»」](?=$|[\s.,;:)])/u
 const kind =
-  /^(?:the|an?)\s+|(?:\s+(?:button|link|tab|menu|item|option|icon|field|bar|box|label|heading|entry|drop-?down|combo\s?box|input|switch|toggle|slider|check\s?box|radio|picker|text|title|logo|image|section|list|row|cell|column))+$/gi
+  /^(?:the|an?)\s+|(?:\s+(?:button|link|tab|menu|item|option|icon|field|bar|box|label|heading|entry|drop-?down|combo\s?box|input|switch|toggle|slider|check\s?box|radio|picker|text|title|logo|image|section|list|row|cell|column|folder|file|directory|page))+$/gi
 // “the box for 'Milk'” is not the place of this word, only the same row.
 const belongs = /\b(?:for|of|to|by|with|beside|near|under|above|below|behind|after|before)\s+(?:the\s+)?["'“‘„«「]/iu
 // Things that have their name beside them.
@@ -66,15 +66,21 @@ const wordUnder = (labels, { x, y }) =>
     })
     .sort((a, b) => Math.abs(a.y - y) - Math.abs(b.y - y))[0]
 
-// The words of a small box or circle can do nothing when they are clicked. It is left of them.
+// The words of a small box or circle can do nothing when they are clicked. It is left of them, and
+// the reader can take it for signs of its own: “(_) Milk” or “O Small”.
+const sign = /^(?:[^\p{L}\p{N}]+|[oOQD0]|[[({|]\p{L}[\])}|]?|[CDJLOU][\])}|])$/u
 export function boxBeside(labels, at) {
   const under = wordUnder(labels, at)
   if (!under) return
   const words = wordPlaces(under.label)
-  let i = words.findIndex((o) => o.left === under.left)
   const letter = (under.right - under.left) / under.text.length
-  while (i > 0 && words[i].left - words[i - 1].right < letter * 1.5) i--
-  return { text: phrase(words, i, i), x: Math.max(0, Math.round(words[i].left - letter * 1.6)), y: Math.round(under.y) }
+  const isNear = (i, gap) => i > 0 && words[i].left - words[i - 1].right < letter * gap
+  let i = words.findIndex((o) => o.left === under.left)
+  while (isNear(i, 1.5)) i--
+  const isSign = (o) => sign.test(o.text)
+  const box = isSign(words[i]) ? words[i++] : isNear(i, 4) && isSign(words[i - 1]) ? words[i - 1] : undefined
+  const x = box ? (box.left + box.right) / 2 : words[i].left - letter * 1.6
+  return { text: phrase(words.slice(i), 0, 0), x: Math.max(0, Math.round(x)), y: Math.round(under.y) }
 }
 
 // The place that the model means with its name for a thing. Undefined if there is nothing to say:

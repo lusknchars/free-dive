@@ -927,7 +927,8 @@ async function speak(program) {
       else throw Error('It asks: ' + question)
       await until('the next step', async () => (await pill()) !== question)
     }
-    await until(`"${words}" in the file`, done, 60_000).catch(async (error) => {
+    // Two questions with a look at the screen before each: on a busy Intel Mac one look took 12 seconds.
+    await until(`"${words}" in the file`, done, 180_000).catch(async (error) => {
       await picture('not-done')
       const heard = (await page.evaluate(() => window.heard)).join(' | ')
       throw Error(`${error.message}. The pill: ${await pill()}. Heard: ${heard}. The file: ${readFileSync(file, 'utf8')}`)

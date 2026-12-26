@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { visualEvidence } from '../desktop/capture.mjs'
-import { watchPlanning } from '../desktop/planning-watch.mjs'
-import { PlanningTurn } from '../src/planning-turn.mjs'
+import { keyboardSides, lastLooks, watchPlanning } from '../desktop/planning-watch.mjs'
+import { PlanningTurn, StalePlan } from '../src/planning-turn.mjs'
 import { defaults, Session } from '../src/session.mjs'
 
 function picture(kind = 'base', width = 160) {
@@ -17,7 +17,9 @@ function picture(kind = 'base', width = 160) {
       const letters = kind.startsWith('word') && x > 68 && x < 81 && x % 2 && y > 46 && y < 54
       const cursor = kind === 'word with cursor' && x === 83 && y > 44 && y < 57
       const ring = kind === 'preview' && Math.abs(Math.hypot(x - 80, y - 50) - 5) < 1
-      const value = ink || clock || modal || letters || cursor || ring ? 24 : 240
+      // Another mail with its buttons in the same place.
+      const mail = kind === 'other mail' && y < 40 && x > 8 && x < 152 && y % 4 < 2
+      const value = ink || clock || modal || letters || cursor || ring || mail ? 24 : 240
       bitmap.fill(value, (y * width + x) * 4, (y * width + x) * 4 + 3)
     }
   }
@@ -287,6 +289,99 @@ test('selected words that change their colour while the pill has the keyboard do
   next = () => grey
   await watcher.check()
   assert.deepEqual(events, ['body'])
+})
+
+test('two looks are only compared when the keyboard was on the same side', async () => {
+  let isWithPill = true
+  let arrived
+  const asked = []
+  const sides = keyboardSides(
+    () => isWithPill,
+    (signal) => (asked.push(signal), new Promise((done, fail) => (arrived = { done, fail }))),
+  )
+  const [typed, spoken] = [{}, {}]
+  // The first look after a typed request is made while the pill has the keyboard.
+  sides.remember(typed)
+  isWithPill = false
+  sides.remember(spoken)
+  assert.deepEqual([sides.isOther(typed), sides.isOther(spoken)], [false, false])
+  // Somebody clicks on Approve.
+  isWithPill = true
+  assert.deepEqual([sides.isOther(typed), sides.isOther(spoken)], [false, true])
+  // For the last look the window gets the keyboard back, unless it did not have it the first time.
+  await sides.giveBack(typed, 'signal')
+  assert.deepEqual(asked, [])
+  for (const end of ['done', 'fail']) {
+    isWithPill = true
+    asked.length = 0
+    const back = sides.giveBack(spoken, 'signal')
+    assert.deepEqual(asked, ['signal'])
+    // On the way, there is a moment when neither of them has it. That is no other window.
+    isWithPill = false
+    assert.equal(sides.isOther(spoken), true)
+    arrived[end]()
+    await back
+    assert.equal(sides.isOther(spoken), false)
+  }
+})
+
+test('the last looks before a click see another page with the same button in the same place', async () => {
+  const last = (pages, more) => {
+    const look = async () => (pages.length > 1 ? pages.shift() : pages[0])
+    return lastLooks({ before: base, action: click, look, blank: true, waits: [1, 1, 1], ...more })
+  }
+  const [other, covered] = [picture('other mail'), picture('covered')]
+  // What is different for a moment only has not changed.
+  for (const pages of [[base], [covered, base], [other, covered, base]])
+    assert.equal(await last(pages, { watched: true }), undefined)
+  assert.equal(await last([covered], { watched: true }), 'target')
+  assert.equal(await last([other], { watched: true }), 'body')
+  // A step before may have changed the rest of the page. Then only the place itself counts.
+  assert.equal(await last([other]), undefined)
+  assert.equal(await last([covered]), 'target')
+})
+
+test('after a typed request, too, a click does not go out on another page', async () => {
+  // The pill has the keyboard for the first look and for the question, so nothing is given back.
+  const move = { name: 'move', x: 480, y: 500 }
+  for (const { change, plan, sent } of [
+    { change: null, plan: [click], sent: ['click'] },
+    { change: null, plan: [move, click], sent: ['move', 'click'] },
+    { change: 'other mail', plan: [click], sent: [] },
+    { change: 'other mail', plan: [move, click], sent: ['move'] },
+  ]) {
+    let page = base
+    let made = 0
+    const went = []
+    const checked = []
+    const session = new Session(
+      {
+        focusToken: stable.focus,
+        watchPlanning: (options) => watchPlanning({ ...stable, ...options, away: () => true, read: async () => page }),
+        async plan(task) {
+          task.recordEvidence(base)
+          task.watchFrame('screen')
+          return ++made > 1 ? [{ name: 'done', text: 'Done' }] : plan
+        },
+        async recheck(_before, action, _signal, _compact, blank, watched) {
+          checked.push(watched)
+          const reason = await lastLooks({ before: base, action, look: async () => page, blank, watched, waits: [1, 1] })
+          if (reason) throw new StalePlan(reason)
+        },
+        perform: (action) => void went.push(action.name),
+      },
+      () => {},
+    )
+    session.config = { ...defaults, desktop: true, mode: 'vision', quick: false }
+    let isOver = false
+    const job = session.submit('Delete this mail').finally(() => (isOver = true))
+    while (session.state.phase !== 'review' && !isOver) await sleep(5)
+    assert.equal(isOver, false, session.state.error)
+    if (change) page = picture(change)
+    session.review(session.state.id, true)
+    await job
+    assert.deepEqual([went, checked[0]], [sent, true], change ?? 'the same page')
+  }
 })
 
 test('after a yes the window gets the keyboard back before the screen is compared', async () => {

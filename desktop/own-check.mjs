@@ -43,13 +43,18 @@ const allRows = (labels) =>
 // at the same place: `apart` are such rows, if nothing else stands beside them, and if they are
 // next to a row of the text in all directions. The gap is how far one row is from the next.
 function textOf(labels, line) {
-  const own = rowsOf(labels, line)
+  let own = rowsOf(labels, line)
   if (!line.words.length) return { rows: own, gap: gapOf(own, line) }
   const isBeside = (a, b) => Math.abs(a.y - b.y) * 2 < Math.max(a.height, b.height)
   const others = allRows(labels).filter(
     (o) => /\p{L}/u.test(o.text) && !isFlat(o, line) && !own.some((row) => isBeside(o, row)),
   )
   const letter = (line.words.at(-1).right - line.left) / spoken(line).length
+  // The reader had perhaps missed the first letters of this row, or it misses them now.
+  const same = own.length
+    ? undefined
+    : others.find((o) => isBeside(o, line) && Math.abs(o.left - line.left) < letter * 3)
+  if (same) own = rowsOf(labels, same)
   const near = (a, b) => Math.min(...[a.left, a.sign?.left ?? a.left].map((x) => Math.abs(x - b.left))) < letter * 9
   const column = others.filter((o) => own.some((row) => near(row, o)))
   const gap = gapOf(
@@ -111,6 +116,24 @@ export async function leftBehind({ did, label, before }, look) {
   const isUpper = old[0].y < label.y + (goesAbove(did) ? -0.5 : 0.5) * label.height
   const { y, words } = now[isUpper ? 0 : 1]
   return { x: Math.round((words[0].left + words[0].right) / 2), y: Math.round(y) }
+}
+
+// Whether typed words are on the picture now. Nobody can read the dots of a password, or some letters
+// drawn by hand, but they leave something new at their place. Two letters are too few to tell.
+export function isTyped({ did, before }, seen) {
+  if (letters(did.text).replace(/[^\p{L}\p{N}]/gu, '').length < 3) return true
+  const isOld = (o) => (p) =>
+    Math.abs(p.x - o.x) < 6 && Math.abs(p.y - o.y) < Math.max(o.height, 12) / 2 && letters(p.text) === letters(o.text)
+  const fresh = seen.filter((o) => !before.some(isOld(o)))
+  const read = fresh.flatMap((o) => o.text.split(/\s+/)).filter(Boolean)
+  const long = did.text.split(/[^\p{L}\p{N}]+/u).filter((o) => letters(o).length > 2)
+  const words = long.length ? long : [did.text]
+  const isRead = (word) =>
+    fresh.some((o) => letters(o.text).includes(letters(word))) || read.some((o) => sameWord(o, word))
+  if (words.filter(isRead).length * 2 >= words.length) return true
+  const size = (text) => text.replace(/\s/g, '').length
+  const near = fresh.filter((o) => Math.abs(o.y - did.y) <= Math.max(o.height, 16) * 2.5)
+  return near.reduce((sum, o) => sum + size(o.text), 0) * 2 >= size(did.text)
 }
 
 // The words of the line that is at this place, or that ends right in front of it: what is typed
@@ -188,8 +211,14 @@ export function isReached({ did, label }, seen) {
 // `glued` only count where they touch the words of that line.
 export function spoiled({ before, typed, glued }, seen) {
   const lines = paperOf(before).filter((o) => size(o.text) > 1)
-  const gone = lines.filter((o) => !(glued && opens.test(o.text)) && !isBack(before, seen, o.text))
-  const rows = gone.length ? paperOf(seen).filter((o) => !lines.some(({ text }) => text === o.text)) : []
+  const open = lines.filter((o) => !(glued && opens.test(o.text)))
+  const gone = open.filter((o) => !isBack(before, seen, o.text))
+  const rows = paperOf(seen).filter((o) => !lines.some(({ text }) => text === o.text))
+  // A line that has lost only its first letter still counts as the same line above, but not here.
+  const exact = (labels, line) => paperOf(labels).filter((o) => letters(o.text) === line).length
+  const changed = open
+    .map(({ text }) => ({ text, line: letters(text) }))
+    .filter(({ line }) => exact(seen, line) < exact(before, line))
   // The other end of a line that was torn in two: it is in the next row.
   const isTorn = (label, line, piece) =>
     rows.some((o) => {
@@ -200,7 +229,7 @@ export function spoiled({ before, typed, glued }, seen) {
     const text = letters(words)
     for (const label of rows) {
       const read = letters(label.text)
-      if (read.length < text.length + 2) continue
+      if (read.length <= text.length) continue
       const known = Math.min(unlike(read, text), ...lines.map((o) => unlike(read, letters(o.text))))
       const from = read.indexOf(text)
       const [start, end] = from < 0 ? [] : [read.slice(0, from), read.slice(from + text.length)]
@@ -209,10 +238,13 @@ export function spoiled({ before, typed, glued }, seen) {
         line !== start + end &&
         (start ? !end && line.startsWith(start) : line.endsWith(end)) &&
         (start + end).length > 1
+      const torn = known && from >= 0 && !(start && end) && changed.find((o) => isTorn(label, o.line, start + end))
+      if (torn) return { words, line: torn.text, now: label.text }
+      // One more letter alone can be the text cursor, or a mistake of the reader.
+      if (read.length < text.length + 2) continue
       const line = gone.find((o) => {
         const old = letters(o.text)
         const isLike = (whole) => unlike(read, whole) <= 0.12 && unlike(read, whole) < known
-        if (known && from >= 0 && !(start && end) && isTorn(label, old, start + end)) return true
         if (known && from >= 0 && (start + end === old || isPart(old))) {
           const edges = [from, from + text.length].filter((at) => at && at < read.length)
           return glued ? edges.some((at) => meets(label, at, true)) : edges.every((at) => meets(label, at))
@@ -531,8 +563,10 @@ function added({ did, typed, before, labels, line, old, now, i, gap, mends, show
     return count(now, text) > count(old, text) ? now.find((o) => alike(o.text, text) && isInPlace(o)) : undefined
   })
   const missing = typed[found.findIndex((row) => !row)]
-  // They can be there all the same, but not next to that line.
-  const isThere = missing && count(now, letters(missing)) > count(old, letters(missing))
+  // They can be there all the same, but not next to that line, or even above the title.
+  const isMore = (from, to) => count(to, letters(missing)) > count(from, letters(missing))
+  const isFar = () => size(missing) > 1 && isMore(allRows(before), allRows(labels))
+  const isThere = missing && (isMore(old, now) || isFar())
   if (missing) return { wrong: wrong.added(missing), astray: isThere ? missing : undefined, taken: undone > 0 }
   // An editor that corrects a word when the line ends can take the dash behind it along: "Milk-", and
   // then " bread" without its dash.

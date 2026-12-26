@@ -116,3 +116,39 @@ export function watchPlanning({
   else schedule()
   return { stop, check }
 }
+
+// While the pill has the keyboard, the window behind it looks different: its title is gray, and
+// selected words have another color. The first look after a typed request is like that, too. So two
+// looks can only be compared when the keyboard was on the same side both times.
+export function keyboardSides(isWithPill, restore) {
+  const typed = new WeakSet()
+  let returning = false
+  return {
+    remember(look) {
+      if (isWithPill()) typed.add(look)
+    },
+    isOther: (look) => returning || (isWithPill() && !typed.has(look)),
+    async giveBack(look, signal) {
+      if (typed.has(look)) return
+      returning = true
+      await restore(signal).catch(() => {})
+      returning = false
+    },
+  }
+}
+
+// The last looks before a click that a person has said yes to. Together they last longer than a
+// blinking text cursor stays away. Says what is different at the end, or nothing.
+export async function lastLooks({ before, action, look, blank, watched, waits = [36, 115, 160, 220, 250] }) {
+  let reason
+  for (const ms of waits) {
+    await new Promise((resolve) => setTimeout(resolve, ms))
+    const current = await look()
+    // Nobody has watched the page while the pill had the keyboard. Another mail can be open now, with
+    // the same button in the same place.
+    const isOther = watched && compareEvidence(before, current, undefined, { bodyFraction: 0.03 }).body
+    if (!isOther && inspectTarget(before, current, action, { blank })) return
+    reason = isOther ? 'body' : 'target'
+  }
+  return reason
+}

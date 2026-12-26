@@ -119,16 +119,46 @@ test('A thing without words of its own is not compared with the ones beside it',
   assert.equal(pointed(form, click('Milk', 160, 230))?.under, 'Bread')
   assert.deepEqual(boxBeside(form, { x: 200, y: 300 }), { text: 'Remember me', x: 127, y: 300 })
   assert.equal(boxBeside(form, { x: 800, y: 800 }), undefined)
+  // The reader takes an empty box for signs, or a circle for a letter.
+  const drawn = read([
+    ['(_) checkbox 1', 100, 300],
+    ['O Small', 100, 340],
+    ['[]  Dark mode', 100, 380],
+    ['Save & close', 100, 420],
+  ])
+  assert.deepEqual(boxBeside(drawn, { x: 160, y: 300 }), { text: 'checkbox 1', x: 112, y: 300 })
+  assert.deepEqual(boxBeside(drawn, { x: 130, y: 340 }), { text: 'Small', x: 104, y: 340 })
+  assert.deepEqual(boxBeside(drawn, { x: 180, y: 380 }), { text: 'Dark mode', x: 108, y: 380 })
+  assert.deepEqual(boxBeside(drawn, { x: 180, y: 420 }), { text: 'Save & close', x: 87, y: 420 })
 })
 
-// A web page with links (`goes`), boxes (`box`) and a window of 1000 points that can be scrolled.
+test('The kind of a thing is no part of its name', () => {
+  const files = read([
+    ['common', 200, 100],
+    ['docs', 200, 140],
+    ['examples', 200, 180],
+  ])
+  // Between the little picture and the word is nothing that can be clicked.
+  assert.deepEqual(pointed(files, click('docs folder', 196, 139)), {
+    name: 'docs',
+    places: [{ x: 216, y: 140 }],
+    sure: true,
+  })
+  assert.equal(pointed(files, click('docs folder', 216, 140)), undefined)
+})
+
+// A web page with links (`goes`), boxes (`box`), fields that show what is typed after a click on them
+// (`field`) and a window of 1000 points that can be scrolled.
 function browser(pages, start = Object.keys(pages)[0]) {
   let [name, top, former] = [start, 0, '']
   const ticked = new Set()
   const typed = []
+  const filled = {}
+  let field
   const rows = () =>
     pages[name]
       .map((o) => ({ ...o, text: (o.box && ticked.has(o.text) ? '[x] ' : '') + o.text, y: o.y - top }))
+      .map((o) => (o.field ? { ...o, text: o.shows?.(filled[o.text]) ?? filled[o.text] ?? '' } : o))
       .filter((o) => o.y > 0 && o.y < 1000)
   const now = () => [name, ...rows().map((o) => o.text + '@' + o.y), ...typed]
   return {
@@ -149,18 +179,20 @@ function browser(pages, start = Object.keys(pages)[0]) {
       if (/^(?:move|wait)$/.test(a.name)) return
       former = now()
       if (a.name === 'type') typed.push(a.text)
+      if (a.name === 'type' && field) filled[field] = a.text
       if (a.name === 'scroll') {
         const end = Math.max(0, ...pages[name].map((o) => o.y - 900))
         top = Math.max(0, Math.min(end, top + a.dy))
       }
       if (a.name !== 'click') return
-      const { box, text, goes } =
+      const { box, text, goes, ...it } =
         pages[name].find((o) => {
           const left = o.box ? o.x - 20 : o.x
-          const right = o.box ? o.x - 4 : o.x + o.text.length * 8
+          const right = o.box ? o.x - 4 : o.x + (o.field ? 300 : o.text.length * 8)
           return Math.abs(o.y - top - a.y) <= 12 && a.x >= left && a.x <= right
         }) ?? {}
       if (box) ticked[ticked.has(text) ? 'delete' : 'add'](text)
+      field = it.field && text
       if (goes) [name, top] = [goes, 0]
     },
   }
@@ -342,6 +374,53 @@ test('A long page can be scrolled as long as it moves', async () => {
   // At the end it does not move any more.
   const s = await live({ start: long.start.slice(0, 40) }, 'Go to the end of the page.', [...down])
   assert.equal(s.last.phase, 'error')
+})
+
+test('A click that opens another part of the page is more than a place in a line', async () => {
+  const rows = ['The first people', 'came here', 'a long time', 'ago and', 'built a', 'harbour', 'with ships']
+  const pages = {
+    article: [
+      { text: 'History', x: 100, y: 200, goes: 'history' },
+      { text: 'Sport', x: 100, y: 230 },
+    ],
+    history: [
+      { text: 'History', x: 100, y: 200 },
+      { text: 'Sport', x: 100, y: 230 },
+      ...rows.map((text, i) => ({ text, x: 400, y: 200 + i * 40 })),
+    ],
+  }
+  const answers = () => [click('History', 128, 200), done('This is the part about the history.')]
+  for (const goal of ['Take me to the part about the history', 'Open the history, I want to change it later'])
+    assert.deepEqual([(await live(pages, goal, answers())).last.phase, goal], ['done', goal])
+  const r = await live(pages, 'Take me to the part about the history', answers())
+  assert.equal(r.asked.length, 2)
+})
+
+const write = (text, x, y) => ({ name: 'write', what: 'the field', x, y, text, replace: false, enter: false })
+test('Typed text that is nowhere on the picture is not done', async () => {
+  const page = (more) => ({
+    start: [
+      { text: 'Your graph', x: 100, y: 60 },
+      { text: 'formula', x: 100, y: 200, field: true, ...more },
+    ],
+  })
+  const goal = 'Show the graph of y = x + 2'
+  const isGone = /"y = x \+ 2" was typed, but it is not on the picture\./
+  // Beside the field: the letters go nowhere. The model hears it and takes the field.
+  const r = await live(page(), goal, [write('y = x + 2', 120, 150), write('y = x + 2', 120, 200), done()])
+  assert.deepEqual([r.last.phase, r.steps.join()], ['done', 'click 120 150,y = x + 2,click 120 200,y = x + 2'])
+  assert.deepEqual(
+    r.asked.map((o) => isGone.test(o)),
+    [false, true, false],
+  )
+  // It says that it is done, and it is not.
+  const s = await live(page(), goal, [write('y = x + 2', 120, 150), done()])
+  assert.deepEqual([s.last.phase, s.last.text], ['error', '做完了，但屏幕上读不到结果，请检查'])
+  // Dots, or letters that nobody can read, are something new at this place.
+  for (const shows of [(o) => o && '•••••••', (o) => o && 'v=xtz']) {
+    const t = await live(page({ shows }), goal, [write('y = x + 2', 120, 200), done()])
+    assert.deepEqual([t.last.phase, t.asked.length], ['done', 2])
+  }
 })
 
 test('The answer to a question is not written into the page', async () => {

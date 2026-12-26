@@ -1151,6 +1151,11 @@ test('words that belong to a line are not taken back', () => {
   assert.deepEqual(at(list, list.replace('salt', 'salt- red onions'), '- red onions'), into)
   assert.equal(at(list, list.replace('- salt', '- red onions- salt'), '- red onions')?.line, '- salt')
   assert.equal(at(list, list.replace('salt', 'saltpepper'), 'pepper', true)?.line, '- salt')
+  // The cursor was behind the first letter, and Enter took the rest of the line down.
+  const oil = 'To do\n- olive oil\n- tea'
+  const torn = { words: 'passport', line: '- olive oil', now: '- opassport' }
+  assert.deepEqual(at(oil, oil.replace('olive', 'opassport\nlive'), 'passport'), torn)
+  assert.equal(at(oil, oil.replace('- tea', '- opassport\n- tea'), 'passport'), undefined)
   // A new line, also one that is read wrong or that begins as another one does.
   for (const line of ['- red onions', '- red onlons', '- salty', '- green', '- tea 2'])
     assert.equal(at(list, `${list}\n${line}`, line.replace('onl', 'oni')), undefined, line)
@@ -1160,6 +1165,26 @@ test('words that belong to a line are not taken back', () => {
   assert.equal(at('Name:\nCity:', 'Name: Ann Miller\nCity:', 'Ann Miller', true), undefined)
   assert.equal(at('To do\nann@pc:~$', 'To do\nann@pc:~$ls -l', 'ls -l', true), undefined)
   assert.equal(at('It was a day', 'It was a day and we went home', 'and we went home', true), undefined)
+})
+
+test('a new line that went above the title is taken back, too', async () => {
+  // The reader misses the dashes, so the title begins further left, and an empty row stands below it.
+  let isLost = true
+  const lamp = add('- tea', 4, 'lamp', 'above')
+  const page = await edit('To bring\n\n- flour\n- water\n- tea', [lamp, lamp], {
+    misses: () => isLost && !(isLost = false),
+    words: (now) => read(now.replaceAll('- ', '  ')),
+  })
+  assert.equal(page.text, 'To bring\n\n- flour\n- water\nlamp\n- tea')
+  assert.match(page.asked[1], /"lamp" went to another place, .* FreeDive has taken it back/)
+})
+
+test('a row that had lost its first letter for the reader is still the same row', async () => {
+  const letter = 'Dear Anna,\nthank you for your letter.\nKind regards\nTom'
+  const words = (now) => read(now.replace('Dear Anna', ' ear Anna'))
+  const page = await edit(letter, [change('Anna', 'Maria')], { platform: 'win32', words })
+  assert.equal(page.text, letter.replace('Anna', 'Maria'))
+  assert.match(page.asked[1], /"Maria" is there now/)
 })
 
 test('a line that only begins like the one that went stays, if the request does not name it', async () => {

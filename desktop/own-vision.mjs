@@ -14,6 +14,7 @@ import {
   isFirst,
   isIndented,
   isReached,
+  isTyped,
   judge,
   leftBehind,
   lineAt,
@@ -1015,13 +1016,15 @@ const nowhereNow = (old) =>
 
 // A small model can take its click into a line for the whole step. The answer is that line.
 const alters =
-  /\b(?:delete|remove|erase|cross|take|get rid|add|put|insert|write|type|replace|rename|change|correct|fix)\b|删|去掉|加|写|改|换/i
-async function clickedLine(note, { goal, history, words }) {
+  /\b(?:delete|remove|erase|cross|take(?! (?:me|us|a look)\b)|get rid|add|put|insert|write|type|replace|rename|change|correct|fix)\b|删|去掉|加|写|改|换/i
+async function clickedLine(note, { goal, history, words, changedRows }) {
   const isIdle = (a) => rests(a) || a.name === 'click' || a.name === 'scroll' || a.key === 'primary+s'
   const at = history.every(isIdle) && history.findLast((a) => a.name === 'click')
   const labels = at && (await words?.(at).catch(() => null))
   const line = labels && lineAt(labels, at)
-  return line && mentions(`${goal} ${note.names.get(place(at)) ?? ''}`, line) !== false ? line : undefined
+  const isMeant = line && mentions(`${goal} ${note.names.get(place(at)) ?? ''}`, line) !== false
+  // A click that has opened another page is more than a place in a line.
+  return isMeant && !(changedRows?.() >= 150) ? line : undefined
 }
 const justClicked = (line) =>
   `you have only clicked so far, and a click changes no text. The line "${brief(line, 80)}" is still there. To change or delete a line, use change. Only use done if the picture already shows everything that the request asks for.`
@@ -1029,7 +1032,7 @@ const justClicked = (line) =>
 // The model says that it is done. Is it? The answer is what is still open.
 async function open(note, task) {
   const { goal, history } = task
-  const wrong = await amiss(note, task)
+  const wrong = (await amiss(note, task)) ?? (await wentNowhere(note, task))
   if (wrong) return { hint: wrong }
   if (typeof goal !== 'string' || asks.test(goal)) return {}
   if (await isOpen(note, task)) return { hint: stillOpen(note.missed), unfound: true }
@@ -1096,6 +1099,24 @@ async function fruitless(note, { goal, history, changedRows, words }) {
   )
 }
 
+// Typed text can go nowhere: the click before it has missed the field, or a drawing page has taken
+// the letters for shortcuts.
+async function wentNowhere({ wrote: one }, { history, words }) {
+  const at = one ? history.findLastIndex((a) => a.name === 'type' && a.text === one.typed) : -1
+  if (at < 0 || at < one.start || history.slice(at + 1).some((a) => !rests(a) && a.key !== 'primary+s')) return
+  const seen = await words?.(one.did).catch(() => null)
+  if (seen?.length && !isTyped(one, seen))
+    return `"${brief(one.did.text, 80)}" was typed, but it is not on the picture. Look what is there now. If it went nowhere, click the middle of the field, or take the text tool first, and write it again. Only use done if the words are there.`
+}
+async function isWritten(note, task) {
+  const hint = await wentNowhere(note, task)
+  if (!hint) return {}
+  if (note.wrote.late) return { hint }
+  // The picture can be older than the step.
+  note.wrote.late = true
+  return { next: [...(await outOfTheWay(task, note.wrote.did)), { name: 'wait', ms: 700 }] }
+}
+
 // The task stops at a step that only repeats the ones before it. The model hears it first.
 function isRepeated(task, all) {
   return all.some((a, i) => {
@@ -1139,6 +1160,8 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
   if (!more.next && !more.hint && !more.redo) more = await takeBack(note, task)
   signal?.throwIfAborted()
   if (!more.next && !more.hint && !more.redo) more = await lookAgain(note, task)
+  signal?.throwIfAborted()
+  if (!more.next && !more.hint && !more.redo) more = await isWritten(note, task)
   signal?.throwIfAborted()
   if (more.next) {
     task.sameRound?.()
@@ -1360,6 +1383,10 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
       const typed = all.filter((a) => a.name === 'type').map((a) => a.text)
       const start = task.history.length
       if (text) note.doing = { start, text, did: action, typed, ...about }
+      if (action.name === 'write') {
+        const isOpen = labels && !action.enter && typed.length
+        note.wrote = isOpen ? { did: action, before: labels, typed: typed.at(-1), start } : null
+      }
       if (labels && (isWord || about.adds || action.name === 'newLine')) {
         const { x, y } = about.label ?? action
         const glued = isWord || about.adds

@@ -146,14 +146,23 @@ export class Control {
     }
   }
 
+  // A key that pressed Approve comes up here first, not in the other app.
+  isKeyDown() {
+    return performance.now() - this.pressed < 1000
+  }
+
   async restore(signal) {
     if (!this.panelFocused()) return
+    while (this.isKeyDown()) await delay(10, signal)
     const target = this.target
     if (!target) throw Error('请先切换到需要操作的窗口')
     if (this.os === 'win32') {
       // Activate while the panel still holds Win32 foreground rights; calling
       // blur() first triggers the foreground lock and rejects SetForegroundWindow.
-      this.driver.activate(target)
+      await this.driver.activate(target)
+      // The panel hears of it a moment later. A blur() that is not needed would bring
+      // the next window to the front, which may be another one.
+      for (let i = 0; i < 10 && this.panel.isFocused(); i++) await delay(10, signal)
       if (this.panel.isFocused()) this.panel.blur()
     } else {
       // The pill's window covers more than the pill, and lets clicks through there once it is told
@@ -216,8 +225,7 @@ export class Control {
       this.workedAt = -Infinity
       this.working = null
     }
-    // A key that pressed Approve comes up here first, not in the other app.
-    while (performance.now() - this.pressed < 1000) await delay(10, signal)
+    while (this.isKeyDown()) await delay(10, signal)
     if (a.name === 'key' || a.name === 'type') {
       await this.restore(signal)
       await this.driver.settle?.(signal)

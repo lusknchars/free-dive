@@ -145,11 +145,31 @@ function isCursor(changed, a, b, { width, height }) {
           [left - 1, right + 1].every((beside) => distance(points[y * width + x], points[y * width + beside]) >= 24),
         ),
       ).length >= Math.max(2, rows.size / 5)
+    // A new digit is thin, too, but only as tall as the one in front of it: "Pay $1" is not "Pay $11".
+    const isLetter = (points) => {
+      if (!standsIn(points)) return false
+      const paper = points[Math.max(0, top - 1) * width + left]
+      const isInk = (y) =>
+        y >= 0 &&
+        y < height &&
+        [2, 3, 4, 5, 6].some((d) => left >= d && distance(points[y * width + left - d], paper) >= 48)
+      let [first, last] = [top, bottom]
+      while (first <= last && !isInk(first)) first++
+      while (last > first && !isInk(last)) last--
+      if (last <= first) return false
+      while (isInk(first - 1)) first--
+      while (isInk(last + 1)) last++
+      // Much taller ink is the lines above and below, which touch this one.
+      const taller = bottom - top - (last - first)
+      return taller <= 1 && taller >= -3
+    }
     return (
       rows.size === bottom - top + 1 &&
       rows.size >= Math.max(4, columns.length * 3) &&
       rows.size < height * 0.08 &&
-      (standsIn(a) || standsIn(b))
+      (standsIn(a) || standsIn(b)) &&
+      !isLetter(a) &&
+      !isLetter(b)
     )
   })
 }

@@ -53,7 +53,7 @@ test('local recolor or movement invalidate the original approval target', () => 
 
 test('a text cursor that comes, goes or moves is no change of the target, but a small mark is', () => {
   // A row of text that ends at the place of the click.
-  const line = (x, y) => (x >= 40 && x <= 78 && y >= 47 && y <= 52 && (x + y) % 3 ? 16 : 240)
+  const line = (x, y) => (x >= 40 && x <= 78 && y >= 48 && y <= 51 && (x + y) % 3 ? 16 : 240)
   const withMark = (left, right, top = 47, bottom = 53, page = line) =>
     evidence((x, y) => (x >= left && x <= right && y >= top && y <= bottom ? 0 : page(x, y)))
   const text = evidence(line)
@@ -66,6 +66,9 @@ test('a text cursor that comes, goes or moves is no change of the target, but a 
   assert.deepEqual(isSame(text, withMark(81, 82)), same)
   assert.deepEqual(isSame(withMark(79, 79), withMark(83, 83)), same)
   assert.deepEqual(isSame(withMark(81, 81), withMark(82, 82)), same)
+  // One more digit is as thin, but not taller than the one in front of it: "Pay $1" is not "Pay $11".
+  assert.deepEqual(isSame(text, withMark(80, 80, 48, 51)), other)
+  assert.deepEqual(isSame(text, withMark(81, 81, 47, 51)), other)
   // A mark in a small box, a selected word, a line under a tab, one more word.
   assert.deepEqual(isSame(text, withMark(81, 83, 48, 51)), other)
   assert.deepEqual(isSame(text, withMark(76, 84)), other)

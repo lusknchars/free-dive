@@ -425,6 +425,17 @@ test('Control waits until the key that pressed Approve is up again', async (t) =
     await pending
     assert.equal(state.events.length, 1)
   }
+  // Before a click, the window gets the keyboard back already for the last look at the screen.
+  state.events.length = 0
+  state.panelFocused = true
+  control.own('rawKeyDown')
+  const back = control.restore(new AbortController().signal)
+  await new Promise((resolve) => setTimeout(resolve, 40))
+  assert.equal(state.panelFocused, true)
+  control.own('keyUp')
+  await back
+  assert.deepEqual([state.panelFocused, state.events], [false, []])
+  state.events.length = 1
   // Without a release, such as after a change of windows, it goes on by itself.
   control.own('keyDown')
   control.pressed -= 990
@@ -607,7 +618,7 @@ test('Control.restore activates target before blurring panel on win32', async (t
   await control.restore(new AbortController().signal)
   assert.deepEqual(calls, [['activate', 10], ['blur']])
 
-  // When SetForegroundWindow synchronously deactivates the panel, skip redundant blur().
+  // When SetForegroundWindow takes the keyboard away from the panel, skip redundant blur().
   const syncCalls = []
   const sync = harness(t, {
     os: 'win32',
@@ -630,6 +641,24 @@ test('Control.restore activates target before blurring panel on win32', async (t
   sync.state.foreground = null
   await sync.control.restore(new AbortController().signal)
   assert.deepEqual(syncCalls, [['activate', 10]])
+
+  // The panel hears of it a moment after the call. A blur() then would bring another window to the front.
+  const lateCalls = []
+  const late = harness(t, {
+    os: 'win32',
+    driver: {
+      async activate(id) {
+        lateCalls.push(['activate', id])
+        late.state.foreground = id
+        setTimeout(() => (late.state.panelFocused = false), 25)
+      },
+    },
+    panel: { blur: () => lateCalls.push(['blur']) },
+  })
+  late.state.panelFocused = true
+  late.state.foreground = null
+  await late.control.restore(new AbortController().signal)
+  assert.deepEqual(lateCalls, [['activate', 10]])
 })
 
 test('Control.restore waits until the text field has the keyboard on Windows', async (t) => {

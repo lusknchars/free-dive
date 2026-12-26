@@ -239,7 +239,7 @@ test('a click into an empty page works without a question, too', async (t) => {
       task.recordEvidence(Object.freeze({ width: 64 }))
       return task.history.length ? [done] : [click(1), type('Hello there')]
     },
-    recheck: async (...all) => void seen.push(all.at(-1)),
+    recheck: async (_before, _action, _signal, _compact, asked) => void seen.push(asked),
   })
   session.submit('Write a greeting')
   assert.equal((await play()).phase, 'done')

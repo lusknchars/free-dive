@@ -20,9 +20,9 @@ import { Session, defaults } from '../src/session.mjs'
 import { StalePlan } from '../src/planning-turn.mjs'
 import { planLocal } from '../src/local.mjs'
 import { ownRisk } from '../src/risk.mjs'
-import { asShown, changedRows, closeUps, snapshot, visualEvidence, compareEvidence, inspectTarget, selectionPanels, revalidateAction } from './capture.mjs'
+import { asShown, changedRows, closeUps, snapshot, visualEvidence, compareEvidence, selectionPanels, revalidateAction } from './capture.mjs'
 import { VisualStream } from './visual-stream.mjs'
-import { watchPlanning } from './planning-watch.mjs'
+import { keyboardSides, lastLooks, watchPlanning } from './planning-watch.mjs'
 import { VoiceFlow, literalClicks } from './voice-flow.mjs'
 import { cancelled, unfinished, voiceLabel } from './voice-intent.mjs'
 import { Control } from './control.mjs'
@@ -372,6 +372,7 @@ async function observeFrame(task, signal, compact) {
   if (control && !task.config.guide) {
     const next = evidence || targets.describeFrame(frame)
     if (!next) throw Error('屏幕帧已过期，请重新下令')
+    sides.remember(next)
     task.recordEvidence(next)
     task.observedEvidence = next
   }
@@ -379,6 +380,7 @@ async function observeFrame(task, signal, compact) {
 }
 
 const focusToken = () => control && control.front()
+const sides = keyboardSides(() => !!control?.panelFocused(), async (signal) => control?.restore(signal))
 const targets = new ControlIndex({
   focus: focusToken,
   capture: (signal) => image(signal, true),
@@ -679,7 +681,7 @@ const host = {
       initialFocus: initialFocus === undefined ? focusToken() : initialFocus,
       focus: focusToken,
       baseline,
-      away: () => !!control?.panelFocused(),
+      away: () => sides.isOther(baseline),
       evidence: (sample) => sample === frame ? baseline : targets.describeFrame(sample),
       read: (signal) => recentImage(signal, compact, performance.now()),
     })
@@ -739,34 +741,29 @@ const host = {
   },
   // After a click on Approve the keyboard is with FreeDive, and selected words or an active field
   // look different then. So the app gets it back before the look, not only before the next input.
-  async giveBack(signal) {
-    await control?.restore(signal).catch(() => {})
-  },
-  async recheck(before, a, signal, compact, asked = false) {
+  giveBack: (signal, look) => sides.giveBack(look, signal),
+  async recheck(before, a, signal, compact, asked = false, watched = false) {
     mark({ name: 'clearPreview' })
     // Approval may have been open for minutes. Clear the overlay, acquire
     // a fresh frame after approval, and fail closed if the target moved.
     // Do not start a new video stream underneath the approval marker.
     // A cached compositor frame may still contain our own overlay.
     session.update('thinking', '正在核对目标…', { checkingTarget: true })
-    await host.giveBack(signal)
-    // A person's yes to this step counts for a place with nothing on it too.
-    const seen = { blank: asked }
-    // Together they last longer than a blinking text cursor stays away.
-    for (const ms of [36, 115, 160, 220, 250]) {
-      await new Promise((resolve) => setTimeout(resolve, ms))
-      signal.throwIfAborted()
-      const frame = await image(signal, compact)
-      signal.throwIfAborted()
-      const current = visualEvidence(electron.nativeImage, frame)
-      if (inspectTarget(before, current, a, seen)) return
-      if (process.env.FREEDIVE_TIMINGS === '1') {
-        const beforeOk = inspectTarget(before, before, a),
-          afterOk = inspectTarget(current, current, a)
-        console.info('timing', 'targetCheck', Number(beforeOk) * 10 + Number(afterOk))
-      }
-    }
-    throw new StalePlan('target')
+    await host.giveBack(signal, before)
+    const reason = await lastLooks({
+      before,
+      action: a,
+      // A person's yes to this step counts for a place with nothing on it too.
+      blank: asked,
+      watched,
+      async look() {
+        signal.throwIfAborted()
+        const frame = await image(signal, compact)
+        signal.throwIfAborted()
+        return visualEvidence(electron.nativeImage, frame)
+      },
+    })
+    if (reason) throw new StalePlan(reason)
   },
   async assessAction(a, task, signal) {
     const scene = decisionScenes.get(task.activity)
