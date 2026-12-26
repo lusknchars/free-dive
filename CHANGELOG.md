@@ -40,7 +40,7 @@ FreeDive is a fork of [Open Skydive](https://github.com/Valen-Team/open-skydive)
 
 ### A free AI on your own computer
 
-- **Longer requests in your own words.** For these, FreeDive can download a small AI model (3.7 GB). It costs nothing, needs no account and no key, and works without the internet. Pictures of your screen stay on your computer. You still approve every click and everything it types. In a text that is already there, it adds lines and corrects words, and leaves the rest alone. Before words go away, the question shows which ones, and afterwards FreeDive reads the text again. Ask “Where can I change the language?”, and it circles the place instead. It makes mistakes, and it is slow without a strong graphics chip. [What it needs](https://github.com/lusknchars/free-dive/blob/main/docs/getting-started.md#own-ai)
+- **Longer requests in your own words.** For these, FreeDive can download a small AI model (3.7 GB). It costs nothing, needs no account and no key, and works without the internet. Pictures of your screen stay on your computer. You still approve every click and everything it types. In a text that is already there, it adds lines and corrects words, and leaves the rest alone. Before words go away, the question shows which ones, and afterwards FreeDive reads the text again. New words that landed in a wrong place are taken back. Ask “Where can I change the language?”, and it circles the place instead. It makes mistakes, and it is slow without a strong graphics chip. [What it needs](https://github.com/lusknchars/free-dive/blob/main/docs/getting-started.md#own-ai)
 
 ### Reading the screen
 

@@ -129,7 +129,7 @@ export function signOf(labels, label) {
 // means "book the train". Nothing is known of a language that has no spaces between its words.
 const small =
   /^(?:an?|and|are|at|be|by|can|do|for|from|has|have|her|his|i|in|is|it|its|me|my|no|not|of|off|on|or|our|out|please|save|so|that|the|their|them|then|there|this|to|was|we|with|you|your)$/
-const unspaced = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u
+export const unspaced = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u
 const parts = (text) => (text.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((o) => !small.test(o))
 // "onion" and "onions" are the same thing.
 const more = (a, b) => a === b || (Math.min(a.length, b.length) > 3 && a.slice(0, -1) === b.slice(0, a.length - 1))
@@ -139,6 +139,16 @@ export function mentions(goal, words, all) {
   const asked = parts(goal)
   const known = parts(words).map((word) => asked.some((o) => same(o, word)))
   return all ? !!known.length && !known.includes(false) : known.includes(true)
+}
+// Whether the request names this line, too, and not only one with the same words that has gone already.
+export function namesToo(goal, words, gone) {
+  if (typeof goal !== 'string') return
+  const rest = parts(goal)
+  for (const word of parts(gone)) {
+    const i = rest.findIndex((o) => same(o, word))
+    if (i >= 0) rest.splice(i, 1)
+  }
+  return unspaced.test(goal) ? undefined : mentions(rest.join(' '), words)
 }
 // The request without the words of the lines that have changed already.
 export const without = (goal, lines) =>

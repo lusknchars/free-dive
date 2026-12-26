@@ -1,10 +1,12 @@
 // Looks again at what the free AI has written or deleted. A small model likes to say too
 // early that it is done, so what the text reader finds on the new picture counts.
 import { wordPlaces } from './ocr.mjs'
-import { around, isDash, letters, signOf, unlike } from './own-places.mjs'
+import { around, isDash, letters, signOf, unlike, unspaced } from './own-places.mjs'
 
 const beside = (a, b) => Math.abs(a - b) <= 6
 const joined = (words) => letters(words.map((o) => o.text ?? o).join(''))
+// How many letters and digits a text has.
+const size = (text) => (text.normalize('NFKC').match(/[\p{L}\p{N}]/gu) ?? []).length
 
 // The same row, give or take some letters. A long line goes on in the next one.
 const alike = (row, words, limit = 0.3) =>
@@ -52,15 +54,118 @@ export function isFirst(all, label) {
 // The words of the line that is at this place, or that ends right in front of it: what is typed
 // there goes into that line. Between the rows of a form or a menu there is more room.
 export function lineAt(all, { x, y }) {
-  const here = (o) => Math.abs(o.y - y) * 2 <= o.height + 6 && Math.abs(o.x - x) * 2 <= o.width + o.height * 4
-  const label = all.find((o) => /[\p{L}\p{N}]/u.test(o.text) && here(o))
+  const away = (o) => Math.max(0, Math.abs(o.x - x) - o.width / 2)
+  const here = (o) => Math.abs(o.y - y) <= o.height && away(o) <= o.height * (x > o.x ? 4 : 2)
+  const far = (o) => Math.abs(o.y - y) + away(o)
+  const [label] = all.filter((o) => size(o.text) && here(o)).sort((a, b) => far(a) - far(b))
   if (!label) return
   const labels = around(all, label)
   const line = rowOf(labels, label)
   const rows = rowsOf(labels, line)
   const gap = gapOf(rows, line)
+  if (Math.abs(line.y - y) * 2 > Math.max(gap, line.height + 6)) return
   const close = rows.some((o) => o.y !== line.y && Math.abs(o.y - line.y) < gap * 2.4)
   return close && gap < Math.max(...rows.map((o) => o.height)) * 2.1 ? spoken(line) : undefined
+}
+
+// Whether a line is there as often as before, give or take a letter.
+export const isBack = (before, seen, line) => times(seen, line) >= times(before, line)
+function times(labels, line) {
+  const words = letters(line)
+  return paperOf(labels).filter((o) => {
+    const read = letters(o.text)
+    const longer = Math.max(read.length, words.length)
+    const isClose = longer > 2 && Math.abs(read.length - words.length) < 2
+    return read === words || (isClose && unlike(read, words) * longer < 1.5)
+  }).length
+}
+
+// A click that has not worked leaves the text cursor where it was before, and the new words go
+// there, into another line. The answer has that line as it was and as it is now. Words that are
+// `glued` only count where they touch the words of that line.
+export function spoiled({ before, typed, glued }, seen) {
+  const lines = paperOf(before).filter((o) => size(o.text) > 1)
+  const gone = lines.filter((o) => !(glued && opens.test(o.text)) && !isBack(before, seen, o.text))
+  const rows = gone.length ? paperOf(seen).filter((o) => !lines.some(({ text }) => text === o.text)) : []
+  for (const words of typed.filter((o) => size(o) > 1)) {
+    const text = letters(words)
+    for (const label of rows) {
+      const read = letters(label.text)
+      if (read.length < text.length + 2) continue
+      const known = Math.min(unlike(read, text), ...lines.map((o) => unlike(read, letters(o.text))))
+      const from = read.indexOf(text)
+      const [start, end] = from < 0 ? [] : [read.slice(0, from), read.slice(from + text.length)]
+      // A line break has gone there with them, and they have only a part of the line.
+      const isPart = (line) =>
+        line !== start + end && (start ? !end && line.startsWith(start) : line.endsWith(end)) && (start + end).length > 1
+      const line = gone.find((o) => {
+        const old = letters(o.text)
+        const isLike = (whole) => unlike(read, whole) <= 0.12 && unlike(read, whole) < known
+        if (known && from >= 0 && (start + end === old || isPart(old))) {
+          const edges = [from, from + text.length].filter((at) => at && at < read.length)
+          return glued ? edges.some((at) => meets(label, at, true)) : edges.every((at) => meets(label, at))
+        }
+        const at = isLike(text + old) ? text.length : isLike(old + text) ? old.length : 0
+        return at > 0 && meets(label, at, glued)
+      })
+      if (line) return { words, line: line.text, now: label.text }
+    }
+  }
+}
+// Behind these signs a word goes on without a space, as after the prompt of a terminal.
+const opens = /[$#>%:=([{/\\"'“‘«@_-]\s*$/
+// Whether the letters on both sides of a place in a row belong together. Between the words of two
+// windows, that a reader takes for one row, there is more room.
+function meets(label, at, glued) {
+  if (glued && unspaced.test(label.text)) return false
+  const words = wordPlaces(label)
+  let count = 0
+  const i = words.findIndex((o) => (count += size(o.text)) >= at)
+  if (count > at || !words[i + 1]) return true
+  return !glued && words[i + 1].left - words[i].right <= label.height
+}
+
+// Some editors take such words back one by one, and then the line break. So what is still there
+// of them, in that line or in a row of their own next to `label`?
+export function remains({ before, words, line, label }, seen) {
+  const text = letters(words)
+  const rows = paperOf(seen)
+  const whole = letters(line ?? '')
+  const count = (labels) => labels.filter((o) => letters(o.text) === whole).length
+  if (line && count(rows) < count(paperOf(before))) {
+    const isRest = (read, least) => {
+      const more = read.length - whole.length
+      if (more < least || more >= text.length) return false
+      return [...whole, ''].some((_, i) => whole.slice(0, i) + text.slice(0, more) + whole.slice(i) === read)
+    }
+    for (const one of rows) {
+      if (isRest(letters(one.text), 1)) return { now: one.text }
+      const isNext = (o) => o.y > one.y && o.y - one.y < one.height * 3
+      const next = rows.find((o) => isNext(o) && isRest(letters(one.text) + letters(o.text), 0))
+      if (next) return { now: `${one.text} / ${next.text}` }
+    }
+    if (!isBack(before, seen, line)) return
+  }
+  const isPart = (o) => size(o.text) > 1 && text.startsWith(letters(o.text)) && times(seen, o.text) > times(before, o.text)
+  const part = !line && rows.find(isPart)
+  if (part) return { now: part.text }
+  // An empty row: what stands below it is one row lower than before.
+  const at = line ? paperOf(before).find((o) => o.text === line) : label
+  if (!at) return
+  const near = around(before, at)
+  const here = rowOf(near, at)
+  const [old, now] = [rowsOf(near, here), rowsOf(rows, here)]
+  const gap = gapOf(old, here)
+  let last
+  for (const row of old.filter(({ text }) => text.length > 1 && old.filter((o) => o.text === text).length === 1)) {
+    const found = now.filter((o) => o.text === row.text)
+    if (found.length !== 1) continue
+    const moved = found[0].y - row.y
+    const isAbove = (o) => Math.abs(found[0].y - gap - o.y) < gap * 0.4 && size(o.text)
+    if (Math.abs(moved - (last ?? 0) - gap) < gap * 0.3 && (last !== undefined || !now.some((o) => isAbove(o))))
+      return { now: 'an empty row' }
+    last = moved
+  }
 }
 
 // While a word is being typed, a Mac shows its own idea for it, most often only with a capital
@@ -193,7 +298,9 @@ function added({ did, typed, before, line, old, now, i, gap, mends, system, bubb
     return count(now, text) > count(old, text) ? now.find((o) => alike(o.text, text) && isInPlace(o)) : undefined
   })
   const missing = typed[found.findIndex((row) => !row)]
-  if (missing) return { wrong: wrong.added(missing) }
+  // They can be there all the same, but not next to that line.
+  const isThere = missing && count(now, letters(missing)) > count(old, letters(missing))
+  if (missing) return { wrong: wrong.added(missing), astray: isThere ? missing : undefined }
   const gone = lost(before, old, now, i, anchor.y - line.y, gap, bubble, found.map((o) => o.text))
   if (gone) return { wrong: wrong.lost(spoken(gone)), done: true }
   // A word processor puts the dash of a list in front of a new line by itself, a plain text

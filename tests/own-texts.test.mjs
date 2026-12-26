@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readBoxes } from '../desktop/ocr.mjs'
-import { lineAt } from '../desktop/own-check.mjs'
+import { lineAt, spoiled } from '../desktop/own-check.mjs'
 import { findLine } from '../desktop/own-places.mjs'
 import { planOwn } from '../desktop/own-vision.mjs'
 import { english } from '../ui/words.mjs'
@@ -28,13 +28,16 @@ const read = (text, misread = (word) => word) =>
 
 // A small editor with a cursor, a selection and the ways of the mouse on each system.
 // A word processor (`lists`) puts the dash of a list in front of a new line by itself.
-function editor(text, platform, lists) {
+// `undoes` says what one undo takes back: the last step, a `word`, or `all` that was typed since
+// the last click. Notepad does the last one only `once`, and then it puts the words back again.
+function editor(text, platform, lists, { undoes, misses } = {}) {
   const [windows, mac] = [platform === 'win32', platform === 'darwin']
   let from = 0
   let to = 0
   let former = []
   let saved
-  const undo = []
+  let typed = false
+  let undo = []
   // The selected part of each row.
   const selected = () => {
     let start = 0
@@ -58,7 +61,11 @@ function editor(text, platform, lists) {
     enter: () => insert('\n' + ((lists && text.slice(0, from).split('\n').at(-1).match(/^- (?=.)/)?.[0]) || '')),
     delete: () => ((to = from === to ? to + 1 : to), insert('')),
     'primary+s': () => (saved = text),
-    'primary+z': () => (text = undo.pop() ?? text),
+    'primary+z': () => {
+      const now = text
+      text = undoes === 'never' ? text : (undo.pop() ?? text)
+      if (undoes === 'once') undo = [now]
+    },
     backspace: () => ((from = from === to ? Math.max(0, from - 1) : from), insert('')),
     home: () => mac || (from = to = text.lastIndexOf('\n', from - 1) + 1),
     'primary+left': () => (from = to = text.lastIndexOf('\n', from - 1) + 1),
@@ -78,11 +85,18 @@ function editor(text, platform, lists) {
     perform(a) {
       former = selected()
       if (a.name === 'wait') return
-      if (/^(?:enter|delete|backspace)$/.test(a.key) || a.name === 'type') undo.push(text)
-      if (a.name === 'type') insert(a.text)
+      const missed = a.name === 'click' && misses?.(a)
+      const edits = /^(?:enter|delete|backspace)$/.test(a.key) || a.name === 'type'
+      if (edits && !(typed && /all|once/.test(undoes))) undo.push(text)
+      typed = edits || (typed && missed)
+      if (a.name === 'type')
+        a.text.split(undoes === 'word' ? /(?<= )/ : /(?!)/).forEach((word, i) => {
+          if (i) undo.push(text)
+          insert(word)
+        })
       else if (a.name === 'key') keys[a.key]()
       // Left of the text is another window.
-      else if (a.name === 'click') from = to = a.x < 90 ? to : at(a.x, a.y)
+      else if (a.name === 'click') from = to = missed || a.x < 90 ? to : at(a.x, a.y)
       else if (a.name === 'drag') {
         const start = at(a.x, a.y)
         // This takes hold of the selected text, and drops it where it was.
@@ -102,7 +116,7 @@ function editor(text, platform, lists) {
 // Does what these answers of the model want, one look for each part.
 async function edit(text, answers, more = {}) {
   const { reader = true, platform = 'linux', words, changed, dropped, lists, screenHeight, goal = 'Change the text' } = more
-  const page = editor(text, platform, lists)
+  const page = editor(text, platform, lists, more)
   more.opened?.(page)
   const provider = { own: { address: async () => ({ address: 'http://127.0.0.1:9', key: 'a key' }) } }
   const asked = []
@@ -348,6 +362,8 @@ test('the reader looks where the model points, and a lone dash is not a line', a
     // A small model can point too high or too low.
     [120, 250],
     [120, 130],
+    // Whether the new words are in a line of their own.
+    [120, 190],
     [300, 150],
     // Then whether the right words are selected, and whether all has worked.
     [130, 150],
@@ -972,6 +988,94 @@ test('a place in the menu above the text still finds the words', async () => {
   await assert.rejects(edit(list, [{ ...above, old: 'Party' }, { ...above, old: 'Party' }], { words }))
 })
 
+test('new words that went into another line are taken back', async () => {
+  const text = 'To do today\n- salt\n- green radish'
+  const line = add('- green radish', 2, '- red onions')
+  for (const undoes of ['step', 'word', 'all', 'once'])
+    for (const first of [undefined, change('salt', 'sugar', 1), change('green', 'black', 2)]) {
+      // Its click does not work, and the cursor is still where it was before.
+      let missed = 0
+      const misses = ({ y }) => y === 190 && !missed++
+      const answers = [first?.old === 'green' ? { ...line, line: '- black radish' } : line]
+      // Some editors take back the step before, too.
+      if (first && /all|once/.test(undoes)) answers.push(first)
+      answers.push(answers[0])
+      const page = await edit(text, [first, ...answers].filter(Boolean), { undoes, misses })
+      const start = first ? text.replace(first.old, first.new) : text
+      const name = `${undoes} ${first?.old}: ${page.steps}`
+      assert.equal(page.text, start + '\n- red onions', name)
+      assert.match(page.asked[first ? 2 : 1], /"red onions" went (?:into the line "|to another place).+ FreeDive has taken it back/, name)
+    }
+})
+
+test('as long as new words are in another line, nothing is done or saved', async () => {
+  const text = 'To do today\n- salt\n- green radish'
+  const line = add('- green radish', 2, '- red onions')
+  const save = { name: 'key', key: 'primary+s' }
+  const missed = (times) => {
+    let count = 0
+    return ({ y }) => y === 190 && count++ < times
+  }
+  // Some editors have nothing to undo.
+  const no = { undoes: 'never', goal: 'Add red onions, and save it' }
+  const right = change('red onionsTo do today', 'To do today', 1)
+  const again = add('- green radish', 3, '- red onions')
+  const page = await edit(text, [line, save, right, again], { ...no, misses: missed(1) })
+  assert.equal(page.text, '\nTo do today\n- salt\n- green radish\n- red onions')
+  assert.equal(page.saved, page.text)
+  assert.match(page.asked[1], /"red onions" went into the line "To do today", and there it is "red onionsTo do today" now/)
+  assert.match(page.asked[2], /"red onions" went into the line "To do today", and there it is/)
+  let left
+  const opened = (page) => (left = page)
+  await assert.rejects(edit(text, [line], { ...no, opened, misses: missed(1) }), /有文字写进了别的行/)
+  assert.equal(left.saved, undefined)
+  // When no click works at all, the text stays as it was.
+  for (const undoes of ['step', 'word', 'all', 'once']) {
+    const always = { undoes, opened, misses: () => true, goal: no.goal }
+    await assert.rejects(edit(text, Array(6).fill(line), always), /文字总是写进别的行，已撤回/, undoes)
+    assert.equal(left.text, text, undoes)
+  }
+})
+
+test('words that belong to a line are not taken back', () => {
+  const at = (before, seen, typed, glued) => spoiled({ before: read(before), typed: [typed], glued }, read(seen))
+  const list = 'To do\n- salt\n- tea\n- green tea'
+  const into = { words: '- red onions', line: '- salt', now: '- salt- red onions' }
+  assert.deepEqual(at(list, list.replace('salt', 'salt- red onions'), '- red onions'), into)
+  assert.equal(at(list, list.replace('- salt', '- red onions- salt'), '- red onions')?.line, '- salt')
+  assert.equal(at(list, list.replace('salt', 'saltpepper'), 'pepper', true)?.line, '- salt')
+  // A new line, also one that is read wrong or that begins as another one does.
+  for (const line of ['- red onions', '- red onlons', '- salty', '- green', '- tea 2'])
+    assert.equal(at(list, `${list}\n${line}`, line.replace('onl', 'oni')), undefined, line)
+  // The words of another window at the same height are far away.
+  assert.equal(at(list, list.replace('salt', `salt${' '.repeat(12)}red onions`), 'red onions'), undefined)
+  // A form, a terminal, and a sentence that goes on.
+  assert.equal(at('Name:\nCity:', 'Name: Ann Miller\nCity:', 'Ann Miller', true), undefined)
+  assert.equal(at('To do\nann@pc:~$', 'To do\nann@pc:~$ls -l', 'ls -l', true), undefined)
+  assert.equal(at('It was a day', 'It was a day and we went home', 'and we went home', true), undefined)
+})
+
+test('a line that only begins like the one that went stays, if the request does not name it', async () => {
+  const text = 'Shopping\n- milk\n- eggs\n- milk 2'
+  const page = await edit(text, [change('- milk', '', 1), change('- milk 2', '', 2)], { goal: 'Remove the milk' })
+  assert.equal(page.text, 'Shopping\n- eggs\n- milk 2')
+  assert.match(page.asked[2], /The request does not name "- milk 2"/)
+  const oat = text.replace('milk 2', 'oat milk')
+  const both = [change('- milk', '', 1), change('- oat milk', '', 2)]
+  assert.equal((await edit(oat, both, { goal: 'Remove milk and oat milk' })).text, 'Shopping\n- eggs')
+})
+
+test('words that are not there get one more try, also after another hint', async () => {
+  const text = 'Shopping\n- milk\n- eggs'
+  const fruit = { name: 'write', what: 'list', x: 190, y: 110, text: 'bananas', replace: false, enter: true }
+  const wrong = change('- bread', '- tea', 1)
+  const page = await edit(text, [fruit, wrong, change('- milk', '- tea', 1)])
+  assert.equal(page.text, text.replace('milk', 'tea'))
+  assert.match(page.asked[1], /"bananas" would go into it/)
+  assert.match(page.asked[2], /"- bread" was not found/)
+  await assert.rejects(edit(text, [fruit, wrong, wrong]), /什么都没有改/)
+})
+
 test('when the reader misses a line, the same word in the next line stays', async () => {
   const text = 'Shopping list\noat milk\nmilk\neggs'
   const missed = (now) => read(now).filter((o) => o.text !== 'milk')
@@ -990,8 +1094,13 @@ test('words do not go into a line that is there', async () => {
   const result = await edit(text, [fruit, add('- eggs', 2, 'bananas')])
   assert.equal(result.text, text + '\n- bananas')
   assert.match(result.asked[1], /Important: the line "Shopping" is at that place, so "bananas" would go into it, right behind/)
-  // The model can want just that, and a comma or a place below the text needs no question.
-  assert.equal((await edit(text, [fruit, fruit])).text, 'Shoppingbananas\n\n- milk\n- eggs')
+  // If the model does it all the same, FreeDive takes it back, and it is not done.
+  const back = await edit(text, [fruit, fruit, add('- eggs', 2, 'bananas')])
+  assert.equal(back.text, text + '\n- bananas')
+  assert.match(back.steps, /^click · bananas · enter · primary\+z · primary\+z · click · enter · bananas · /)
+  assert.match(back.asked[2], /"bananas" went right behind the words of the line "Shopping", so FreeDive has taken it back/)
+  await assert.rejects(edit(text, [fruit, fruit]), /请检查/)
+  // A comma or a place below the text needs no question.
   assert.equal((await edit(text, [{ ...fruit, text: ', today', enter: false }])).text, text.replace('g\n', 'g, today\n'))
   assert.doesNotMatch((await edit(text + '\n', [{ ...fruit, y: 230 }])).asked[1], /Important/)
   // A field with its name next to it or above it is no line of a text.
@@ -999,6 +1108,13 @@ test('words do not go into a line that is there', async () => {
   assert.equal(lineAt(form, { x: 140, y: 110 }), undefined)
   assert.equal(lineAt(read(text), { x: 190, y: 110 }), 'Shopping')
   assert.equal(lineAt(read(text), { x: 400, y: 110 }), undefined)
+  // Between small rows that stand far apart, a place means the nearest one, also if it is not on it.
+  const small = ['1\t1\t0\t0\t0\t0\t0\t0\t1000\t1000\t-1\t']
+  for (const [i, word] of ['milk', 'eggs', 'rice', 'salt'].entries())
+    small.push(...[[5, 8, '-'], [18, 31, word]].map(([x, w, text]) => [5, 1, 1, 1, i, 1, x, 71 + 28 * i, w, 17, 96, text].join('\t')))
+  const labels = readBoxes(small.join('\n'))
+  assert.equal(lineAt(labels, { x: 100, y: 152 }), 'salt')
+  assert.equal(lineAt(labels, { x: 160, y: 152 }), undefined)
 })
 
 test('three rows of small letters on a large screen are a whole text, too', async () => {
