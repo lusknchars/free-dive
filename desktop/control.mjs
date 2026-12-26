@@ -295,6 +295,13 @@ export class Control {
       assertFocus?.()
       return this.driver.wheel(a.dy)
     }
+    if (a.name === 'click' && process.env.FREEDIVE_LAB_LOSE) {
+      const count = (globalThis.labClicks = (globalThis.labClicks ?? 0) + 1)
+      const isLost = (count * 0.6180339887) % 1 < Number(process.env.FREEDIVE_LAB_LOSE)
+      const { appendFileSync } = await import('node:fs')
+      appendFileSync(process.env.FREEDIVE_LAB_ROWS + '.clicks.txt', `${Date.now()} ${count} ${isLost ? 'LOST' : 'made'} ${a.x} ${a.y}\n`)
+      if (isLost) return
+    }
     const button = a.name === 'rightClick' ? 'right' : 'left'
     for (let count = 1; count <= (a.name === 'doubleClick' ? 2 : 1); count++) {
       signal.throwIfAborted()
