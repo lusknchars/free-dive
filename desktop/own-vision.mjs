@@ -611,13 +611,14 @@ const notes = new WeakMap()
 
 // Requests that can mean the first place in a text.
 const ahead =
-  /\b(?:first|top|start|begin\w*|above|before|over|ahead|head\w*|titled?|front|up)\b|第一|最前|开头|上面|前面|之前|顶|首|标题/i
+  /\b(?:first|top|start|begin\w*|above|before|over|ahead|head(?:er|ing|line)?s?|title[ds]?|front|up)\b|第一|最前|开头|上面|前面|之前|顶|首|标题/i
+const upon = /\b(?:above|before|over)\b|上面|前面|之前/i
 const atEnd = 'One more line for a list or a text goes to its end: use newLine with where "end" and its last line.'
-const onTop = ({ text }, label) =>
-  `"${brief(clean(text).trim(), 80)}" would be the first line of that text, above "${brief(label.text, 80)}", and the request does not say so. Nothing was written yet. ` +
+const onTop = ({ text }, label, isAhead) =>
+  `"${brief(clean(text).trim(), 80)}" would ${isAhead ? 'be the first line of that text,' : 'stand'} above "${brief(label.text, 80)}", and the request does not say so. Nothing was written yet. ` +
   `${atEnd} If it has to be the first line, like a title, give the same answer again.`
 // “To the top of the list” means the place below its heading.
-const titles = /\b(?:head\w*|titled?)\b|标题/i
+const titles = /\b(?:head(?:er|ing|line)?s?|title[ds]?)\b|标题/i
 const onHeading = ({ text }, label) =>
   `"${brief(clean(text).trim(), 80)}" would stand above "${brief(label.text, 80)}", which is the heading of that list. The top of the list is right below its heading. Nothing was written yet. ` +
   'To put it there, use newLine with where "below" and the heading as line. If it has to go above the heading, give the same answer again.'
@@ -1401,7 +1402,9 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
       }
       // “Put tea on the list” does not mean the place above its heading.
       const isLine = action.name === 'newLine' && about.label && !told
-      const isAhead = isLine && goesAbove(action) && isFirst(labels, about.label)
+      const isUp = isLine && goesAbove(action)
+      const isAhead = isUp && isFirst(labels, about.label)
+      about.heads = isAhead && titles.test(task.goal)
       // “Add tea to the list” does not mean a place inside it. In a letter only the model can know that.
       const isInside =
         isLine &&
@@ -1410,11 +1413,12 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
         !/[.!?,;。！？，；]$/.test(about.label.text.trim()) &&
         (goesAbove(action) || goesFurther(labels, about.label)) &&
         namesToo(task.goal, about.label.text, action.text) === false
-      const isAbove = isAhead && !titles.test(task.goal) && isHeading(labels, about.label)
+      const isAbove =
+        isUp && !titles.test(task.goal) && (isAhead || !upon.test(task.goal)) && isHeading(labels, about.label)
       if (isAbove || (isAhead && !ahead.test(task.goal)) || isInside) {
         told = true
-        const words = !isAhead ? inside : ahead.test(task.goal) ? onHeading : onTop
-        refuse(action, words(action, about.label))
+        const words = !isAhead && !isAbove ? inside : ahead.test(task.goal) ? onHeading : onTop
+        refuse(action, words(action, about.label, isAhead))
         continue
       }
       const isTurn = action.name === 'change' && !told && !more.redo && !/\n/.test(action.new)

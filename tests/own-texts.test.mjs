@@ -1514,6 +1514,34 @@ test('a line that moves ends up at one place only', async () => {
   assert.match(twice.asked[2], /"tea" is there twice now\. If it should be there only once, .* If both belong there, use done again\./)
 })
 
+test('the top of a list is right below its heading, and the title of a list has no dash', async () => {
+  const rows = '- iron the shirts\n- water the plants'
+  // The menu bar of a window can stand right above its text.
+  const menu = (now) => read('File  Edit  View  Help\n' + now).map((o) => Object.assign(o, { y: o.y - 40 }))
+  for (const [text, i, words] of [
+    [`To do\n${rows}`, 0, menu],
+    [`Home\nTo do\n${rows}`, 1],
+  ]) {
+    const goal = 'Put a call to mom at the top of the list'
+    const answers = ['start', 'below'].map((where) => add('To do', i, '- call mom', where))
+    const all = await edit(text, answers, { goal, words })
+    assert.equal(all.text, text.replace('To do\n', 'To do\n- call mom\n'))
+    assert.match(all.asked[1], /"- call mom" would stand above "To do", which is the heading of that list\./)
+  }
+  // This request does not mean the list below that line.
+  const day = await edit(`Home\nTo do\n${rows}`, [add('To do', 1, 'Monday', 'above')], { goal: 'Write Monday above To do' })
+  assert.deepEqual([day.text, day.asked.length], [`Home\nMonday\nTo do\n${rows}`, 2])
+  for (const words of [undefined, menu]) {
+    const title = await edit(rows, [add('- iron the shirts', 0, 'Home', 'start')], { goal: 'Add a title above the list', words })
+    assert.equal(title.text, `Home\n${rows}`)
+    const phones = await edit(rows, [add('- iron the shirts', 0, 'headphones', 'start')], { goal: 'Put headphones first', words })
+    assert.equal(phones.text, `- headphones\n${rows}`)
+  }
+  // No Backspace takes an empty first line away.
+  const gone = await edit('milk\neggs\nbread', [change('milk', '', 0)], { words: menu })
+  assert.deepEqual([gone.text, gone.steps], ['eggs\nbread', 'drag · backspace · delete'])
+})
+
 test('one more line for a list goes to its end, if nobody has said where', async () => {
   const inside = [add('milk', 1, 'coffee'), said]
   const more = { goal: 'Add coffee to the list' }

@@ -81,6 +81,12 @@ function gapOf(rows, { height }) {
   return gaps.length ? Math.min(...gaps) : height * 1.6
 }
 
+// The menu bar of a window can stand right above its text. The words of a menu bar are far apart.
+function isMenu({ words }) {
+  const sum = (value) => words.reduce((all, o) => all + value(o), 0)
+  const letter = sum((o) => o.right - o.left) / sum((o) => o.text.length)
+  return words.length > 2 && words.slice(1).every((o, i) => o.left - words[i].right > letter * 1.5)
+}
 // Nothing stands right above the first row of a text: without its words it cannot go up into
 // another one, so the row below has to come up to it.
 export function isFirst(all, label) {
@@ -91,7 +97,7 @@ export function isFirst(all, label) {
   const next = rows[i + 1]
   // Its own dash can be there, and only the reader has missed it.
   if (!next || (next.sign && !line.sign && beside(next.left, line.left))) return false
-  return i < 1 || line.y - rows[i - 1].y > gap * 1.5
+  return i < 1 || line.y - rows[i - 1].y > gap * 1.5 || isMenu(rows[i - 1])
 }
 // A line without a dash or number right above one that has it is the heading of a list.
 export function isHeading(all, label) {
@@ -435,7 +441,7 @@ const uncover = [{ name: 'key', key: 'primary+left' }]
 // before and the one that it was about. The answer is empty if all is as it should be. Else it
 // has the steps that mend it or what is wrong, or it says that nobody can tell. A bubble that
 // covers some rows goes away when the text cursor moves.
-export function judge({ did, typed, before: all, label, mends, shown, closed, system, uncovered }, seen) {
+export function judge({ did, typed, before: all, label, mends, shown, closed, system, uncovered, heads }, seen) {
   if (!label || !seen?.length) return { unsure: true }
   const before = around(all, label)
   const labels = paperOf(seen)
@@ -448,7 +454,7 @@ export function judge({ did, typed, before: all, label, mends, shown, closed, sy
   const bubble = system === 'darwin' && bubbleOf(typed?.at(-1) || did.new || '', labels, old[i + 1], gap)
   const look = (bubble) =>
     did.name === 'newLine'
-      ? added({ did, typed, before, labels, line, old, now, i, gap, mends, shown, system, bubble })
+      ? added({ did, typed, before, labels, line, old, now, i, gap, mends, shown, system, bubble, heads })
       : changed({ did, before, labels, label, line, old, now, i, gap, mends, shown, closed, bubble })
   const found = look(bubble)
   // If a row can have gone behind the bubble, nobody can tell before it is closed.
@@ -530,7 +536,7 @@ function isElsewhere({ rows, needy, width, undone }, labels, gap) {
   return all.some(({ by, own }) => by > own + (undone ? 0.25 : 0.5))
 }
 
-function added({ did, typed, before, labels, line, old, now, i, gap, mends, shown, system, bubble }) {
+function added({ did, typed, before, labels, line, old, now, i, gap, mends, shown, system, bubble, heads }) {
   const { needy, undone = 0, again: isAgain } = shown ?? {}
   if (needy && isElsewhere(shown, labels, gap)) {
     if (undone > 2) return { wrong: wrong.added(typed[0]), stuck: true }
@@ -592,9 +598,9 @@ function added({ did, typed, before, labels, line, old, now, i, gap, mends, show
     return { wrong: wrong.lost(spoken(gone)), done: true, at: gone.y + moved + room * typed.length }
   }
   // A word processor puts the dash of a list in front of a new line by itself, a plain text
-  // does not: then the words begin where the dash of the line next to them stands.
+  // does not: then the words begin where the dash of the line next to them stands. The title of a list has none.
   const { sign } = line
-  if (!sign || line.left - sign.left < 4) return right.there()
+  if (!sign || heads || line.left - sign.left < 4) return right.there()
   // One such line is a heading, several are a list of remarks.
   const isAlone = ![old[i - 1], old[i + 1]].some((o) => o?.own?.text === sign.text)
   if (isNumber(sign) ? countsUp(old) === false : isOdd(sign.text) && isAlone) return right.there()
