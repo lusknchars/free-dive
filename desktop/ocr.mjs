@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import { posix, win32 } from 'node:path'
 import { caution, ocrTarget, TargetMoved, treeTarget } from '../src/actions.mjs'
 import { riskyQuestion } from '../src/risk.mjs'
+import { rightSigns } from './numbers.mjs'
 
 // Apps opened from the Dock, Start menu or a desktop launcher get a short PATH
 // that misses common Tesseract installs, so also look in the usual places.
@@ -105,6 +106,7 @@ export function readBoxes(tsv) {
   }
   if (![width, height].every((n) => Number.isFinite(n) && n > 0))
     throw Error('OCR did not return image dimensions')
+  rightSigns([...groups.values()].flat())
   function box(words) {
     const left = Math.min(...words.map((o) => o.x)),
       top = Math.min(...words.map((o) => o.y))

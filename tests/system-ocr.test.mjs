@@ -82,9 +82,9 @@ test('without clear gaps the words stay where the system has seen them', () => {
 test('a large screen is read in parts that overlap and leave nothing out', () => {
   assert.deepEqual(partsOf(400, 80), [{ x: 0, y: 0, width: 400, height: 80 }])
   for (const [width, height, columns, rows] of [
-    [1280, 720, 2, 2],
-    [1440, 900, 3, 2],
-    [1920, 1080, 4, 3],
+    [1280, 720, 3, 2],
+    [1440, 900, 4, 2],
+    [1920, 1080, 5, 3],
     [3840, 2160, 6, 4],
   ]) {
     const parts = partsOf(width, height)
@@ -95,6 +95,23 @@ test('a large screen is read in parts that overlap and leave nothing out', () =>
     for (let i = columns; i < parts.length; i += columns)
       assert(parts[i - columns].y + parts[i - columns].height - parts[i].y >= 47)
   }
+})
+
+test('the edge of a part lies between two rows of text', () => {
+  const [width, height] = [1440, 900]
+  const gray = Buffer.alloc(width * height, 255)
+  const rows = Array.from({ length: 37 }, (_, i) => 8 + i * 24)
+  for (const y of rows)
+    for (let row = y; row < y + 12; row++)
+      for (let x = 20; x < width - 20; x += 8) gray.fill(0, row * width + x, row * width + x + 4)
+  const cuts = (parts) =>
+    parts.flatMap((o) => [o.y, o.y + o.height]).filter((edge) => rows.some((y) => edge > y && edge < y + 12))
+  assert(cuts(partsOf(width, height)).length)
+  const parts = partsOf(width, height, gray)
+  assert.deepEqual(cuts(parts), [])
+  const [first, last] = [parts[0], parts.at(-1)]
+  assert.deepEqual([first.y, last.y + last.height], [0, height])
+  assert(first.height > last.y)
 })
 
 test('the parts of a screen become whole lines again', () => {
@@ -120,6 +137,11 @@ test('the parts of a screen become whole lines again', () => {
   assert.deepEqual(joined([left, [word('Don’t', 440, 40, 100), word('save', 490, 32, 100)]], [right, [word('save', 490, 32, 100)]]), ['Don’t save'])
   // A line that the lower edge has cut is whole in the part below.
   assert.deepEqual(joined([left, say('Prlnt', 50, 466)], [below, say('Print', 50, 466)]), ['Print'])
+  // A word that has lost its end is whole in the next part, also when the cut one comes first.
+  assert.deepEqual(joined([left, [word('19.', 778, 17, 100)]], [right, [word('19.5%', 778, 36, 100)]]), ['19.5%'])
+  // Near the upper and lower edge only words count of which the reader is sure.
+  assert.deepEqual(joined([left, [{ ...word('Prlnt', 50, 40, 460), confidence: 30 }]]), [])
+  assert.deepEqual(joined([left, [word('Print', 50, 40, 460)]]), ['Print'])
   // The real edges of the screen cut nothing.
   assert.deepEqual(joined([left, say('File', 0, 0)], [right, [word('Close', 1240, 40, 0)]]), ['File', 'Close'])
 })

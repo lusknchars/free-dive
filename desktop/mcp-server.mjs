@@ -327,7 +327,7 @@ export const TOOLS = [
           type: 'boolean',
           description:
             'Also list the words on the screen with their positions. Works at once on a Mac and on Windows, needs ' +
-            'Tesseract on Linux.',
+            'Tesseract on Linux. Signs in numbers can be misread (12.50 as 12:50), so copy numbers from the picture.',
         },
         ocr_lang: { type: 'string', description: 'Language of the words, such as eng or eng+chi_sim.' },
         ...image,

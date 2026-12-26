@@ -22,6 +22,7 @@ export function openMacOcr() {
   const objc = koffi.load('/usr/lib/libobjc.A.dylib')
 
   const Rect = koffi.struct({ x: 'double', y: 'double', width: 'double', height: 'double' })
+  const Point = koffi.struct({ x: 'double', y: 'double' })
   const Range = koffi.struct({ location: 'size_t', length: 'size_t' })
   const release = cf.func('void CFRelease(void *)')
   const dataCreate = cf.func('void *CFDataCreate(void *, const void *, long)')
@@ -58,6 +59,7 @@ export function openMacOcr() {
   const count = send('size_t')
   const text = send('const char *')
   const float = send('float')
+  const point = send(Point)
   const inRange = send('void *', Range, 'void *')
   const setLong = send('void', 'long')
   const setBool = send('void', 'bool')
@@ -161,7 +163,9 @@ export function openMacOcr() {
         throw Error('The Mac could not read this picture')
       return each(object(request, sel.results), (found) => {
         const [best] = each(at(found, sel['topCandidates:'], 1), (o) => o)
-        if (!best) return []
+        // The reader is sure of numbers that it takes upside down, too: “56.62” was “29:99”.
+        const [left, right] = [point(found, sel.topLeft), point(found, sel.topRight)]
+        if (!best || left.x - right.x > Math.abs(left.y - right.y)) return []
         const line = text(object(best, sel.string), sel.UTF8String)
         const confidence = Math.round(float(best, sel.confidence) * 100)
         return [...line.matchAll(/\S+/g)].flatMap((word) => {
@@ -195,7 +199,7 @@ export function openMacOcr() {
     const { width, height, image } = picture
     try {
       const read = []
-      for (const part of partsOf(width, height)) {
+      for (const part of partsOf(width, height, picture.gray)) {
         read.push({ part, lines: pooled(() => linesIn(image, part, codes)) })
         await new Promise(setImmediate) // Lets a message come through.
         if (!wanted()) return null

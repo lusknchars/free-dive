@@ -126,11 +126,13 @@ function withoutIcons(words) {
 
 // The Mac's reader overlooks short names that stand alone on a wide screen, such as those
 // of buttons. On our test screens it found 3 to 4 of 10. So it gets the screen in parts, and
-// finds more than 9 of 10. They overlap, so that each word is whole in one of them.
-const largestPart = { width: 800, height: 480 }
+// finds more than 9 of 10. They overlap, so that each word is whole in one of them. In wider
+// parts it leaves out whole blocks of small numbers now and then.
+const largestPart = { width: 640, height: 480 }
 const shared = { width: 320, height: 48 }
 const mostParts = { width: 6, height: 4 } // More of them would take too long.
-export function partsOf(width, height) {
+const edgeRoom = 10 // A word this near to the edge of a part may be cut.
+export function partsOf(width, height, gray) {
   const cut = (side, whole) => {
     if (whole <= largestPart[side]) return [[0, whole]]
     const enough = Math.ceil((whole - shared[side]) / (largestPart[side] - shared[side]))
@@ -139,7 +141,33 @@ export function partsOf(width, height) {
     return Array.from({ length: n }, (_, i) => [Math.round(((whole - size) * i) / (n - 1)), size])
   }
   const columns = cut('width', width)
-  return cut('height', height).flatMap(([y, h]) => columns.map(([x, w]) => ({ x, y, width: w, height: h })))
+  const parts = cut('height', height).flatMap(([y, h]) => columns.map(([x, w]) => ({ x, y, width: w, height: h })))
+  if (!gray) return parts
+  return parts.map((part) => {
+    const bottom = part.y + part.height
+    const from = part.y ? betweenRows(gray, width, part, part.y) : 0
+    const to = bottom < height ? betweenRows(gray, width, part, bottom) : height
+    return { ...part, y: from, height: to - from }
+  })
+}
+
+// The best place for the upper or lower edge of a part, near `y`: between two rows of text. When
+// an edge cuts through a row of numbers, the reader may take the whole part upside down.
+function betweenRows(gray, width, part, y) {
+  const [reach, room] = [shared.height / 2, 10]
+  const ink = Array.from({ length: 2 * (reach + room) }, (_, i) => {
+    const row = (y - reach - room + i) * width + part.x
+    let changes = 0
+    for (let at = row + 1; at < row + part.width; at++) if (Math.abs(gray[at] - gray[at - 1]) > 32) changes++
+    return changes
+  })
+  let best = { cost: Infinity }
+  for (let i = 0; i <= 2 * reach; i++) {
+    let cost = 0
+    for (let j = 0; j < 2 * room; j++) cost += ink[i + j] * (room - Math.abs(j - room + 0.5))
+    if (cost < best.cost) best = { cost, y: y - reach + i }
+  }
+  return best.y
 }
 
 const covers = (a, b, from, size) =>
@@ -157,13 +185,14 @@ export function joinParts(read, width, height) {
       const right = part.x + part.width
       const bottom = part.y + part.height
       const edge = { left: part.x > 0 ? part.x : -Infinity, right: right < width ? right : Infinity }
-      const words = line.filter(
-        (o) =>
-          o.x - edge.left > 3 &&
-          edge.right - o.x - o.w > 3 &&
-          (!part.y || o.y - part.y > 1) &&
-          (bottom >= height || bottom - o.y - o.h > 1),
-      )
+      const words = line.flatMap((o) => {
+        if (o.x - edge.left <= 3 || edge.right - o.x - o.w <= 3) return []
+        const room = Math.min(part.y ? o.y - part.y : Infinity, bottom < height ? bottom - o.y - o.h : Infinity)
+        // Of a row that the edge cuts through, the reader makes up letters: “667.00” was “AATAA”.
+        if (room <= 1 || (room < edgeRoom && o.confidence < 50)) return []
+        const beside = Math.min(o.x - edge.left, edge.right - o.x - o.w)
+        return [{ ...o, room: Math.min(room / edgeRoom, beside / (1.2 * o.h)) }]
+      })
       if (!words.length) continue
       const near = 1.2 * Math.max(...words.map((o) => o.h))
       const next = {
@@ -175,7 +204,7 @@ export function joinParts(read, width, height) {
       if (!known) joined.push(next)
       else join(known, next)
     }
-  return joined.filter((o) => !o.openLeft && !o.openRight).map((o) => o.words)
+  return joined.filter((o) => !o.openLeft && !o.openRight).map((o) => o.words.map(({ room, ...word }) => word))
 }
 
 function join(line, next) {
@@ -186,8 +215,19 @@ function join(line, next) {
   else if (left > 0) line.openLeft = next.openLeft
   if (Math.abs(right) < alike) line.openRight &&= next.openRight
   else if (right > 0) line.openRight = next.openRight
-  const more = next.words.filter((b) => !line.words.some((a) => sameWord(a, b)))
-  line.words = [...line.words, ...more].sort((a, b) => a.x - b.x)
+  // A word that the edge of one part cuts loses its end there: “19.5%” was “19.”. So of the
+  // words that both parts show, those with more room around them count.
+  const same = []
+  for (const word of [...line.words, ...next.words].sort((a, b) => a.x - b.x)) {
+    const known = same.find((o) => o.some((other) => sameWord(other, word)))
+    if (known) known.push(word)
+    else same.push([word])
+  }
+  const room = (words) => Math.min(...words.map((o) => o.room))
+  line.words = same.flatMap((words) => {
+    const [mine, theirs] = [line, next].map((o) => words.filter((word) => o.words.includes(word)))
+    return !theirs.length || (mine.length && room(mine) >= room(theirs)) ? mine : theirs
+  })
 }
 
 // The columns of Tesseract's own table: one page row, then one row per word.

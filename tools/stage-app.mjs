@@ -53,6 +53,7 @@ const sources = {
     'mcp-server.mjs',
     'menu-card.mjs',
     'menu.cjs',
+    'numbers.mjs',
     'ocr-comparison.mjs',
     'ocr.mjs',
     'overlay.cjs',
