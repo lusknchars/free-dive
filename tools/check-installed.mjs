@@ -225,7 +225,12 @@ async function open(program, folder, args = [], more = {}) {
     assert.equal(ownerOf(pill), own, 'Another window covers the pill')
   }
   const close = async () => {
-    await app.close()
+    // Without a limit, a program that does not end would use up the time of the whole check.
+    const timer = new AbortController()
+    const late = pause(60_000, timer.signal).then(() => false)
+    const ended = app.close().then(() => true)
+    const closed = await Promise.race([ended, late.catch(() => true)]).finally(() => timer.abort())
+    assert.ok(closed, 'FreeDive has not closed within a minute')
     assert.deepEqual(errors, [])
   }
   return { page, place, seen, press, openCard, inDock, middle, ringed, above, close }

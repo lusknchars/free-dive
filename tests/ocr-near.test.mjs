@@ -26,16 +26,18 @@ const tsv = (...rows) => ['level\tpage\tblock\tpar\tline\tword\tleft\ttop\twidth
 // A stand-in for Electron's nativeImage that records the strip it was asked for. `gray` is
 // how bright the screen is at a place.
 function fakeImages(width = 1440, height = 900, gray = () => 200) {
+  // What was cut out first of each picture.
   const seen = {}
   return {
     seen,
     createFromDataURL: () => ({
+      ...((seen.crop = seen.resize = undefined), {}),
       getSize: () => ({ width, height }),
       crop(rect) {
-        seen.crop = rect
+        seen.crop ??= rect
         return {
           resize(size) {
-            seen.resize = size
+            seen.resize ??= size
             return {
               getSize: () => ({ width: size.width, height: size.height }),
               toBitmap() {
@@ -264,18 +266,43 @@ test('rows of another window are marked, also when the system has read the whole
   const label = (text, x, y) => ({ text, x, y, width: 60, height: 20 })
   const labels = () => [label('- tent', 150, 500), label('- tent', 700, 500), label('Help', 500, 40)]
   const near = { x: 160, y: 500 }
-  // A system reader is not asked twice. Beyond these rows, nobody has looked at the windows.
+  // A system reader is not asked twice.
   const read = labels()
   const images = fakeImages(1000, 1000, twoWindows)
   assert.equal(await readRows('', near, read, signal, 'eng', images, null), read)
   assert.deepEqual(read.map(({ aside }) => aside), [false, true, false])
   assert.equal(images.seen.bitmap, undefined)
   await readRows('', { x: 800, y: 500 }, read, signal, 'eng', images, null)
-  assert.deepEqual(read.map(({ aside }) => aside), [true, false, false])
+  assert.deepEqual(read.map(({ aside }) => aside), [true, false, true])
   // Tesseract gets a picture of this window alone, and the other rows keep their mark.
   const empty = async () => [tsv('1\t1\t0\t0\t0\t0\t0\t0\t3000\t780\t-1\t')]
   const found = await readRows('', near, labels(), signal, 'eng', images, empty)
   assert.deepEqual(found.map(({ x, aside }) => [x, aside]), [[150, false], [700, true], [500, false]])
+})
+
+test('rows of a window far below the text are marked, too', async () => {
+  // A light window from row 200 to row 640. Its menu is gray. A dark one follows, to the bottom.
+  const screen = (x, y) => {
+    if (y >= 640) return y % 24 < 8 && x % 5 < 2 ? 210 : 16
+    if (y < 200) return y < 170 ? 90 : 225
+    return y % 24 < 8 && x < 300 && x % 5 < 2 ? 40 : 250
+  }
+  const label = (text, y) => ({ text, x: 150, y, width: 60, height: 20 })
+  const read = [label('Desktop', 100), label('File', 185), label('- tent', 220), label('- lamp', 600), label('- sent', 900)]
+  await readRows('', { x: 160, y: 420 }, read, signal, 'eng', fakeImages(1000, 1000, screen), null)
+  assert.deepEqual(read.map(({ aside }) => aside), [true, true, false, false, true])
+})
+
+test('the parts of a row that the reader has torn apart are one line again', async () => {
+  const row = (text, left, y, words = text.split(' ')) =>
+    ['1\t1\t0\t0\t0\t0\t0\t0\t1000\t1000\t-1\t']
+      .concat(words.map((word, i) => [5, 1, 1, 1, 1, 1, left + 50 * i, y, 40, 20, 96, word].join('\t')))
+      .join('\n')
+  const labels = [row('coat', 200, 100), row('- rain', 100, 101), row('- lamp', 100, 140), row('Help', 300, 140)].flatMap(readBoxes)
+  const read = await readRows('', { x: 160, y: 110 }, labels, signal, 'eng', fakeImages(1000, 1000, () => 250), null)
+  assert.deepEqual(read.map(({ text }) => text), ['- rain coat', '- lamp', 'Help'])
+  assert.deepEqual([read[0].x, read[0].width, read[0].y], [170, 140, 111])
+  assert.deepEqual(wordPlaces(read[0]).map((o) => [o.text, o.left]), [['-', 100], ['rain', 150], ['coat', 200]])
 })
 
 test('a dash that the reader has missed is found on the picture', async () => {

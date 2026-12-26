@@ -60,19 +60,36 @@ export function lineAt(all, { x, y }) {
   return close && gap < Math.max(...rows.map((o) => o.height)) * 2.1 ? spoken(line) : undefined
 }
 
+// While a word is being typed, a Mac shows its own idea for it, most often only with a capital
+// letter, in a bubble right below the word. Nobody can read the rows behind it.
+function bubbleOf(typed, labels, next, gap) {
+  const word = letters(typed.trim().split(/\s+/).at(-1))
+  const like = (o) => alike(letters(o.text), word, 0.34)
+  if (!word || next?.words.some(like)) return
+  const words = (o) => wordPlaces(o).filter(like)
+  const here = labels.flatMap((o) => words(o).map(({ left }) => ({ left, y: o.y, height: o.height })))
+  const under = (a) => (b) => {
+    const down = (b.y - a.y) / gap
+    return down > 0.5 && down < 1.7 && Math.abs(b.left - a.left) < a.height
+  }
+  return here.map((a) => here.find(under(a))).find(Boolean)
+}
+
 // A row that was there before and has to be there still. Where no room was left for it, it
 // can have moved out of the window.
-function lost(before, old, now, i, moved, gap) {
+function lost(before, old, now, i, moved, gap, bubble) {
   const last = old.at(-1)
   const end = Math.min(1000, ...before.filter((o) => o.y > last.y + gap / 2).map((o) => o.y))
-  // Of a short row one letter can be wrong, if no other row reads like that.
+  // Of a short row one letter can be wrong, or the reader had only seen its first word, if no
+  // other row reads like that.
   const there = (o) => (row) =>
     alike(row.text, o.text) ||
-    (unlike(row.text, o.text) * Math.max(row.text.length, o.text.length) <= 1 &&
+    ((unlike(row.text, o.text) * Math.max(row.text.length, o.text.length) <= 1 || row.text.startsWith(o.text)) &&
       !old.some((other) => other !== o && other.text === row.text))
   return old.find((o, j) => {
     if (j === i || Math.abs(j - i) > 2 || now.some(there(o))) return false
     const y = o.y + moved
+    if (bubble && Math.abs(y - bubble.y) < gap * 1.2) return false
     return y > now[0].y - gap / 2 && y + gap * 2 < end
   })
 }
@@ -101,7 +118,7 @@ const right = {
 // `change` is what the model wanted, the texts that FreeDive has typed for it, the labels from
 // before and the one that it was about. The answer is empty if all is as it should be. Else it
 // has the steps that mend it or what is wrong, or it says that nobody can tell.
-export function judge({ did, typed, before: all, label, mends }, seen) {
+export function judge({ did, typed, before: all, label, mends, shown, closed, system }, seen) {
   if (!label || !seen?.length) return { unsure: true }
   const before = around(all, label)
   const labels = paperOf(seen)
@@ -111,16 +128,26 @@ export function judge({ did, typed, before: all, label, mends }, seen) {
   const i = old.findIndex((o) => o.y === line.y && o.left === line.left)
   const gap = gapOf(old, line)
   if (i < 0) return { unsure: true }
+  const bubble = system === 'darwin' && bubbleOf(typed?.at(-1) || did.new || '', labels, old[i + 1], gap)
   return did.name === 'newLine'
-    ? added({ did, typed, before, labels, line, old, now, i, gap })
-    : changed({ did, before, labels, label, line, old, now, i, gap, mends })
+    ? added({ did, typed, before, line, old, now, i, gap, mends, system, bubble })
+    : changed({ did, before, labels, label, line, old, now, i, gap, mends, shown, closed, bubble })
+}
+
+// The window may still have been on its way when its words were read. Then the line is not
+// where it was, and the pointer may have taken another one.
+export function hasMoved({ label, before }, seen) {
+  const same = (o) => !o.aside && alike(letters(o.text), letters(label.text))
+  const [there, twin] = (seen ?? []).filter(same)
+  if (!there || twin || before.filter(same).length > 1) return false
+  return Math.abs(there.y - label.y) * 4 > Math.min(there.height, label.height)
 }
 
 // The row that was there before, in the new picture.
 const again = (now, row, y = row.y) =>
   now.filter((o) => alike(o.text, row.text)).sort((a, b) => Math.abs(a.y - y) - Math.abs(b.y - y))[0]
 
-function added({ did, typed, before, line, old, now, i, gap }) {
+function added({ did, typed, before, line, old, now, i, gap, mends, system, bubble }) {
   const above = /^(?:start|above)$/.test(did.where)
   const anchor = again(now, line)
   if (!anchor) return { unsure: true }
@@ -137,7 +164,7 @@ function added({ did, typed, before, line, old, now, i, gap }) {
   })
   const missing = typed[found.findIndex((row) => !row)]
   if (missing) return { wrong: wrong.added(missing) }
-  const gone = lost(before, old, now, i, anchor.y - line.y, gap)
+  const gone = lost(before, old, now, i, anchor.y - line.y, gap, bubble)
   if (gone) return { wrong: wrong.lost(spoken(gone)), done: true }
   // A word processor puts the dash of a list in front of a new line by itself, a plain text
   // does not: then the words begin where the dash of the line next to them stands.
@@ -145,17 +172,23 @@ function added({ did, typed, before, line, old, now, i, gap }) {
   if (!sign || line.left - sign.left < 4) return right.there()
   const bare = found.filter((row) => !row.sign && Math.abs(row.left - sign.left) * 2 < line.left - sign.left)
   const [number] = sign.text.match(/^\d+/) ?? []
-  // The numbers below would have to change too.
-  if (!bare.length || (number && (above || old[i + 1]?.sign))) return right.there()
+  // The numbers below would have to change too. What stands far below is another text.
+  const next = old[i + 1]
+  if (!bare.length || (number && (above || (next?.sign && next.y - line.y < gap * 1.6)))) return right.there()
+  // The text cursor is still in the last new line, if that has only one row. So the last one comes
+  // first. A click in front of the words could miss the window, so the others get one into a word.
+  const cursor = (row) => !above && !mends && row === found.at(-1) && unlike(row.text, letters(typed.at(-1))) <= 0.3
+  const middle = ({ words: [{ left, right }] }) => Math.round((left + right) / 2)
   return {
-    mend: bare.flatMap((row) => [
-      { name: 'click', x: Math.max(0, Math.round(row.left) - 2), y: row.y },
+    mend: bare.reverse().flatMap((row) => [
+      ...(cursor(row) ? [] : [{ name: 'click', x: middle(row), y: row.y }]),
+      { name: 'key', key: system === 'darwin' ? 'primary+left' : 'home' },
       { name: 'type', text: (number ? +number + 1 + found.indexOf(row) + sign.text.slice(number.length) : sign.text) + ' ' },
     ]),
   }
 }
 
-function changed({ did, before, labels, label, line, old, now, i, gap, mends }) {
+function changed({ did, before, labels, label, line, old, now, i, gap, mends, shown, closed, bubble }) {
   const { words, inside } = did.found
   const to = did.new.replace(/\s+/g, ' ').trim()
   const kept = (side) => wordPlaces(label).filter((o) => o !== line.sign && side(o))
@@ -166,6 +199,9 @@ function changed({ did, before, labels, label, line, old, now, i, gap, mends }) 
   const above = former && again(now, former)
   const moved = above ? above.y - former.y : 0
   const here = now.find((o) => Math.abs(o.y - line.y - moved) * 2 < gap)
+  // The key for the empty row has taken a letter from the row above, so there was none.
+  if (mends && !closed && above && shown?.startsWith(above.text) && above.text !== shown)
+    return { mend: [{ name: 'key', key: 'primary+z' }], last: true }
   if (want) {
     // Without a small word a long row still reads almost the same.
     const nearer = (o) => unlike(o.text, want) <= unlike(o.text, line.text)
@@ -180,10 +216,11 @@ function changed({ did, before, labels, label, line, old, now, i, gap, mends }) 
     const up = next && again(now, next, line.y + moved)
     if (!up || up.y > next.y + moved - gap / 2) return { wrong: wrong.stays(did.old.trim()) }
   }
-  const gone = lost(before, old, now, i, moved, gap)
+  const gone = lost(before, old, now, i, moved, gap, bubble)
   if (gone) return { wrong: wrong.lost(spoken(gone)), done: true }
   if (to) return right.there(to)
   if (want || !did.row) return right.gone([])
+  if (closed) return right.gone([former, next])
   // The row itself has to go too, with its dash: the one below it takes its place.
   const below = next && again(now, next, line.y + moved)
   const alone = labels.some((o) => {
@@ -197,5 +234,5 @@ function changed({ did, before, labels, label, line, old, now, i, gap, mends }) 
     : alone
   // If that does not help, it may be the first row of its text after all.
   const key = below && !alone && mends > 1 ? 'delete' : 'backspace'
-  return open ? { mend: [{ name: 'key', key, review: emptyLine }] } : right.gone([former, next])
+  return open ? { mend: [{ name: 'key', key, review: emptyLine }], shown: above?.text } : right.gone([former, next])
 }

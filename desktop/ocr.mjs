@@ -335,25 +335,27 @@ function paperAt(pixels, { width, height }, { x, y }) {
   return seen.indexOf(Math.max(...seen)) * 8 + 4
 }
 
+// From where to where something goes on around a place, over gaps that are no larger than this.
+function reach(length, from, gap, share) {
+  const shares = Float32Array.from({ length }, (_, i) => share(i))
+  let start = -1
+  shares.forEach((v, i) => {
+    if (v >= 0.5 && (start < 0 || Math.abs(i - from) < Math.abs(start - from))) start = i
+  })
+  if (start < 0) return [0, length]
+  const last = (step) => {
+    let edge = start
+    for (let i = start; i >= 0 && i < length && Math.abs(i - edge) <= gap; i += step)
+      if (shares[i] >= 0.2) edge = i
+    return edge
+  }
+  return [last(-1), last(1) + 1]
+}
+
 // How far this paper goes: where nothing of it follows for a while, another window can begin.
 // `one` is the size of a pixel of the screen here. A row that is selected is no end.
 export function paperArea(pixels, { width, height }, place, one = 1) {
   const paper = paperAt(pixels, { width, height }, place)
-  const reach = (length, from, gap, share) => {
-    const shares = Float32Array.from({ length }, (_, i) => share(i))
-    let start = -1
-    shares.forEach((v, i) => {
-      if (v >= 0.5 && (start < 0 || Math.abs(i - from) < Math.abs(start - from))) start = i
-    })
-    if (start < 0) return [0, length]
-    const last = (step) => {
-      let edge = start
-      for (let i = start; i >= 0 && i < length && Math.abs(i - edge) <= gap; i += step)
-        if (shares[i] >= 0.2) edge = i
-      return edge
-    }
-    return [last(-1), last(1) + 1]
-  }
   const isPaper = (row, col) => Math.abs(pixels[(row * width + col) * 4] - paper) <= 8
   const [left, right] = reach(width, place.x, 24 * one, (col) => {
     let sum = 0
@@ -366,6 +368,22 @@ export function paperArea(pixels, { width, height }, place, one = 1) {
     return (sum * one) / (right - left)
   })
   return { paper, left, right, top, bottom }
+}
+
+// The first and the last row of the screen with this paper. A window above or below this one can
+// begin far away from the place, and its rows can stand right under those of this text.
+function paperRows(source, { paper, left, right }, y, zoom) {
+  const { height } = source.getSize()
+  const x = Math.floor(left / zoom)
+  const column = enlarge(source, { x, y: 0, width: Math.max(1, Math.ceil(right / zoom) - x), height }, 1)
+  if (!column) return [0, height]
+  const { pixels, size } = column
+  const cols = Math.ceil(size.width / 3)
+  return reach(size.height, Math.round(y), 48, (row) => {
+    let sum = 0
+    for (let col = 0; col < size.width; col += 3) sum += Math.abs(pixels[(row * size.width + col) * 4] - paper) <= 8
+    return sum / cols
+  })
 }
 
 // Dark letters on white paper are read best. So the paper becomes white, and so does everything
@@ -440,6 +458,31 @@ function withDashes(labels, pixels, size, inPart) {
   return added.length ? all.filter((o) => added.includes(o) || /[\p{L}\p{N}]/u.test(o.text) || !inside(o)) : labels
 }
 
+// A reader can tear a row apart. What stands as close together as the words of a line is one.
+function joinRows(labels, { width, height }) {
+  const start = (o) => o.x - o.width / 2
+  const rows = new Map(labels.map((label) => [label, label]))
+  for (const label of labels.toSorted((a, b) => start(a) - start(b))) {
+    const former = labels.find((other) => {
+      const o = rows.get(other)
+      const high = Math.max(o.height, label.height)
+      const gap = ((start(label) - o.x - o.width / 2) * width) / height
+      const close = gap > -high / 4 && gap < high * 0.8 && Math.abs(o.y - label.y) < high * 0.35
+      return close && other !== label && !o.aside && !label.aside
+    })
+    if (!former) continue
+    const o = rows.get(former)
+    const [left, right] = [start(o), label.x + label.width / 2]
+    const high = Math.max(o.height, label.height)
+    const place = { x: Math.round((left + right) / 2), width: Math.round(right - left), height: high }
+    const joined = { ...o, text: o.text + ' ' + label.text, ...place }
+    places.set(joined, [...wordPlaces(o), ...wordPlaces(label)])
+    for (const [key, row] of rows) if (row === o || key === label) rows.set(key, joined)
+  }
+  const all = [...new Set(rows.values())]
+  return all.length < labels.length ? all : labels
+}
+
 // Labels of these rows that stand in another window are marked with `aside`. A system reader
 // (`read` is null) has seen all of them already, so there it is only about these marks.
 export async function readRows(frame, near, labels, signal, language, nativeImage, read = readBlock) {
@@ -455,17 +498,18 @@ export async function readRows(frame, near, labels, signal, language, nativeImag
   if (!part) return labels
   const place = { x: Math.round((near.x * part.size.width) / 1000), y: Math.round((y - top) * zoom) }
   const area = paperArea(part.pixels, part.size, place, zoom)
+  const [first, last] = paperRows(source, area, y, zoom)
   for (const label of labels) {
-    const [col, row] = [(label.x * part.size.width) / 1000, ((label.y * height) / 1000 - top) * zoom]
-    const outside = col < area.left || col > area.right || row < area.top || row > area.bottom
-    label.aside = row >= 0 && row <= part.size.height && outside
+    const [col, row] = [(label.x * part.size.width) / 1000, (label.y * height) / 1000]
+    label.aside = col < area.left || col > area.right || row < first || row > last
   }
   const pixels = whitePaper(part.pixels, part.size, place, area)
   const inPart = (o) => {
     const [middle, half] = [((o.y * height) / 1000 - top) * zoom, (o.height * height * zoom) / 2000]
     return { one: zoom, top: middle - half, bottom: middle + half, across: part.size.width / 1000 }
   }
-  if (!read) return withDashes(labels, pixels, part.size, inPart)
+  const lines = (all) => withDashes(joinRows(all, { width, height }), pixels, part.size, inPart)
+  if (!read) return lines(labels)
   const tables = await read(nativeImage.createFromBitmap(pixels, part.size).toPNG(), signal, language)
   signal.throwIfAborted()
   // The edge of this part can cut through a row. Then its letters are not readable.
@@ -475,7 +519,7 @@ export async function readRows(frame, near, labels, signal, language, nativeImag
     box.y = Math.round((top * 1000 + box.y * rows) / height)
     box.height = Math.round((box.height * rows) / height)
   }
-  return withDashes(mergeBoxes(found, labels), pixels, part.size, inPart)
+  return lines(mergeBoxes(found, labels))
 }
 
 // Re-read one approved label in place, in a new frame, right before the click.

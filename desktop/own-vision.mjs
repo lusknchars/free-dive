@@ -3,7 +3,7 @@
 // is left to do, and then names the step. The runner holds it to this form.
 // Somebody who only wants to be shown a place gets other rules and one answer.
 import { caution, describe, parseResult } from '../src/actions.mjs'
-import { emptyLine, isFirst, judge, lineAt } from './own-check.mjs'
+import { emptyLine, hasMoved, isFirst, judge, lineAt } from './own-check.mjs'
 import { far, findLine, findWords, isDash, mentions, onlyOld, rewritten, without } from './own-places.mjs'
 import { sameLine, seenAt, signOf, wholeRow } from './own-places.mjs'
 
@@ -427,7 +427,7 @@ async function wordsAt(task, a, find) {
 
 // FreeDive's steps for one answer, or nothing if its place is not on the screen.
 async function steps({ action: a }, last, task, note, about) {
-  const system = task.platform ?? process.platform
+  const system = (about.system = task.platform ?? process.platform)
   switch (a.name) {
     case 'done':
       return [finish(a.text)]
@@ -443,11 +443,17 @@ async function steps({ action: a }, last, task, note, about) {
     case 'change': {
       about.before = (await wordsAt(task, a, (labels) => findWords(labels, a))) ?? []
       const all = changing(a, about.before, system, about)
-      // In a text that is selected as a whole a drag would move it, so a click comes first.
-      // It goes into the middle: the cursor can blink behind the words, and that looks like a change.
-      return all?.[0].name === 'drag' && last?.key === 'primary+a'
-        ? [{ name: 'click', x: Math.round((all[0].x + all[0].x2) / 2), y: all[0].y2 }, ...all]
-        : all
+      const [first] = all ?? []
+      // A drag would move a text that is selected, and what was selected before does not look
+      // like a new selection. After an undo it can be the words that are back.
+      if (/^(?:drag|doubleClick)$/.test(first?.name)) {
+        if (/^(?:drag|doubleClick)$/.test(last?.name) || last?.key === 'primary+z') return [press('right'), ...all]
+        // After a whole text that key would go to its end. The click goes into the middle: the
+        // cursor can blink behind the words, and that looks like a change.
+        if (last?.key === 'primary+a' && first.name === 'drag')
+          return [{ name: 'click', x: Math.round((first.x + first.x2) / 2), y: first.y2 }, ...all]
+      }
+      return all
     }
     case 'scroll':
       return [{ name: 'scroll', x: a.x, y: a.y, dy: a.direction === 'down' ? 600 : -600 }]
@@ -465,7 +471,7 @@ const notes = new WeakMap()
 
 // The next step of a text that is under way, or a word for the model that looks again.
 // If the step before it did not happen as planned, the rest is forgotten.
-function goOn(note, task) {
+async function goOn(note, task) {
   const { history } = task
   const { left, after, doing } = note
   note.left = []
@@ -474,6 +480,7 @@ function goOn(note, task) {
   if (!after || history.length !== after.steps || describe(last) !== after.last) return {}
   if (!left.length) {
     if (doing) note.whole.push({ ...doing, end: history.length })
+    note.moved = false
     return {}
   }
   // Look at what is selected before something is written over it. One row is a field or
@@ -488,6 +495,12 @@ function goOn(note, task) {
       const hint = words ? astray : left[0].key === 'backspace' ? uncut : kept
       if (!words) note.warned = { steps: history.length, hint }
       return { hint }
+    }
+    // The same answer once more, with the places that the words have now.
+    if (words && doing?.label && !note.moved) {
+      const seen = await task.words?.({ x: doing.label.x, y: last.y }).catch(() => null)
+      note.moved = hasMoved(doing, seen)
+      if (note.moved) return { redo: { action: doing.did } }
     }
   }
   note.doing = doing
@@ -508,19 +521,24 @@ function remember(note, history, all) {
 async function lookAgain(note, task) {
   const one = note.whole.at(-1)
   if (!one || one.seen) return {}
+  const { history } = task
+  // A repair only counts when it has happened: the screen may have changed before its last step.
+  const { steps, step } = one.repair ?? {}
+  if (step && history.slice(steps).some((a) => describe(a) === step)) one.mends = (one.mends ?? 0) + 1
+  one.repair = null
   // The waits and the small repairs in between belong to it.
-  one.end = task.history.length
-  const { mend, wrong, unsure, now, done } = await compared(one, task)
+  one.end = history.length
+  const { mend, wrong, unsure, now, done, shown, last } = await compared(one, task)
   if (!mend && !wrong) Object.assign(one, { seen: true, right: !unsure, now })
   else if (!one.late) {
     one.late = true
     return { next: [{ name: 'wait', ms: 700 }] }
   } else if (wrong) Object.assign(one, { seen: true, wrong, done })
-  else if ((one.mends = (one.mends ?? 0) + 1) > (one.did.name === 'change' ? 3 : 1))
+  else if (one.mends >= (one.did.name === 'change' ? 3 : 1) || (one.tries = (one.tries ?? 0) + 1) > 5)
     Object.assign(one, { seen: true, right: true })
   else {
-    one.late = false
-    return { next: remember(note, task.history, mend) }
+    Object.assign(one, { late: false, shown, closed: last, repair: { steps: history.length, step: describe(mend.at(-1)) } })
+    return { next: remember(note, history, mend) }
   }
   return { hint: one.wrong }
 }
@@ -593,8 +611,9 @@ export async function planOwn(provider, task, image, signal, send = fetch) {
   const owner = task.activity ?? task
   const note = notes.get(owner) ?? { names: new Map(), whole: [], left: [] }
   notes.set(owner, note)
-  let more = goOn(note, task)
-  if (!more.next && !more.hint) more = await lookAgain(note, task)
+  let more = await goOn(note, task)
+  signal?.throwIfAborted()
+  if (!more.next && !more.hint && !more.redo) more = await lookAgain(note, task)
   signal?.throwIfAborted()
   if (more.next) {
     task.sameRound?.()
@@ -608,7 +627,8 @@ export async function planOwn(provider, task, image, signal, send = fetch) {
   if (note.warned?.steps !== task.history.lastIndexOf(last) + 1) note.warned = null
   let hint = more.hint ?? note.warned?.hint
   for (let again = false; ; again = true) {
-    const answer = await ask(provider, guide, image, ownQuestion(task, { ...note, hint, guide }), signal, send)
+    const question = () => ownQuestion(task, { ...note, hint, guide })
+    const answer = (!again && more.redo) || (await ask(provider, guide, image, question(), signal, send))
     if (guide) return parseResult(JSON.stringify({ actions: shown(answer) }), task.controls)
     // The whole text once more, to correct one line of it: then only this line changes.
     let old
@@ -692,7 +712,14 @@ export async function planOwn(provider, task, image, signal, send = fetch) {
       return plan
     }
     if (!other) twice ??= worked.find(({ did }) => gone(did, action))
-    if (again) throw Error(twice || other ? '检测到连续重复的动作，请接管或换个说法' : '屏幕上找不到要改的文字，什么都没有改')
+    if (again && !twice && !other) throw Error('屏幕上找不到要改的文字，什么都没有改')
+    if (again) {
+      // It only repeats what has worked. Then the rest is to save it, or nobody knows what is left.
+      const left = await open(note, task)
+      signal?.throwIfAborted()
+      if (left.next) return remember(note, task.history, left.next)
+      throw Error(doubt)
+    }
     hint = lost
       ? uncut
       : other

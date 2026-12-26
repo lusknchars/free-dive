@@ -741,7 +741,8 @@ const host = {
     session.update('thinking', '正在核对目标…', { checkingTarget: true })
     // A person's yes to this step counts for a place with nothing on it too.
     const seen = { blank: asked }
-    for (const ms of [36, 115, 160]) {
+    // Together they last longer than a blinking text cursor stays away.
+    for (const ms of [36, 115, 160, 220, 250]) {
       await new Promise((resolve) => setTimeout(resolve, ms))
       signal.throwIfAborted()
       const frame = await image(signal, compact)

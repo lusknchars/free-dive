@@ -163,13 +163,18 @@ export class Control {
       this.driver.activate(target)
     }
     // Windows gives the keyboard to the text field a moment after the window
-    // comes to the front. The other systems have no focus() and need no wait.
+    // comes to the front. A Mac has no focus() and says too early that the window
+    // is there: a click would only bring it to the front, and not reach its text.
+    const wait = this.os === 'darwin' ? 8 : 0
     let field
-    for (let i = 0; i < 20; i++) {
+    let still = 0
+    for (let i = 0; i < 20 + wait; i++) {
       await delay(25, signal)
-      if (this.panel.isFocused() || this.driver.foreground() !== target) continue
+      const there = !this.panel.isFocused() && this.driver.foreground() === target
+      still = there ? still + 1 : 0
+      if (!there) continue
       const now = this.driver.focus?.()
-      if (now === field) return
+      if (now === field && still > wait) return
       field = now
     }
     throw Error('无法确认目标窗口，已取消输入')
