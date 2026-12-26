@@ -48,6 +48,9 @@ test('a lost sign shows in the width of the number', () => {
     return { text: text.replace('_', ''), x: 100 - w, y: 40 + i * 24, w, h: 12 }
   })
   assert.deepEqual(rightSigns(narrow).map((o) => o.text), ['12.10', '4.80', '21.10', '4800', '6.99', '11.40', '3.80'])
+  // “725%” is 72.5% or 7.25%, and columns of percentages have both.
+  const shares = ['12.5%', '23.5%', '7_25%', '18.0%', '61.5%', '40_5%', '23-5%', '9.5%']
+  assert.deepEqual(signs(shares), ['12.5%', '23.5%', '725%', '18.0%', '61.5%', '405%', '23.5%', '9.5%'])
   // Some readers know the width of a word only roughly.
   const rough = table(['12.50', '3.99', '12_50', '8.25', '3:99', '7.10', '22,24250'])
   const texts = rightSigns(rough, false).map((o) => o.text)

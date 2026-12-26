@@ -124,7 +124,9 @@ function written(one, numbers, exact) {
   // “52,24250”: three digits follow a thousands sign, never five.
   const whole = groups.slice(1, -1).every((group) => group.length === 3)
   if (signs.length) return whole && last.length === 3 + decimals ? split() : null
-  return exact && hasRoom(one, alike) ? split() : null
+  // Percentages with one and with two decimals share a column, so “725%” can be 72.5% or 7.25%.
+  const share = /%/.test(one.before + one.after)
+  return exact && !share && hasRoom(one, alike) ? split() : null
 }
 
 // Gives numbers the signs that their column has. `words` have a text and a place in pixels. Only
