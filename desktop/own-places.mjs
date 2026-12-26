@@ -130,15 +130,83 @@ export function signOf(labels, label) {
 const small =
   /^(?:an?|and|are|at|be|by|can|do|for|from|has|have|her|his|i|in|is|it|its|me|my|no|not|of|off|on|or|our|out|please|save|so|that|the|their|them|then|there|this|to|was|we|with|you|your)$/
 const unspaced = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u
+const parts = (text) => (text.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((o) => !small.test(o))
+// "onion" and "onions" are the same thing.
+const more = (a, b) => a === b || (Math.min(a.length, b.length) > 3 && a.slice(0, -1) === b.slice(0, a.length - 1))
+const same = (a, b) => more(a, b) || more(b, a)
 export function mentions(goal, words, all) {
   if (typeof goal !== 'string' || unspaced.test(goal + words)) return
-  const parts = (text) => (text.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((o) => !small.test(o))
   const asked = parts(goal)
-  // "onion" and "onions" are the same thing.
-  const same = (a, b) => a === b || (Math.min(a.length, b.length) > 3 && a.slice(0, -1) === b.slice(0, a.length - 1))
-  const known = parts(words).map((word) => asked.some((o) => same(o, word) || same(word, o)))
+  const known = parts(words).map((word) => asked.some((o) => same(o, word)))
   return all ? !!known.length && !known.includes(false) : known.includes(true)
 }
+// The request without the words of the lines that have changed already.
+export const without = (goal, lines) =>
+  lines.length ? parts(goal).filter((word) => !lines.some((line) => parts(line).some((o) => same(o, word)))).join(' ') : goal
+
+// A small model likes to write a whole text once more to correct one line of it. What it forgets
+// would be lost. So this says which line it means: the one that differs, if the request names it.
+// Any other difference is a line that the model has forgotten, or that one of them has misread.
+const reads = (read, line) => {
+  const [a, b] = [letters(read), letters(line)]
+  return !!b && a.replace(/\D/g, '') === b.replace(/\D/g, '') && alike(a, b) <= 0.15
+}
+const sign = /^\s*(?:[^\p{L}\p{N}\s]|\d{1,3}[.)])\s+/u
+const bare = (text) => text.replace(sign, '')
+const written = (text) => text.split('\n').filter((line) => letters(line))
+// Whether one line can be the other one, corrected: at least one longer word stands in both.
+const related = (a, b) => parts(a).some((o) => parts(b).includes(o))
+// Whether a new line comes in the place of an old one, and is not just one more line or one that was not read.
+function instead(goal, row, line) {
+  if (!row || !(related(row.text, line) || mentions(goal, line))) return false
+  const alike = [0, -1].some((i) => parts(bare(row.text)).at(i) === parts(bare(line)).at(i))
+  return alike || !mentions(goal, line, true) || !!mentions(goal, row.text, true)
+}
+export function rewritten(labels, text, goal, begun) {
+  const lines = written(text)
+  const rows = labels.filter((o) => !o.aside && letters(o.text)).sort((a, b) => a.y - b.y)
+  const at = []
+  for (const line of lines) {
+    const above = at.findLast(Boolean)?.y ?? -1
+    // The number of a line in a list may be another one now, or have gone.
+    at.push(rows.find((o) => o.y > above && reads(bare(o.text), bare(line))))
+  }
+  const kept = at.filter(Boolean)
+  if (lines.length < 2 || !kept.length) return
+  const left = (o) => o.x - o.width / 2
+  const size = Math.max(...kept.map((o) => o.height)) * 8
+  const [from, to] = [kept[0].y - size, kept.at(-1).y + size]
+  const gone = rows.filter((o) => !at.includes(o) && o.y > from && o.y < to && Math.abs(left(o) - left(kept[0])) < 40)
+  // Of two lines with the same word the request rather means the one that it names in full.
+  const named = (words) => mentions(goal, words)
+  const out = gone.filter((o) => named(o.text))
+  const long = (o) => letters(o.text).length
+  const full = out.filter((o) => mentions(goal, o.text, true)).sort((a, b) => long(b) - long(a))
+  const target = full[0] ?? (out.length === 1 && !begun ? out[0] : undefined)
+  const news = lines.filter((_, i) => !at[i])
+  for (let i = 0; i <= kept.length; i++) {
+    const [above, below] = [kept[i - 1], kept[i]]
+    const fresh = lines.slice(above ? at.indexOf(above) + 1 : 0, below ? at.indexOf(below) : undefined)
+    const lost = gone.filter((o) => (!above || o.y > above.y) && (!below || o.y < below.y))
+    const other = !begun && !out.length && lost.length === 1 && fresh.some((o) => related(o, lost[0].text))
+    const row = lost.includes(target) ? target : other ? lost[0] : undefined
+    const one = fresh.length === 1 && news.length === 1 && lost.length === 1 && instead(goal, row, fresh[0])
+    if (row && (one || !news.length)) {
+      const words = fresh.length ? (row.text.match(sign)?.[0] ?? '') + bare(fresh[0]) : ''
+      return { name: 'change', old: row.text, new: words.trim(), x: row.x, y: row.y }
+    }
+    if (!out.length && !lost.length && fresh.length && fresh.every(named)) {
+      const [where, next] = above ? ['below', above] : ['above', below]
+      return { name: 'newLine', where, line: next.text, x: next.x, y: next.y, text: fresh.join('\n') }
+    }
+  }
+  // Without its dash or its number a line of a list is not the same line any more.
+  const unsigned = at.filter((o, i) => o && sign.test(o.text) && !sign.test(lines[i]))
+  return { lost: [...gone, ...unsigned].map((o) => o.text), named: rows.some((o) => named(o.text)) }
+}
+// Whether a text has nothing but words that are there already: then the rest would only go away.
+export const onlyOld = (labels, text) =>
+  written(text).every((line) => labels.some((o) => !o.aside && letters(o.text).includes(letters(line))))
 
 // Some words that stand next to each other in one row.
 export function findWords(labels, { old, x, y }) {

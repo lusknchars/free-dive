@@ -419,7 +419,7 @@ test('a whole text does not go away when one line of it has to', async () => {
     assert.equal(result.steps.replace(' · wait', ''), steps)
     assert.match(
       result.asked[1],
-      /Important: .* so nothing was (?:deleted\. To delete one line|written\. Use) .*change/,
+      /Important: .* so nothing was (?:deleted\. To delete one line|written\. (?:Use|These lines)) .*change/,
     )
     assert.match(result.asked[answers.length], /Important: .* so nothing was deleted/)
   }
@@ -854,4 +854,44 @@ test('a new line without a text is no way to delete one', async () => {
   const result = await edit(list, [add('eggs', 2, ''), change('eggs', '', 2)])
   assert.equal(result.text, 'Shopping list\nmilk\nbread')
   assert.match(result.asked[1], /Important: newLine needs the text of the new line\. To delete a line, use change/)
+})
+
+test('a text that is written once more only changes the line that the request means', async () => {
+  const whole = (text) => ({ name: 'write', what: 'text', ...row(2, 300), text, replace: true, enter: false })
+  const bring = 'Bring:\n- tent\n- lamp\n- guitar'
+  const goal = 'Delete the line with the guitar and save it'
+  for (const text of ['Bring:\n- tent\n- lamp', 'tent\nlamp', 'Bring:\n\ntent\n\nlamp', 'Bring:\n- lamp']) {
+    const less = await edit(bring, [whole(text)], { goal })
+    assert.deepEqual([less.saved, less.steps], ['Bring:\n- tent\n- lamp', 'drag · backspace · backspace · primary+s'])
+    assert.deepEqual(new Set(less.reviews.map(english)), new Set(['', 'Deletes “- guitar”.', 'Deletes the empty line.']))
+  }
+  const lunch = 'Team lunch on Friday\n12 people\nTable at 1 pm'
+  const more = { goal: 'We are 14 people now. Change that and save it' }
+  assert.equal((await edit(lunch, [whole(lunch.replace('12', '14'))], more)).text, lunch.replace('12', '14'))
+  const tea = await edit(list, [whole(list.replace('eggs', 'egs') + '\ntea')], { goal: 'Put tea on the list' })
+  assert.equal(tea.text, list + '\ntea')
+  const first = await edit(list, [whole('bananas\n' + list)], { goal: 'Put bananas at the top' })
+  assert.equal(first.text, 'bananas\n' + list)
+  // Two at once: the next look finds the second one.
+  const two = [whole('Bring:\n- tent'), whole('Bring:\n- tent')]
+  assert.equal((await edit(bring, two, { goal: 'Take the lamp and the guitar off the list' })).text, 'Bring:\n- tent')
+
+  // It forgets a line that nobody has named.
+  const lost = await edit(bring, [whole('Bring:\n- tent'), { name: 'wait' }], { goal: 'Make it nicer' })
+  assert.deepEqual([lost.text, lost.steps], [bring, 'wait'])
+  assert.match(lost.asked[1], /Important: write with replace true .* These lines would be lost: "- lamp", "- guitar"\. To correct/)
+})
+
+test('a line that is there already does not take the place of the whole text', async () => {
+  const one = { name: 'write', what: 'text', ...row(2, 300), text: 'guitar', replace: true, enter: false }
+  const bring = 'Bring:\n- tent\n- lamp\n- guitar'
+  const page = {}
+  const opened = (one) => (page.now = one)
+  await assert.rejects(edit(bring, [one, one, one], { goal: 'Delete the line with the guitar', opened }), /找不到要改的文字/)
+  assert.equal(page.now.text, bring)
+  // The person can want nothing else, and then the question says so.
+  const only = await edit(bring, [one, one], { goal: 'Only the guitar stays on the list' })
+  assert.equal(only.text, 'guitar')
+  assert.deepEqual(only.reviews.filter(Boolean).map(english), ['Replaces the whole text.'])
+  assert.deepEqual((await edit('Name', [{ ...one, ...row(0) }])).reviews.join(''), '')
 })

@@ -78,6 +78,8 @@ const translations = {
   '本机 AI 5 分钟内没有回答，这台电脑可能太慢': 'The free AI gave no answer for 5 minutes. This computer may be too slow for it.',
   '屏幕上找不到要改的文字，什么都没有改': 'I could not find that text on the screen, so I changed nothing.',
   '做完了，但屏幕上读不到结果，请检查': 'I did the steps, but I cannot see the result on the screen. Please check it.',
+  '它想重写整段文字，为避免丢字已停下':
+    'I stopped: the AI wanted to write the whole text again, and other lines could get lost.',
   '本机 AI 已停止，请重试': 'The free AI has stopped. Try again.',
   '本机 AI 没有回答，请重试': 'The free AI gave no answer. Try again.',
   '或使用自己的 AI 模型': 'Or use your own AI model',
@@ -398,6 +400,7 @@ const translations = {
   '这个按键可能会发送、删除或确认': 'This key can send, delete or confirm.',
   拖动可能会移动或删除内容: 'Dragging can move or delete something.',
   删除空行: 'Deletes the empty line.',
+  替换整段文字: 'Replaces the whole text.',
   '出现了密码框，已停止输入': 'A password field has appeared. Typing has stopped.',
   '请核对语音指令的点击位置。': 'Check the highlighted target against your spoken request.',
   '输入新的指令以调整…': 'Type to steer…',
