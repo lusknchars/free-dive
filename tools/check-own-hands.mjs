@@ -1214,8 +1214,10 @@ async function hands(program) {
   const one = await ownStart(program, join(work, 'own'))
   const { app, page, press, openCard, close } = one
   // What the app itself still says before it goes away.
-  await app.evaluate(({ app: me }) => {
+  await app.evaluate(({ app: me, crashReporter }) => {
     const { appendFileSync } = process.getBuiltinModule('fs')
+    me.setPath('crashDumps', process.env.FREEDIVE_LAB_DUMPS)
+    crashReporter.start({ uploadToServer: false })
     const note = (...all) => {
       try {
         appendFileSync(process.env.FREEDIVE_LAB_DEATH, `${Date.now()} ${all.map((o) => JSON.stringify(o)).join(' ')}\n`)
