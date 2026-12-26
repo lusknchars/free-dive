@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readBoxes, matchingLabels, mergeBoxes, resolveLabel, wordPlaces } from '../desktop/ocr.mjs'
+import { closerBoxes, matchingLabels, mergeBoxes, readBoxes, resolveLabel, wordPlaces } from '../desktop/ocr.mjs'
 import { screenRows, resolveTextActions, textPlan } from '../desktop/text-model.mjs'
 import { caution } from '../src/actions.mjs'
 
@@ -147,6 +147,20 @@ test('a second layout pass fills gaps without duplicating or merging existing ta
   const next = { ...first, y: 860 }
   const combined = mergeBoxes([first], [{ ...first, x: first.x + 3 }, next])
   assert.deepEqual(combined, [first, next])
+})
+
+test('a closer look adds what was missed, and never takes a longer word away', () => {
+  const box = (text, x, y = 474) => ({ text, x, y, width: text.length * 8, height: 14 })
+  const texts = (closer, first) => closerBoxes(closer, first).map((o) => o.text)
+  // Only a piece of the word: the first look was better.
+  assert.deepEqual(texts([box('e', 37, 476)], [box('leek', 35)]), ['leek'])
+  assert.deepEqual(texts([box('-', 6), box('ee', 37)], [box('- red leek', 40)]), ['- red leek'])
+  // A better reading of the same words, and one that takes two windows apart.
+  assert.deepEqual(texts([box('- tomatoes', 40)], [box('- tomat0es', 40)]), ['- tomatoes'])
+  assert.deepEqual(texts([box('tea', 30)], [box('a tea', 26)]), ['tea'])
+  assert.deepEqual(texts([box('- tea', 20), box('npm test', 88)], [box('- tea npm test', 56)]), ['- tea', 'npm test'])
+  // New rows.
+  assert.deepEqual(texts([box('- tea', 20, 500)], [box('- leek', 24)]), ['- tea', '- leek'])
 })
 
 test('a truncated response is never acted on and one bounded retry counts both requests', async () => {

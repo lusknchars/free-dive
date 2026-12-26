@@ -148,9 +148,28 @@ export function readBoxes(tsv) {
 // recovers labels that the sparse pass misses on solid-colour buttons.
 // Both passes read the very same cropped frame. Never mix observations.
 export function mergeBoxes(sparse, page) {
-  const overlaps = (a, b) =>
-    Math.abs(a.x - b.x) * 2 < a.width + b.width && Math.abs(a.y - b.y) * 2 < a.height + b.height
   return [...sparse, ...page.filter((b) => !sparse.some((a) => overlaps(a, b)))].slice(0, mostLabels)
+}
+
+const overlaps = (a, b) =>
+  Math.abs(a.x - b.x) * 2 < a.width + b.width && Math.abs(a.y - b.y) * 2 < a.height + b.height
+
+// A closer look finds what the first one has missed. But where it has read only a piece of the
+// words, such as the "e" of "leek", the first look was the better one.
+export function closerBoxes(closer, labels) {
+  const letters = (boxes) =>
+    boxes.map((box) => box.text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')).join('')
+  const pieces = new Set()
+  for (const label of labels) {
+    const over = closer.filter((box) => overlaps(box, label))
+    const whole = letters([label])
+    if (!whole || letters(over).length * 2 > whole.length) continue
+    for (const box of over) if (whole.includes(letters([box]))) pieces.add(box)
+  }
+  return mergeBoxes(
+    closer.filter((box) => !pieces.has(box)),
+    labels,
+  )
 }
 
 // `clear` is a better picture of the same screen, just for reading (sharp.mjs).

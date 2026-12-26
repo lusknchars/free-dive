@@ -32,12 +32,12 @@ import { createMenuCard } from './menu-card.mjs'
 import { AccessibilityTree, confirmControl, pickControl } from './accessibility.mjs'
 import { adoptLegacyEnv, adoptSettingsFile, defaultVisionSlot, loadConfig, modelMenu, registerShortcut, selectModel } from './config.mjs'
 import {
+  closerBoxes,
   confirmLabel,
   createOcrReader,
   findTesseract,
   labelsFor,
   matchingLabels,
-  mergeBoxes,
   readRows,
   resolveLabel,
 } from './ocr.mjs'
@@ -998,7 +998,7 @@ const host = {
         let labels = await everyWord.scan(frame, signal, config.ocrLang)
         if (closer) {
           second ??= otherReader(frame, signal, config.ocrLang).catch(() => [])
-          labels = mergeBoxes(await second, labels)
+          labels = closerBoxes(await second, labels)
         }
         // The Mac's reader misses short rows of small letters. Larger, it finds them.
         const again = !readers.own ? undefined : windowsOcr ? null : readers.strip
