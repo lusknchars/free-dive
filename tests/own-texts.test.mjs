@@ -1,7 +1,7 @@
 // The free AI in texts that are already there: nothing of them may get lost.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readBoxes } from '../desktop/ocr.mjs'
+import { readBoxes, wordPlaces } from '../desktop/ocr.mjs'
 import { hasMoved, judge, lineAt, spoiled } from '../desktop/own-check.mjs'
 import { findLine, findWords } from '../desktop/own-places.mjs'
 import { planOwn } from '../desktop/own-vision.mjs'
@@ -272,6 +272,17 @@ test('other words take the place of the old ones, and all the rest stays', async
   const blinks = (text) => read(text.replace('Anna,', 'Anna,|'))
   const letter = await edit('Dear Anna,\nthank you.', [change('Anna', 'Maria')], { platform: 'win32', words: blinks })
   assert.equal(letter.text, 'Dear Maria,\nthank you.')
+  // It is no letter either, if it is known to stand there. Then the word is not looked for elsewhere.
+  const packing = 'Socks box\n- tent\n- socks\n- book'
+  const looksLikeL = (at) => (text) => {
+    const labels = read(text.replace('- socks\n', '- socksL\n'))
+    for (const label of labels) if (/socksL/.test(label.text)) label.cursor = wordPlaces(label).at(-1).right + at
+    return labels
+  }
+  const known = await edit(packing, [change('socks', '', 2)], { platform: 'win32', words: looksLikeL(-10) })
+  assert.deepEqual([known.text, known.asked.length], ['Socks box\n- tent\n- book', 2])
+  const far = await edit(packing, [change('socks', '', 2)], { platform: 'win32', words: looksLikeL(-60) })
+  assert.match(far.asked[1], /"socks" can be in the line "Socks box" or in the line "- socksL"/)
   // A whole row goes away with its line, but not if something else stands next to it.
   assert.equal((await edit(list, [change('eggs', '', 2)])).text, 'Shopping list\nmilk\nbread')
   // The dash or the number of a line in a list goes too, but no other sign.

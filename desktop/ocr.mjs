@@ -450,7 +450,7 @@ const readBlock = (png, signal, language) =>
   Promise.all(['6', '11'].map((mode) => readTsv(png, signal, language, mode)))
 
 // The text cursor makes the word in front of it unreadable. It is the only thin stroke that begins
-// above all letters of its row, and it ends below those next to it.
+// above all letters of its row, and it ends below those next to it. Returns where it was.
 function withoutCursor(pixels, { width, height }, { left, right }, one, tall) {
   const isDark = (col, y) => pixels[(y * width + col) * 4] < 150
   const strokes = []
@@ -464,18 +464,19 @@ function withoutCursor(pixels, { width, height }, { left, right }, one, tall) {
         from = -1
       }
     }
-  for (const { left: from, right: to, top, bottom } of strokes) {
-    if (to - from > 3 * one) continue
+  return strokes.filter(({ left: from, right: to, top, bottom }) => {
+    if (to - from > 3 * one) return false
     const isFree = (y, far) => {
       for (let d = one; d < far; d++)
         if ((from - d >= left && isDark(from - d, y)) || (to - 1 + d < right && isDark(to - 1 + d, y))) return false
       return true
     }
     const edge = Array.from({ length: Math.max(1, Math.round(one * 0.75)) }, (_, k) => k)
-    if (!edge.every((k) => isFree(top + k, right - left) && isFree(bottom - 1 - k, tall * 1.5))) continue
+    if (!edge.every((k) => isFree(top + k, right - left) && isFree(bottom - 1 - k, tall * 1.5))) return false
     for (let y = Math.max(0, top - one); y < Math.min(height, bottom + one); y++)
       pixels.fill(255, (y * width + Math.max(0, from - 1)) * 4, (y * width + Math.min(width, to + 1)) * 4)
-  }
+    return true
+  })
 }
 
 // Readers like to miss the dash in front of a line of a list. It is a short stroke at half the
@@ -638,9 +639,18 @@ export async function readRows(frame, near, labels, signal, language, nativeImag
     return { one: zoom, top: middle - half, bottom: middle + half, across: part.size.width / 1000 }
   }
   const { tall } = tallOf(labels, part.size, inPart)
-  if (tall) withoutCursor(pixels, part.size, area, zoom, tall)
+  const cursors = tall ? withoutCursor(pixels, part.size, area, zoom, tall) : []
   const lines = (all) => withDashes(joinRows(all, { width, height }), pixels, part.size, inPart)
-  if (!read) return lines(labels)
+  if (!read) {
+    // The system has read the text cursor, too, and can have taken it for a letter.
+    const all = lines(labels)
+    for (const label of all) {
+      const { top, bottom, across } = inPart(label)
+      const own = cursors.find((o) => o.top + o.bottom > top * 2 && o.top + o.bottom < bottom * 2)
+      label.cursor = own && own.left / across
+    }
+    return all
+  }
   const tables = await read(nativeImage.createFromBitmap(pixels, part.size).toPNG(), signal, language)
   signal.throwIfAborted()
   // The edge of this part can cut through a row. Then its letters are not readable.

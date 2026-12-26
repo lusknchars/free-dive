@@ -344,6 +344,9 @@ test('the text cursor does not disturb the reading', async () => {
   const at = (x, y) => pixels[(Math.floor((y - crop.y + 0.5) * zoom) * bitmap.width + Math.floor((x + 0.5) * zoom)) * 4]
   assert.deepEqual([at(134, 500), at(134, 515), at(134, 521)], [255, 255, 255])
   assert.ok(at(128, 510) < 60 && at(124, 530) < 60 && at(124, 540) < 60, [at(128, 510), at(124, 530), at(124, 540)].join())
+  // Where the system has read the whole screen already, the row only gets to know its place.
+  const known = await readRows('', { x: 116, y: 510 }, read, signal, 'eng', images, null)
+  assert.deepEqual(known.map(({ cursor }) => cursor), [134, undefined])
 })
 
 test('rows of a window far below the text are marked, too', async () => {

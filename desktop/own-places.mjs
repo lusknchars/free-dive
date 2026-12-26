@@ -278,6 +278,15 @@ export function findApart(labels, a) {
   return found
 }
 
+// The text cursor right behind a word looks like one more letter, as in "socksl".
+function hasCursor({ cursor }, { text, left, right }, word) {
+  const [all, own] = [text.toLowerCase(), word.toLowerCase()]
+  const at = cursor > 0 ? all.indexOf(own) : -1
+  if (at < 0 || !/^[ijlt1]$/.test(all.slice(0, at) + all.slice(at + own.length))) return false
+  // The reader makes the place of such a letter wider than the cursor is.
+  return Math.abs((at ? left : right) - cursor) < ((right - left) / text.length) * 1.5
+}
+
 // Some words that stand next to each other in one row.
 export function findWords(labels, { old, x, y }) {
   const want = old.trim().split(/\s+/)
@@ -304,8 +313,9 @@ export function findWords(labels, { old, x, y }) {
     return words.flatMap((first, i) => {
       const run = words.slice(i, i + want.length)
       if (run.length < want.length) return torn(first, i)
-      const same = run.every((o, k) => sameWord(o.text, want[k]))
-      const score = same ? alike(run.map((o) => letters(o.text)).join(' '), name) : 1
+      const read = run.map((o, k) => (hasCursor(label, o, want[k]) ? want[k] : o.text))
+      const same = read.every((text, k) => sameWord(text, want[k]))
+      const score = same ? alike(read.map(letters).join(' '), name) : 1
       const middle = (first.left + run.at(-1).right) / 2
       const here = {
         score,
