@@ -679,6 +679,7 @@ const host = {
       initialFocus: initialFocus === undefined ? focusToken() : initialFocus,
       focus: focusToken,
       baseline,
+      away: () => !!control?.panelFocused(),
       evidence: (sample) => sample === frame ? baseline : targets.describeFrame(sample),
       read: (signal) => recentImage(signal, compact, performance.now()),
     })
@@ -736,6 +737,11 @@ const host = {
   clearPreview() {
     mark({ name: 'clearPreview' })
   },
+  // After a click on Approve the keyboard is with FreeDive, and selected words or an active field
+  // look different then. So the app gets it back before the look, not only before the next input.
+  async giveBack(signal) {
+    await control?.restore(signal).catch(() => {})
+  },
   async recheck(before, a, signal, compact, asked = false) {
     mark({ name: 'clearPreview' })
     // Approval may have been open for minutes. Clear the overlay, acquire
@@ -743,6 +749,7 @@ const host = {
     // Do not start a new video stream underneath the approval marker.
     // A cached compositor frame may still contain our own overlay.
     session.update('thinking', '正在核对目标…', { checkingTarget: true })
+    await host.giveBack(signal)
     // A person's yes to this step counts for a place with nothing on it too.
     const seen = { blank: asked }
     // Together they last longer than a blinking text cursor stays away.

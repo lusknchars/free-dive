@@ -12,6 +12,7 @@ import {
   staysInWindow,
   TargetMoved,
   visibleOnly,
+  repeatedStep,
 } from './actions.mjs'
 import { PlanningTurn, StalePlan, untilAbort } from './planning-turn.mjs'
 import { Activity } from './activity.mjs'
@@ -128,10 +129,14 @@ function claimedAction(goal, answer) {
   )
 }
 
+// A long page takes many turns of the wheel. As long as it moves, the next one is no repetition.
+const hasMoved = ({ before, frame }) => before != null && frame != null && before !== frame
+
 function checkModelStep(task, a, config) {
   if (a.name === 'done') {
     const acted = task.history.some(isInput)
-    if (acted && (task.before == null || task.frame == null || task.before === task.frame))
+    // The answer to a question comes from the screen, also when the last step has changed nothing.
+    if (acted && !a[because] && (task.before == null || task.frame == null || task.before === task.frame))
       throw Error('未观察到界面变化，无法确认操作结果，请检查屏幕')
     if (
       config.desktop &&
@@ -145,9 +150,9 @@ function checkModelStep(task, a, config) {
   // What FreeDive does by itself to correct a step may look the same several times. It has its own limits.
   if (a[because]) return
   const last = task.history.slice(-2)
-  const repeated =
-    !clicks.has(a.name) && last.length === 2 && last.every((old) => describe(old) === describe(a))
-  if (repeated || repeatedInput(task.history, a)) throw Error('检测到连续重复的动作，请接管或换个说法')
+  const same = last.length === 2 && last.every((old) => describe(old) === describe(a))
+  const goesOn = a.name === 'scroll' && hasMoved(task)
+  if ((same && !clicks.has(a.name) && !goesOn) || repeatedInput(task.history, a)) throw Error(repeatedStep)
 }
 
 // Undefined means no desktop guard. A null token is a real observation
@@ -180,16 +185,20 @@ function modelBatch(batch, adaptive, before, frame) {
   // An input must be observed before a completion claim can be trusted.
   if (batch.at(-1)?.name === 'done' && batch.some(isInput)) batch.pop()
   const next = adaptive ? oneInteraction(batch) : batch
-  if (adaptive && before != null && (frame == null || frame === before) && next.some(isInput))
+  // The free AI may try another place after a click that has hit nothing. It says so in its reason.
+  const input = next.find(isInput)
+  if (adaptive && before != null && (frame == null || frame === before) && input && !input[because])
     throw Error('未观察到界面变化，无法确认操作结果，请检查屏幕')
   return next
 }
 
 function batchSignature(task) {
-  const signature = JSON.stringify(task.pending.map((a) => [describe(a), a[ocrTarget]]))
+  const steps = task.pending.map((a) => [describe(a), a[ocrTarget]])
+  const onlyScrolls = task.pending.every((a) => a.name === 'scroll' || !isInput(a))
+  const signature = JSON.stringify(onlyScrolls && hasMoved(task) ? [...steps, task.frame] : steps)
   const twice = task.previousBatch === signature && !task.pending.some((a) => a[because])
   if (twice && (task.repeatedBatch || task.pending.some((a) => a.name === 'type')))
-    throw Error('检测到连续重复的动作，请接管或换个说法')
+    throw Error(repeatedStep)
   return signature
 }
 
@@ -263,7 +272,9 @@ async function modelPlan(host, task, config, memory, signal, inputHeld) {
         underWay = true
       },
       canVerifyGoal: () => before != null && frame != null && frame !== before,
-      assertNextStep: (next) => checkModelStep({ goal, revisions, history, before, frame }, next, config),
+      // `first` are the steps of the same plan that come before it.
+      assertNextStep: (next, first = []) =>
+        checkModelStep({ goal, revisions, history: [...history, ...first], before, frame }, next, config),
       observe: ({ hash }) => {
         frame = hash
       },
@@ -927,6 +938,7 @@ export class Session {
           const nativeCheck = (cfg.fastDecision && isInput(a)) ||
             (review && task.evidence && clicks.has(a.name) && this.host.recheck)
           if (!nativeCheck && task.turn.watcher && (review || suffix || crossCheck)) {
+            if (question) await untilAbort(this.host.giveBack?.(signal), signal)
             if (task.turn.preview) {
               this.host.clearPreview?.()
               await delay(40, signal)

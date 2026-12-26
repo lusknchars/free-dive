@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readBoxes, wordPlaces } from '../desktop/ocr.mjs'
-import { judge, lineAt, movedBy, spoiled } from '../desktop/own-check.mjs'
+import { goneToo, judge, lineAt, movedBy, spoiled } from '../desktop/own-check.mjs'
 import { findLine, findWords } from '../desktop/own-places.mjs'
 import { planOwn } from '../desktop/own-vision.mjs'
 import { because } from '../src/actions.mjs'
@@ -1084,6 +1084,37 @@ test('new words that went into another line are taken back', async () => {
     }
 })
 
+test('what an undo has taken back, too, is done again', async () => {
+  const text = 'To bring\n- red scarf\n- candles\n- leek\n- yogurt\n- paper cups'
+  const missed = (row) => {
+    let count = 0
+    return ({ y }) => y === 110 + 40 * row && !count++
+  }
+  const [gone, line] = [change('- leek', '', 3), add('- paper cups', 4, '- eggs')]
+  const want = text.replace('- leek\n', '')
+  const leek = { goal: 'Take the leek off the list, put eggs at the end and save it' }
+  for (const undoes of ['step', 'word', 'all', 'once']) {
+    // The click for the new line does not work. So it stands where the other line was, and in some
+    // editors the undo for it brings that line back.
+    const isBack = /all|once/.test(undoes)
+    const page = await edit(text, isBack ? [gone, line, gone, line] : [gone, line, line], { ...leek, undoes, misses: missed(4) })
+    assert.deepEqual([page.text, page.saved], [want + '\n- eggs', want + '\n- eggs'], undoes)
+    assert.equal(/The step before it is gone, too, .+: you had deleted "- leek"/.test(page.asked[2]), isBack, undoes)
+    // A model that does not listen hears it again before anything is saved.
+    if (!isBack) continue
+    const late = await edit(text, [gone, line, line, said, gone], { ...leek, undoes, misses: missed(4) })
+    assert.deepEqual([late.text, late.saved], [want + '\n- eggs', want + '\n- eggs'], undoes)
+    assert.match(late.asked[4], /Important: "- leek" is still on the picture, so that change has not worked/, undoes)
+  }
+  // One undo can take back even more: here two lines that were typed one after the other.
+  const [eggs, soap, lamp] = [add('- paper cups', 5, '- eggs'), add('- eggs', 6, '- soap'), add('- red scarf', 1, '- lamp', 'above')]
+  const more = { goal: 'Add eggs and soap at the end and a lamp at the top of the list', lists: true, undoes: 'all' }
+  const answers = [eggs, soap, lamp, { ...soap, line: '- paper cups' }, lamp, said, { ...eggs, line: '- soap' }]
+  const page = await edit(text, answers, { ...more, misses: missed(1) })
+  assert.equal(page.text, text.replace('- red', '- lamp\n- red') + '\n- soap\n- eggs')
+  assert.match(page.asked[6], /Important: One of your steps is gone again: you had added "- eggs" below the line "- paper cups"/)
+})
+
 test('as long as new words are in another line, nothing is done or saved', async () => {
   const text = 'To do today\n- salt\n- green radish'
   const line = add('- green radish', 2, '- red onions')
@@ -1338,8 +1369,14 @@ test('two words can change their places, and nothing is lost half way', async ()
   // The model says that it is done, but one of the two is nowhere any more.
   const half = await edit(text, [first, said, second], swap)
   assert.equal(half.text, right)
-  assert.match(half.asked[2], /Important: "tea" has left its place, and now it is nowhere in the text\./)
+  const other = /Important: "milk" is there twice now\. To swap it with "tea", change the other one, too: use change with old "milk", new "tea", x 120, y 190\./
+  assert.match(half.asked[1], other)
+  assert.match(half.asked[2], /Important: You are not done yet\. "milk" is there twice now\. To swap it with "tea"/)
   await assert.rejects(edit(text, [first, said, said], swap), /请检查/)
+  const words = 'Green tea\nWarm milk'
+  const nowhere = await edit(words, [change('tea', 'milk'), said, change('milk', 'tea', 1)], swap)
+  assert.equal(nowhere.text, 'Green milk\nWarm tea')
+  assert.match(nowhere.asked[2], /Important: "tea" has left its place, and now it is nowhere in the text\./)
   // A line that moves goes away first.
   const move = { goal: 'Move the bread to the top' }
   const away = change('bread', '', 3)
@@ -1352,6 +1389,128 @@ test('two words can change their places, and nothing is lost half way', async ()
   const time = 'Team\nMeeting at 2 pm\nLunch'
   const later = await edit(time, [change('2 pm', '3 pm', 1)], { goal: 'Move the meeting from 2 pm to 3 pm' })
   assert.deepEqual([later.text, later.asked.length], [time.replace('2 pm', '3 pm'), 2])
+})
+
+test('a line that moves ends up at one place only', async () => {
+  const text = 'Buy\ntea\nmilk\nbread'
+  const move = { goal: 'Move the bread to the top of the list' }
+  const [there, itself] = [add('tea', 1, 'bread', 'above'), add('bread', 3, 'bread', 'above')]
+  const right = 'Buy\nbread\ntea\nmilk'
+  // The model names the line itself for its new place. Then it stops half way, or points to the new place.
+  for (const answers of [
+    [itself, there, change('bread', '', 4)],
+    [there, said, change('bread', '', 4)],
+    [there, change('bread', '', 1)],
+  ])
+    assert.equal((await edit(text, [...answers, said], move)).text, right)
+  const { asked } = await edit(text, [itself, there, said, change('bread', '', 4)], move)
+  assert.match(asked[1], /Important: "bread" is that line itself, so it needs another line for its new place\./)
+  assert.match(asked[2], /Important: "bread" is there twice now\. To move it, also take it out at its old place: use change/)
+  assert.match(asked[3], /Important: You are not done yet\. "bread" is there twice now\./)
+  await assert.rejects(edit(text, [there, said, said], move), /请检查/)
+  // Another request can want the same line twice, so the model is only asked once.
+  const twice = await edit(text, [add('bread', 3, 'tea'), said, said], { goal: 'Write tea at the end' })
+  assert.deepEqual([twice.text, twice.asked.length], [text + '\ntea', 3])
+  assert.match(twice.asked[2], /"tea" is there twice now\. If it should be there only once, .* If both belong there, use done again\./)
+})
+
+test('one more line for a list goes to its end, if nobody has said where', async () => {
+  const inside = [add('milk', 1, 'coffee'), said]
+  const more = { goal: 'Add coffee to the list' }
+  const end = await edit(list, [inside[0], add('bread', 3, 'coffee', 'end')], more)
+  assert.equal(end.text, list + '\ncoffee')
+  assert.match(end.asked[1], /Important: "coffee" would stand inside that text, next to "milk", and the request does not name/)
+  const middle = list.replace('milk', 'milk\ncoffee')
+  // The same answer once more counts.
+  assert.equal((await edit(list, [inside[0], ...inside], more)).text, middle)
+  for (const goal of ['Add coffee after the milk', 'Put coffee in the middle', 'Add coffee and milk', 'Make it nicer']) {
+    const { text, asked } = await edit(list, [...inside], { goal })
+    assert.deepEqual([text, asked.length], [middle, 2], goal)
+  }
+  const mail = 'Hi Ben,\nsee you on Friday.\nBest, Ann'
+  const cake = add('see you on Friday.', 1, 'I bring the cake.')
+  const letter = await edit(mail, [cake, said], { goal: 'Add that I bring the cake' })
+  assert.deepEqual([letter.text, letter.asked.length], [mail.replace('day.', 'day.\nI bring the cake.'), 2])
+  // Two for the end of the same list keep their order.
+  const two = await edit(list, [add('bread', 3, 'tea'), add('bread', 3, 'rice')], { goal: 'Add tea and rice to the list' })
+  assert.equal(two.text, list + '\ntea\nrice')
+})
+
+test('“done” does not count right after a question about something else', async () => {
+  const more = { goal: 'Add coffee to the list' }
+  // The question was about the place, and nothing has been done yet.
+  const { text, asked } = await edit(list, [add('milk', 1, 'coffee'), said, add('bread', 3, 'coffee', 'end')], more)
+  assert.equal(text, list + '\ncoffee')
+  assert.match(asked[2], /Important: No step has changed anything yet/)
+})
+
+test('a step that has worked and comes again after another question does not end the plan', async () => {
+  const coffee = add('bread', 3, 'coffee', 'end')
+  const into = { name: 'write', ...row(1, 130), text: 'coffee', enter: false }
+  const tea = add('coffee', 4, 'tea', 'end')
+  const { text, asked } = await edit(list, [coffee, into, coffee, tea, said], { goal: 'Put coffee and tea there' })
+  assert.equal(text, list + '\ncoffee\ntea')
+  assert.match(asked[3], /Important: you have already .*That has worked, so do not do it again/)
+  // Whoever repeats it once more does not know what is left.
+  await assert.rejects(
+    edit(list, [coffee, into, coffee, coffee], { goal: 'Put coffee and tea there' }),
+    /屏幕上读不到结果/,
+  )
+})
+
+test('one more line for a list does not take the place of a line like it', async () => {
+  const milk = 'Shopping\n- milk\n- eggs\n- bread'
+  const goal = 'Add oat milk to the list'
+  const turn = change('- milk', '- oat milk', 1)
+  const end = await edit(milk, [turn, add('- bread', 3, 'oat milk', 'end'), said], { goal })
+  assert.equal(end.text, milk + '\n- oat milk')
+  assert.match(end.asked[1], /turn "- milk" into "- oat milk", and the request asks for one more line/)
+  // The same answer once more counts, and so does a request that means it.
+  assert.equal((await edit(milk, [turn, turn, said], { goal })).text, milk.replace('milk', 'oat milk'))
+  const { text, asked } = await edit(milk, [turn, said], { goal: 'Make the milk on the list oat milk' })
+  assert.deepEqual([text, asked.length], [milk.replace('milk', 'oat milk'), 2])
+  // The whole text once more, without the old line: the model hears what would be lost.
+  const all = { name: 'write', ...row(2), text: milk.replace('milk', 'oat milk'), replace: true }
+  const whole = await edit(milk, [all, add('- bread', 3, 'oat milk', 'end'), said], { goal })
+  assert.equal(whole.text, milk + '\n- oat milk')
+  assert.match(whole.asked[1], /"- milk"/)
+})
+
+test('only rows of the text can be lost: no title of the window and no thin line', () => {
+  const page = (title, rows) => read([' '.repeat(40) + title, '', '', ...rows].join('\n'))
+  const rows = ['Shopping', '- milk', '- eggs', '- bread']
+  const before = page('two.txt - Mousepad', rows)
+  const { y } = before.find((o) => o.text === '- eggs')
+  const gone = (title, rows) => goneToo({ before, y }, Array(2).fill(page(title, rows)))
+  assert.equal(gone('', rows), undefined)
+  assert.equal(gone('', ['Shopping', '', '- eggs', '- bread']), '- milk')
+  // The line below a menu bar was read as letters once.
+  const was = read(['File Edit View', 'ae', ...rows].join('\n'))
+  Object.assign(was[1], { height: 4 })
+  const did = change('- milk', '', 3)
+  did.found = findWords(was, did)
+  const label = was.find((o) => o.text === '- milk')
+  const now = read(['File Edit View', '', 'Shopping', '- eggs', '- bread'].join('\n'))
+  assert.match(judge({ did, typed: [], before: was, label, system: 'linux' }, now).now ?? '', /it is gone/)
+})
+
+test('a deleted line is gone, also when the rows below it were not read before', async () => {
+  const text = '- bread\n- lamp\n- hall\n- tent'
+  const words = (now) => read(now).filter((o) => now !== text || o.y < 130 || o.y > 210)
+  const { text: left, steps } = await edit(text, [change('bread', '')], { words, goal: 'Take the bread off the list' })
+  assert.deepEqual([left, steps], [text.replace('- bread\n', ''), 'drag · backspace · delete'])
+})
+
+test('a line that only had to go away is not written again', async () => {
+  const todo = 'To do\n- book the train\n- call mom'
+  const off = { goal: 'The train is booked. Take it off the list' }
+  const [away, back] = [change('book the train', '', 1), add('call mom', 1, 'The train is booked')]
+  const gone = await edit(todo, [away, back, said], off)
+  assert.equal(gone.text, 'To do\n- call mom')
+  assert.match(gone.asked[2], /The request does not say that "The train is booked" has to be written there\./)
+  // The model insists on it, and then takes its own line out again.
+  const undone = await edit(todo, [away, back, back, change('The train is booked', '', 2), said], off)
+  assert.deepEqual([undone.text, undone.asked.length], ['To do\n- call mom', 5])
 })
 
 test('a new line without a text is no way to delete one', async () => {
@@ -1384,6 +1543,14 @@ test('a text that is written once more only changes the line that the request me
   const lost = await edit(bring, [whole('Bring:\n- tent'), { name: 'wait' }], { goal: 'Make it nicer' })
   assert.deepEqual([lost.text, lost.steps], [bring, 'wait'])
   assert.match(lost.asked[1], /Important: write with replace true .* These lines would be lost: "- lamp", "- guitar"\. To correct/)
+})
+
+test('the number of a line does not have to be in the request', async () => {
+  const before = 'jam:\n1. tea\n2. jam rolls\n3. rice'
+  // The model has forgotten the heading, too. The request names the other line in full.
+  const all = { name: 'write', ...row(2), text: '1. tea\n2. rice', replace: true }
+  const { text } = await edit(before, [all, said], { goal: 'Take the jam rolls off the list' })
+  assert.equal(text, 'jam:\n1. tea\n3. rice')
 })
 
 test('a line that is there already does not take the place of the whole text', async () => {

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { delay } from '../src/actions.mjs'
 import { frameLayout, largest } from '../src/viewport.mjs'
 
@@ -30,6 +31,32 @@ function panelPixel(bytes, width, height, i) {
   return count >= 6
 }
 
+// Where FreeDive has painted over its own panel in its last pictures. Many web pages have
+// areas in nearly the same grey, and a click there would be refused every time. So the
+// colour only counts for a picture that is not known here. The picture itself is not kept.
+const painted = new Map()
+const digest = (frame) => (typeof frame === 'string' ? createHash('sha1').update(frame).digest('base64') : undefined)
+function remember(frame, { width, height, masks }) {
+  painted.set(digest(frame), { width, height, masks })
+  if (painted.size > 24) painted.delete(painted.keys().next().value)
+}
+
+// At the edge of the panel the smaller picture mixes both, so one more pixel around it.
+function isBehind({ masks, ...size }, width, height) {
+  const [sx, sy] = [width / size.width, height / size.height]
+  const areas = masks.map(([left, top, w, h]) => ({
+    left: Math.floor(left * sx) - 1,
+    right: Math.ceil((left + w) * sx) + 1,
+    top: Math.floor(top * sy) - 1,
+    bottom: Math.ceil((top + h) * sy) + 1,
+  }))
+  return (i) => {
+    const x = i % width
+    const y = (i - x) / width
+    return areas.some((o) => x >= o.left && x < o.right && y >= o.top && y < o.bottom)
+  }
+}
+
 export function visualEvidence(nativeImage, frame) {
   try {
     const source = nativeImage.createFromDataURL(frame)
@@ -44,12 +71,14 @@ export function visualEvidence(nativeImage, frame) {
     const small = scale < 1 ? source.resize({ width, height, quality: 'good' }) : source
     const bytes = small.toBitmap({ scaleFactor: 1 })
     if (bytes.length !== width * height * 4) return null
+    const known = painted.get(digest(frame))
+    const isHidden = known ? isBehind(known, width, height) : (i) => panelPixel(bytes, width, height, i)
     const colors = new Uint16Array(width * height)
     for (let i = 0; i < colors.length; i++) {
       const b = bytes[i * 4],
         g = bytes[i * 4 + 1],
         r = bytes[i * 4 + 2]
-      colors[i] = panelPixel(bytes, width, height, i) ? masked : ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3)
+      colors[i] = isHidden(i) ? masked : ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3)
     }
     const evidence = Object.freeze({ width, height, sourceWidth: size.width, sourceHeight: size.height })
     features.set(evidence, colors)
@@ -90,6 +119,41 @@ function targetArea({ width, height }, action) {
   }
 }
 
+// A text cursor blinks, and it is away while another window has the keyboard. That is one thin
+// upright line, or two when it has gone to another place. It says nothing about the target.
+// `changed` has the rows that look different for each column of the target's area.
+function isCursor(changed, a, b, { width, height }) {
+  const isOther = (x, y) => y >= 0 && y < height && distance(a[y * width + x], b[y * width + x]) >= 24
+  const pieces = []
+  for (const x of [...changed.keys()].sort((one, other) => one - other)) {
+    if (pieces.at(-1)?.right === x - 1) pieces.at(-1).right = x
+    else pieces.push({ left: x, right: x })
+  }
+  return pieces.length < 3 && pieces.every(({ left, right }) => {
+    if (!left || right > width - 2) return false
+    const columns = Array.from({ length: right - left + 1 }, (_, i) => left + i)
+    const rows = new Set(columns.flatMap((x) => changed.get(x)))
+    // The area ends where a line can go on: the side of a frame is far longer.
+    let [top, bottom] = [Math.min(...rows), Math.max(...rows)]
+    while (columns.some((x) => isOther(x, top - 1))) rows.add(--top)
+    while (columns.some((x) => isOther(x, bottom + 1))) rows.add(++bottom)
+    // One solid piece, and at its ends the page goes on at both sides, also right behind a tall
+    // letter. A button that has moved or grown a little has the page at one side only.
+    const standsIn = (points) =>
+      [...rows].filter((y) =>
+        columns.some((x) =>
+          [left - 1, right + 1].every((beside) => distance(points[y * width + x], points[y * width + beside]) >= 24),
+        ),
+      ).length >= Math.max(2, rows.size / 5)
+    return (
+      rows.size === bottom - top + 1 &&
+      rows.size >= Math.max(4, columns.length * 3) &&
+      rows.size < height * 0.08 &&
+      (standsIn(a) || standsIn(b))
+    )
+  })
+}
+
 // Reject blank or obscured targets even when both frames are identical.
 // This is a local stability check, not a replacement for OCR or approval.
 // `blank` is for a place that a person has just said yes to: the empty page of
@@ -102,15 +166,17 @@ export function inspectTarget(before, after, click, { blank = false } = {}) {
     b = features.get(after)
   let horizontal = 0,
     vertical = 0
+  const changed = new Map()
   for (let y = area.top; y <= area.bottom; y++) {
     for (let x = area.left; x <= area.right; x++) {
       const i = y * before.width + x
-      if (a[i] === masked || b[i] === masked || distance(a[i], b[i]) >= 24) return false
+      if (a[i] === masked || b[i] === masked) return false
+      if (distance(a[i], b[i]) >= 24) changed.set(x, [...(changed.get(x) ?? []), y])
       if (x > area.left && distance(a[i], a[i - 1]) >= 48) horizontal++
       if (y > area.top && distance(a[i], a[i - before.width]) >= 48) vertical++
     }
   }
-  return blank || (horizontal >= 4 && vertical >= 4)
+  return isCursor(changed, a, b, before) && (blank || (horizontal >= 4 && vertical >= 4))
 }
 
 // How much of the screen's height looks different now, in thousandths. A row counts
@@ -332,12 +398,13 @@ export const asShown = (frame) => latest.find((o) => o.frame === frame)?.whole()
 // One-shot capture keeps the pointer out of the OCR input on X11. Only the
 // primary display can be selected, even if an OS changes the source order.
 export async function snapshot(platform, control, panel, region, signal, compact = false) {
-  const [{ pixels, width, height, whole }] = await whileResting(panel, signal, () =>
+  const [{ pixels, width, height, masks, whole }] = await whileResting(panel, signal, () =>
     cutOut(platform, control, panel, [region], signal),
   )
   const scoped = platform.nativeImage.createFromBitmap(pixels, { width, height })
   const frame = 'data:image/jpeg;base64,' + scoped.toJPEG(compact ? 78 : 90).toString('base64')
   keep(frame, whole)
+  remember(frame, { width, height, masks })
   return frame
 }
 

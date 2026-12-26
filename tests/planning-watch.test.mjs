@@ -221,6 +221,114 @@ test('a focus switch before or during capture pauses the turn without inspecting
   }
 })
 
+test('a click on Approve takes the keyboard away for a moment only, and that does not end the plan', async () => {
+  for (const early of [false, true])
+    for (const [gone, ends] of [
+      [120, []],
+      [900, ['focus']],
+    ]) {
+      const events = []
+      let until = early ? performance.now() + gone : 0
+      let reads = 0
+      const looked = []
+      const watcher = watchPlanning({
+        ...stable,
+        focus: () => (performance.now() < until ? null : 'window'),
+        invalidate: (r) => events.push(r),
+        async read() {
+          if (!early && !reads) until = performance.now() + gone
+          return { ...base, number: ++reads }
+        },
+        evidence(frame) {
+          looked.push(frame.number)
+          return frame
+        },
+      })
+      await watcher.check()
+      watcher.stop()
+      assert.deepEqual(events, ends)
+      // A picture from that moment is not looked at.
+      assert.deepEqual(looked, ends.length ? [] : [early ? 1 : 2])
+    }
+})
+
+test('selected words that change their colour while the pill has the keyboard do not end the plan', async () => {
+  // The whole text is selected. When the pill gets the keyboard, all of it looks different.
+  const grey = picture('modal')
+  const events = []
+  let isAway = false
+  let looks = 0
+  let next = () => base
+  const watcher = watchPlanning({
+    ...stable,
+    away: () => isAway,
+    read: async () => (looks++, next()),
+    invalidate: (r) => events.push(r),
+  })
+  await sleep(40)
+  assert(looks > 0)
+  // A menu that closes, or a window that is drawn again, looks different for a moment.
+  looks = 0
+  next = () => (looks < 3 ? grey : base)
+  await sleep(60)
+  assert.deepEqual([looks > 3, events], [true, []])
+  // Somebody reads the question, with the pill in front.
+  ;[isAway, next] = [true, () => grey]
+  await sleep(15)
+  looks = 0
+  await sleep(80)
+  assert.deepEqual([looks, events], [0, []])
+  // After the yes the window gets the keyboard back, and its words get their colour a moment later.
+  isAway = false
+  next = () => (looks > 1 ? base : grey)
+  await watcher.check()
+  assert.deepEqual(events, [])
+  // What stays different has changed.
+  next = () => grey
+  await watcher.check()
+  assert.deepEqual(events, ['body'])
+})
+
+test('after a yes the window gets the keyboard back before the screen is compared', async () => {
+  const grey = picture('modal')
+  const steps = []
+  let isFront = true
+  let plans = 0
+  const session = new Session(
+    {
+      focusToken: stable.focus,
+      watchPlanning: (options) =>
+        watchPlanning({
+          ...stable,
+          ...options,
+          away: () => !isFront,
+          baseline: base,
+          read: async () => (isFront ? base : grey),
+        }),
+      async plan(task) {
+        task.watchFrame('screen')
+        return ++plans > 1 ? [{ name: 'done', text: 'Done' }] : [{ name: 'key', key: 'primary+b' }]
+      },
+      giveBack: async () => {
+        await sleep(20)
+        isFront = true
+        steps.push('back')
+      },
+      perform: (a) => void steps.push(a.key),
+    },
+    () => {},
+  )
+  session.config = { ...defaults, desktop: true, mode: 'vision', quick: false }
+  const job = session.submit('Make the text bold')
+  while (session.state.phase !== 'review') await sleep(5)
+  // The click on Approve.
+  isFront = false
+  await sleep(40)
+  session.review(session.state.id, true)
+  await job
+  assert.deepEqual([steps, plans], [['back', 'primary+b'], 2])
+})
+
 test('a desktop mark cannot revoke its own stream, but a changed body or a subsequent click still can', async () => {
   for (const reason of ['target', 'body']) {
     const turn = new PlanningTurn(new AbortController().signal)

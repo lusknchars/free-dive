@@ -66,6 +66,7 @@ const sources = {
     'native-route.mjs',
     'own-ai.mjs',
     'own-check.mjs',
+    'own-clicks.mjs',
     'own-model.mjs',
     'own-places.mjs',
     'own-runner.mjs',

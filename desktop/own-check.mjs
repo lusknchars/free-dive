@@ -27,8 +27,12 @@ function rowOf(labels, label) {
 const isSign = (text) => isDash(text) || /^\p{L}[.)]$/u.test(text)
 
 // The rows that begin at the same place as this one, from top to bottom.
-const rowsOf = (labels, { left, sign }) =>
-  allRows(labels).filter((o) => [left, sign?.left].some((x) => beside(o.left, x) || beside(o.sign?.left, x)))
+const rowsOf = (labels, line) =>
+  allRows(labels).filter(
+    (o) => !isFlat(o, line) && [line.left, line.sign?.left].some((x) => beside(o.left, x) || beside(o.sign?.left, x)),
+  )
+// The thin line below a menu bar can be read as letters, too: they are far too low for a row of the text.
+const isFlat = (o, { height }) => o.height < height * 0.4
 const allRows = (labels) =>
   labels
     .map((label) => rowOf(labels, label))
@@ -42,7 +46,9 @@ function textOf(labels, line) {
   const own = rowsOf(labels, line)
   if (!line.words.length) return { rows: own, gap: gapOf(own, line) }
   const isBeside = (a, b) => Math.abs(a.y - b.y) * 2 < Math.max(a.height, b.height)
-  const others = allRows(labels).filter((o) => /\p{L}/u.test(o.text) && !own.some((row) => isBeside(o, row)))
+  const others = allRows(labels).filter(
+    (o) => /\p{L}/u.test(o.text) && !isFlat(o, line) && !own.some((row) => isBeside(o, row)),
+  )
   const letter = (line.words.at(-1).right - line.left) / spoken(line).length
   const near = (a, b) => Math.min(...[a.left, a.sign?.left ?? a.left].map((x) => Math.abs(x - b.left))) < letter * 9
   const column = others.filter((o) => own.some((row) => near(row, o)))
@@ -83,6 +89,30 @@ export function isFirst(all, label) {
   return i < 1 || line.y - rows[i - 1].y > gap * 1.5
 }
 
+export const goesAbove = (a) => /^(?:start|above)$/.test(a.where)
+
+// Whether another row of the same text stands right below this one.
+export function goesFurther(all, label) {
+  const labels = around(all, label)
+  const line = rowOf(labels, label)
+  const { rows, gap } = textOf(labels, line)
+  const next = rows[rows.findIndex((o) => o.y === line.y) + 1]
+  return !!next && next.y - line.y < gap * 1.5
+}
+
+// A step has written a line that was there already, so it is there twice now: a swap or a move is half
+// done then. The answer is the place where it was before. The rows never change their order.
+export async function leftBehind({ did, label, before }, look) {
+  const line = letters(did.name === 'newLine' ? did.text : did.new)
+  const same = (labels) => allRows(paperOf(labels)).filter((o) => o.text === line)
+  const old = label && size(line) > 1 ? same(before) : []
+  const now = old.length === 1 ? same((await look(label)) ?? []) : []
+  if (now.length !== 2) return
+  const isUpper = old[0].y < label.y + (goesAbove(did) ? -0.5 : 0.5) * label.height
+  const { y, words } = now[isUpper ? 0 : 1]
+  return { x: Math.round((words[0].left + words[0].right) / 2), y: Math.round(y) }
+}
+
 // The words of the line that is at this place, or that ends right in front of it: what is typed
 // there goes into that line. Between the rows of a form or a menu there is more room.
 export function lineAt(all, { x, y }) {
@@ -116,9 +146,10 @@ function times(labels, line) {
 // person. This is a line that has gone with them, although those next to it are there. Where a row is
 // read in another way than before, nobody knows. The title of a window changes with an undo, so only the
 // rows of the same text count.
-export function goneToo({ before, label }, looks) {
-  const near = label && around(before, label)
-  const mine = near && textOf(near, rowOf(near, label)).rows.flatMap((o) => o.words)
+export function goneToo({ before, label, y }, looks) {
+  const line = label ?? paperOf(before).sort((a, b) => Math.abs(a.y - y) - Math.abs(b.y - y))[0]
+  const near = line && around(before, line)
+  const mine = near && textOf(near, rowOf(near, line)).rows.flatMap((o) => o.words)
   const isMine = (o) => !mine || wordPlaces(o).some((word) => mine.includes(word))
   const rows = paperOf(before).filter((o) => size(o.text) > 1 && isMine(o))
   const isNew = (o) => size(o.text) > 1 && !times(before, o.text)
@@ -206,6 +237,7 @@ function meets(label, at, glued) {
   return !glued && words[i + 1].left - words[i].right <= label.height
 }
 
+export const emptyRow = 'an empty row'
 // Some editors take such words back one by one, and then the line break. So what is still there
 // of them, in that line or in a row of their own next to `label`?
 export function remains({ before, typed, words, line, label, gone }, seen) {
@@ -250,7 +282,7 @@ export function remains({ before, typed, words, line, label, gone }, seen) {
     const moved = found[0].y - row.y
     const isAbove = (o) => Math.abs(found[0].y - gap - o.y) < gap * 0.4 && size(o.text)
     if (Math.abs(moved - (last ?? 0) - gap) < gap * 0.3 && (last !== undefined || !now.some((o) => isAbove(o))))
-      return { now: 'an empty row' }
+      return { now: emptyRow }
     last = moved
   }
 }
@@ -636,10 +668,9 @@ function changed({ did, before, labels, label, line, old, now, i, gap, mends, sh
   const lower = signAt(before, line.y + gap)
   const isUp = lower && !signAt(labels, lower.y + moved)
   const alone = !isUp && signAt(labels, line.y + moved)
+  // The rows between them were perhaps not read before, so the new picture may show a smaller gap.
   const open = below
-    ? above
-      ? below.y - above.y > next.y - former.y - gap / 2
-      : below.y > (next.y + line.y) / 2
+    ? below.y > next.y + moved - Math.min(gap, textOf(labels, below).gap) / 2
     : alone || (lower && !isUp)
   // If that does not help, it may be the first row of its text after all.
   const key = below && !alone && mends > 1 ? 'delete' : 'backspace'

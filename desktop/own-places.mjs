@@ -195,6 +195,11 @@ const bare = (text) => text.replace(sign, '')
 const written = (text) => text.split('\n').filter((line) => letters(line))
 // Whether one line can be the other one, corrected: at least one longer word stands in both.
 const related = (a, b) => parts(a).some((o) => parts(b).includes(o))
+// “Add oat milk to the list” asks for one more line, also if there is a line “milk” already.
+export const oneMore = (goal, old, line) =>
+  /\b(?:add|append|insert|put)\b[^]*\blist\b/i.test(goal) &&
+  mentions(goal, line, true) === true &&
+  namesToo(goal, old, line) === false
 // Whether a new line comes in the place of an old one, and is not just one more line or one that was not read.
 function instead(goal, row, line) {
   if (!row || !(related(row.text, line) || mentions(goal, line))) return false
@@ -220,7 +225,7 @@ export function rewritten(labels, text, goal, begun) {
   const named = (words) => mentions(goal, words)
   const out = gone.filter((o) => named(o.text))
   const long = (o) => letters(o.text).length
-  const full = out.filter((o) => mentions(goal, o.text, true)).sort((a, b) => long(b) - long(a))
+  const full = out.filter((o) => mentions(goal, bare(o.text), true)).sort((a, b) => long(b) - long(a))
   const target = full[0] ?? (out.length === 1 && !begun ? out[0] : undefined)
   const news = lines.filter((_, i) => !at[i])
   for (let i = 0; i <= kept.length; i++) {

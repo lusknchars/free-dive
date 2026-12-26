@@ -52,6 +52,8 @@ export const treeTarget = Symbol('accessibility target')
 export const caution = Symbol('caution')
 // Why FreeDive adds a step of its own. The question shows it, and it makes no step risky.
 export const because = Symbol('because')
+// A step that only repeats the ones before it stops the task with these words.
+export const repeatedStep = '检测到连续重复的动作，请接管或换个说法'
 // What the card says about a step that needs its own yes. The session needs these
 // texts in the browser too, where the long word lists of risk.mjs do not belong.
 export const reasons = {
