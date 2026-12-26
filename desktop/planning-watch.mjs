@@ -13,7 +13,7 @@ export function watchPlanning({
   action,
   invalidate,
   intervalMs = 100,
-  blinkMs = 800,
+  blinkMs = 1200,
 }) {
   const controller = new AbortController()
   const active = controller.signal
@@ -30,9 +30,11 @@ export function watchPlanning({
     stop()
     invalidate(reason)
   }
+  // Looks at even times could always meet a blinking text cursor in the same moment.
+  const pause = () => (different ? intervalMs * (1 + Math.random() * 3) : intervalMs)
   function schedule() {
     if (active.aborted) return
-    timer = setTimeout(sample, intervalMs)
+    timer = setTimeout(sample, pause())
     timer.unref?.()
   }
   async function inspect() {
@@ -63,8 +65,10 @@ export function watchPlanning({
         !inspectTarget(baseline, current, candidate))
     // After a line has gone away the text cursor blinks in the line above, right where the next
     // click goes. Only a place that stays different for longer than the cursor does has changed.
-    if (!target) different = undefined
-    else if (performance.now() - (different ??= performance.now()) >= blinkMs) stale('target')
+    // On a slow computer a few looks more are needed: the cursor can be away between two of them.
+    if (!target) return void (different = undefined)
+    different ??= { since: performance.now(), looks: 0 }
+    if (++different.looks > 4 && performance.now() - different.since >= blinkMs) stale('target')
   }
   function sample() {
     if (active.aborted) return
@@ -86,8 +90,8 @@ export function watchPlanning({
     // acquisition as a final barrier, then check the newly known target.
     if (flight) await flight
     await sample()
-    while (different !== undefined && !active.aborted) {
-      await new Promise((resolve) => setTimeout(resolve, intervalMs))
+    while (different && !active.aborted) {
+      await new Promise((resolve) => setTimeout(resolve, pause()))
       await sample()
     }
   }

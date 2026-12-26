@@ -77,6 +77,24 @@ test('a text cursor that blinks at the place of the click does not end the plan'
   }
 })
 
+test('on a slow computer two looks at the text cursor are not enough to end the plan', async () => {
+  const events = []
+  let looks = 0
+  const watcher = watchPlanning({
+    ...stable,
+    baseline: picture('word'),
+    read: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 70))
+      return picture(++looks < 4 ? 'word with cursor' : 'word')
+    },
+    invalidate: (r) => events.push(r),
+  })
+  await watcher.check()
+  watcher.stop()
+  assert(looks > 3)
+  assert.deepEqual(events, [])
+})
+
 test('the final check acquires after an earlier in-flight sample and evaluates the newly known target', async () => {
   let target,
     calls = 0,
