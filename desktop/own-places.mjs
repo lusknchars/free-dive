@@ -175,6 +175,22 @@ export function namesToo(goal, words, gone) {
   }
   return unspaced.test(goal) ? undefined : mentions(rest.join(' '), words)
 }
+// The request without the words of the new line, each of them once: in “put a head of lettuce at the
+// top” nobody asks for a heading.
+export function besides(goal, text) {
+  const words = (o) =>
+    (typeof o === 'string'
+      ? o
+          .normalize('NFKC')
+          .toLowerCase()
+          .match(/[\p{L}\p{N}]+/gu)
+      : null) ?? []
+  const own = words(text)
+  const isOwn = (word) => own.includes(word) && !!own.splice(own.indexOf(word), 1)
+  return words(goal)
+    .filter((word) => !isOwn(word))
+    .join(' ')
+}
 // The request without the words of the lines that have changed already.
 export const without = (goal, lines) =>
   lines.length
@@ -435,12 +451,17 @@ export const seenAt = (labels, { x, y }) =>
       /[\p{L}\p{N}]/u.test(o.text) && Math.abs(o.y - y) * 2 <= o.height + 10 && Math.abs(o.x - x) * 2 <= o.width + 150,
   )
 
+// How high the row of these words is, from the top of a "b" to the end of a "g". The box of a word
+// without such letters is lower: "cocoa" is only half as high as the "8g" next to it.
+const fullHeight = ({ text, height }) =>
+  height * (/[\p{Lu}\p{Lo}\p{N}bdfhijklt]/u.test(text) ? 1 : 1.4) * (/[\p{Lo}gjpqy]/u.test(text) ? 1 : 1.4)
+
 // If nothing else stands in the row of these words, or only the dash or the number of a list. A sign
-// that is much higher than the row is no part of it, like the pointer of a computer that is busy.
+// that is higher than the row is no part of it, like the pointer of a computer that is busy.
 export function wholeRow(labels, { label, before, after, dash }) {
   const [first] = wordPlaces(label)
   const isIts = ([one, more]) => !!dash && (one === dash || (!more && isNumberOf(labels, label, one, first)))
-  const isPointer = (o) => o.text.length < 3 && o.height > label.height * 1.8
+  const isPointer = (o) => o.text.length < 3 && o.height > fullHeight(label) * 1.3
   const isFree = (o) => o === label || !sameRow(o, label) || isPointer(o) || isIts(wordPlaces(o))
   return (!before || !!dash) && !after && around(labels, label).every(isFree)
 }

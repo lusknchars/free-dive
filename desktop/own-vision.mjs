@@ -7,6 +7,7 @@ import {
   emptyLine,
   emptyRow,
   filledWith,
+  edgeOf,
   goesAbove,
   goesFurther,
   goneToo,
@@ -26,6 +27,7 @@ import {
   undo,
 } from './own-check.mjs'
 import {
+  besides,
   corrected,
   far,
   findApart,
@@ -617,11 +619,28 @@ const atEnd = 'One more line for a list or a text goes to its end: use newLine w
 const onTop = ({ text }, label, isAhead) =>
   `"${brief(clean(text).trim(), 80)}" would ${isAhead ? 'be the first line of that text,' : 'stand'} above "${brief(label.text, 80)}", and the request does not say so. Nothing was written yet. ` +
   `${atEnd} If it has to be the first line, like a title, give the same answer again.`
-// “To the top of the list” means the place below its heading.
+// “To the top of the list” means the place below its heading, and “below the heading” asks for no heading.
 const titles = /\b(?:head(?:er|ing|line)?s?|title[ds]?)\b|标题/i
-const onHeading = ({ text }, label) =>
+const underTitle = /\b(?:after|below|beneath|behind|under(?:neath)?)(?: \w+){0,3}? (?:head(?:er|ing|line)?|title)\b/g
+const asksTitle = (goal) => titles.test(goal.replace(underTitle, ' '))
+const ofList = /\b(?:lists?|items?|entry|entries|bullets?|points?|first)\b|清单|列表/
+// “Above ‘Shopping list’” names the heading itself.
+const isNamed = (goal, { text }) => {
+  const name = letters(text)
+  const sides = String(goal).split(upon).map(letters)
+  const begins = (side) =>
+    [side, side.replace(/^(?:the)?(?:line|title|heading|words?)?/, '')].some((o) => o.startsWith(name))
+  return sides.some(
+    (side, k) => (k && begins(side)) || (k < sides.length - 1 && /[^\x00-\x7f]/.test(name) && side.endsWith(name)),
+  )
+}
+const onHeading = ({ text }, label, _, first) =>
   `"${brief(clean(text).trim(), 80)}" would stand above "${brief(label.text, 80)}", which is the heading of that list. The top of the list is right below its heading. Nothing was written yet. ` +
-  'To put it there, use newLine with where "below" and the heading as line. If it has to go above the heading, give the same answer again.'
+  `To put it there, use newLine with ${first ? `line "${brief(first.text, 80)}" and where "above"` : 'where "below" and the heading as line'}. If it has to go above the heading, give the same answer again.`
+// A free row can stand between the heading and its list.
+const inFront = ({ text }, label, _, first) =>
+  `"${brief(clean(text).trim(), 80)}" would stand right below "${brief(label.text, 80)}", but that list begins further down, with "${brief(first.text, 80)}". Nothing was written yet. ` +
+  `To put it at the top of the list, use newLine with line "${brief(first.text, 80)}" and where "above". If it has to be right below the heading, give the same answer again.`
 // Requests that can mean a place inside a text.
 const within =
   /\b(?:middle|between|after|below|under(?:neath)?|before|above|next|beside|behind|second|third|fourth|fifth|\d+(?:st|nd|rd|th)|alphabetic\w*)\b|中间|之间|后面|下面|上面|前面|旁边|第[二三四五六七八九]/i
@@ -632,9 +651,20 @@ const inside = ({ text }, label) =>
 const newInstead = ({ old, new: line }) =>
   `this would turn "${brief(clean(old).trim(), 80)}" into "${brief(clean(line).trim(), 80)}", and the request asks for one more line in the list. Nothing was changed yet. ` +
   `If "${brief(clean(old).trim(), 80)}" has to stay, use newLine. If not, give the same answer again.`
+// “To the top of the list”, “at the end”: then the request itself says where a line has to go.
+const toTop =
+  /\b(?:to|at|on|in|as)\s+(?:the\s+)?(?:very\s+)?(?:top|start|beginning|front|first)\b|\bfirst\s*(?:$|[.,;]|and\b)|最前|开头|第一/i
+const toEnd = /\b(?:to|at|in|as)\s+(?:the\s+)?(?:very\s+)?(?:end|bottom|last)\b|\blast\s*(?:$|[.,;]|and\b)|最后|末尾/i
+function newPlace(labels, action, goal) {
+  const isEnd = toEnd.test(goal)
+  const label = labels && isEnd !== toTop.test(goal) && findLine(labels, action, goesAbove(action))?.label
+  const row = label && edgeOf(labels, label, isEnd)
+  if (row && !sameLine(row.text, action.text))
+    return { line: row.text, where: isEnd ? 'below' : 'above', x: row.x, y: row.y }
+}
 // A line cannot stand next to itself.
-const itself = ({ text }) =>
-  `"${brief(clean(text).trim(), 80)}" is that line itself, so it needs another line for its new place. Nothing was written yet. To move it, first add it there: use newLine with the line that is at that place now, and where "above" or "below". Then take it out at its old place with change (new is empty).`
+const itself = ({ text }, place) =>
+  `"${brief(clean(text).trim(), 80)}" is that line itself, so it needs another line for its new place. Nothing was written yet. To move it, first add it there: use newLine with ${place ? `line "${brief(place.line, 80)}" and where "${place.where}"` : 'the line that is at that place now, and where "above" or "below"'}. Then take it out at its old place with change (new is empty).`
 
 // Two rows of small letters are higher than this many dots, and one row of large ones is not.
 const severalRows = ({ screenHeight }, rows) => rows > 30000 / (screenHeight ?? 800)
@@ -1061,7 +1091,8 @@ async function open(note, task) {
   if (typeof goal !== 'string' || asks.test(goal)) return {}
   if (await isOpen(note, task)) {
     const { did, start } = note.missed
-    const isFirst = !history.slice(0, start).some(edits)
+    // A click can have changed something, so FreeDive does not say then that nothing has changed.
+    const isFirst = !history.slice(0, start).some(edits) && !history.some((a) => a.name === 'click')
     return { hint: stillOpen(note.missed), unfound: did.name === 'write' ? overAll : isFirst ? unfound : partly }
   }
   const second = await secondHalf(note.whole.toReversed(), task)
@@ -1333,9 +1364,16 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
         !note.whole.some((o) => removes(o.did) && sameLine(o.did.old, rowsIn(did).at(-1)))
       const own = !goesAbove(action) && note.whole.findLast((o) => isBefore(o) && !sameLine(o.did.text, action.text))
       if (own) action.line = rowsIn(own.did).at(-1)
-      if (!again && sameLine(action.line, action.text)) {
-        refuse(action, itself(action))
-        continue
+      if (sameLine(action.line, action.text)) {
+        const labels = await task.words?.(action).catch(() => null)
+        signal?.throwIfAborted()
+        const place = newPlace(labels, action, task.goal)
+        if (!again) {
+          refuse(action, itself(action, place))
+          continue
+        }
+        // It insists, but the request says where the line has to go.
+        if (place) Object.assign(action, place)
       }
     }
     const wrong = action.key === 'primary+s' && (await amiss(note, task))
@@ -1404,21 +1442,30 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
       const isLine = action.name === 'newLine' && about.label && !told
       const isUp = isLine && goesAbove(action)
       const isAhead = isUp && isFirst(labels, about.label)
-      about.heads = isAhead && titles.test(task.goal)
+      const asked = isLine ? besides(task.goal, clean(action.text)) : ''
+      about.heads = isAhead && asksTitle(asked)
+      // Right below the title of a list there is place for its first line, but also for a remark.
+      about.tops = isLine && !isUp && ofList.test(asked)
       // “Add tea to the list” does not mean a place inside it. In a letter only the model can know that.
       const isInside =
         isLine &&
         !isAhead &&
-        isJustMore(task.goal) &&
+        isJustMore(asked) &&
         !/[.!?,;。！？，；]$/.test(about.label.text.trim()) &&
         (goesAbove(action) || goesFurther(labels, about.label)) &&
         namesToo(task.goal, about.label.text, action.text) === false
       const isAbove =
-        isUp && !titles.test(task.goal) && (isAhead || !upon.test(task.goal)) && isHeading(labels, about.label)
-      if (isAbove || (isAhead && !ahead.test(task.goal)) || isInside) {
+        isUp &&
+        !asksTitle(asked) &&
+        !isNamed(task.goal, about.label) &&
+        (isAhead || !upon.test(asked)) &&
+        isHeading(labels, about.label)
+      const first = isLine && isHeading(labels, about.label) ? edgeOf(labels, about.label) : undefined
+      const isEarly = !isUp && first && toTop.test(task.goal) && !goesFurther(labels, about.label)
+      if (isAbove || (isAhead && !ahead.test(asked)) || isInside || isEarly) {
         told = true
-        const words = !isAhead && !isAbove ? inside : ahead.test(task.goal) ? onHeading : onTop
-        refuse(action, words(action, about.label, isAhead))
+        const place = ahead.test(asked) ? onHeading : onTop
+        refuse(action, (isEarly ? inFront : isAhead || isAbove ? place : inside)(action, about.label, isAhead, first))
         continue
       }
       const isTurn = action.name === 'change' && !told && !more.redo && !/\n/.test(action.new)

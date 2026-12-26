@@ -403,8 +403,11 @@ function lost({ before, labels, old, now, i, gap, bubble }, moved, mine) {
     const missing = old.slice(from + 1, to < 0 ? old.length : to).filter((other) => other !== old[i])
     return others.length >= missing.length && others.some((row) => row.words.at(-1).right > o.words.at(-1).right - 4)
   }
+  // The number of a deleted line can be a label of its own, and it goes with its line.
+  const isNumberOfIt = (o) =>
+    !mine.length && !/\p{L}/u.test(o.text) && Math.abs(o.y - old[i].y) * 2 < gap && o.words.at(-1).right <= old[i].left
   return old.find((o, j) => {
-    if (j === i || Math.abs(j - i) > 2 || isThere(o) || isCut(o) || isAnother(o, j)) return false
+    if (j === i || Math.abs(j - i) > 2 || isThere(o) || isCut(o) || isNumberOfIt(o) || isAnother(o, j)) return false
     const y = o.y + moved
     if (bubble && Math.abs(y - bubble.y) < gap * 1.2) return false
     return y > now[0].y - gap / 2 && y + gap * 2 < end
@@ -441,7 +444,7 @@ const uncover = [{ name: 'key', key: 'primary+left' }]
 // before and the one that it was about. The answer is empty if all is as it should be. Else it
 // has the steps that mend it or what is wrong, or it says that nobody can tell. A bubble that
 // covers some rows goes away when the text cursor moves.
-export function judge({ did, typed, before: all, label, mends, shown, closed, system, uncovered, heads }, seen) {
+export function judge({ did, typed, before: all, label, mends, shown, closed, system, uncovered, heads, tops }, seen) {
   if (!label || !seen?.length) return { unsure: true }
   const before = around(all, label)
   const labels = paperOf(seen)
@@ -454,7 +457,7 @@ export function judge({ did, typed, before: all, label, mends, shown, closed, sy
   const bubble = system === 'darwin' && bubbleOf(typed?.at(-1) || did.new || '', labels, old[i + 1], gap)
   const look = (bubble) =>
     did.name === 'newLine'
-      ? added({ did, typed, before, labels, line, old, now, i, gap, mends, shown, system, bubble, heads })
+      ? added({ did, typed, before, labels, line, old, now, i, gap, mends, shown, system, bubble, heads, tops })
       : changed({ did, before, labels, label, line, old, now, i, gap, mends, shown, closed, bubble })
   const found = look(bubble)
   // If a row can have gone behind the bubble, nobody can tell before it is closed.
@@ -518,6 +521,22 @@ export function listOf(labels, label) {
   return isNumber(sign) ? 'number' : sign.text
 }
 
+// The first or the last line of the list with signs that this line belongs to, or that this heading
+// stands above. A row without a sign can be a heading, or the rest of a long line: then it stays open.
+export function edgeOf(all, label, isEnd) {
+  const labels = around(all, label)
+  const { rows, gap } = textOf(labels, rowOf(labels, label))
+  const isNear = (a, b) => !!a && !!b && Math.abs(a.y - b.y) < gap * 1.5
+  let i = rows.findIndex((o) => o.y === label.y)
+  if (i >= 0 && !rows[i].sign) i++
+  if (!rows[i]?.sign) return
+  const step = isEnd ? 1 : -1
+  while (rows[i + step]?.sign && isNear(rows[i], rows[i + step])) i += step
+  const [line, next, more] = [rows[i], rows[i + step], rows[i + 2 * step]]
+  if (isNear(line, next) && (isEnd || isNear(next, more))) return
+  return { text: spoken(line), x: Math.round((line.words[0].left + line.words[0].right) / 2), y: line.y }
+}
+
 // How far the words of a row from before have gone to the right.
 function shiftOf(o, labels, gap) {
   const rows = allRows(labels).filter((row) => Math.abs(row.y - o.y) * 2 < gap)
@@ -536,7 +555,7 @@ function isElsewhere({ rows, needy, width, undone }, labels, gap) {
   return all.some(({ by, own }) => by > own + (undone ? 0.25 : 0.5))
 }
 
-function added({ did, typed, before, labels, line, old, now, i, gap, mends, shown, system, bubble, heads }) {
+function added({ did, typed, before, labels, line, old, now, i, gap, mends, shown, system, bubble, heads, tops }) {
   const { needy, undone = 0, again: isAgain } = shown ?? {}
   if (needy && isElsewhere(shown, labels, gap)) {
     if (undone > 2) return { wrong: wrong.added(typed[0]), stuck: true }
@@ -599,10 +618,15 @@ function added({ did, typed, before, labels, line, old, now, i, gap, mends, show
   }
   // A word processor puts the dash of a list in front of a new line by itself, a plain text
   // does not: then the words begin where the dash of the line next to them stands. The title of a list has none.
-  const { sign } = line
-  if (!sign || heads || line.left - sign.left < 4) return right.there()
+  // But a new line of the list right below its title is the first one there, so the next row tells the sign.
+  const under = tops && !above && !line.sign && old[i + 1]
+  const isUnder = under?.own && !isNumber(under.own) && under.y - line.y < gap * 1.5
+  const [like, spot] = isUnder ? [under, i + 1] : [line, i]
+  const { sign } = like
+  const width = sign && like.left - sign.left
+  if (!sign || heads || width < 4) return right.there()
   // One such line is a heading, several are a list of remarks.
-  const isAlone = ![old[i - 1], old[i + 1]].some((o) => o?.own?.text === sign.text)
+  const isAlone = ![old[spot - 1], old[spot + 1]].some((o) => o?.own?.text === sign.text)
   if (isNumber(sign) ? countsUp(old) === false : isOdd(sign.text) && isAlone) return right.there()
   // If the reader has not seen the number of that line, now or before, the model may know the next
   // one. Else FreeDive counts on from a line above.
@@ -617,7 +641,15 @@ function added({ did, typed, before, labels, line, old, now, i, gap, mends, show
   const isClose = next?.sign && old.slice(i + 1, old.indexOf(next) + 1).every((o, k) => o.y - old[i + k].y < gap * 1.6)
   const inside = isNumber(sign) && (!number || above || isClose)
   const given = did.text.split('\n').map((row) => row.trim().match(/^(\d{1,3}[.)])\s+(.+)/) ?? [])
-  const usual = usualSign(sign.text, [...list, ...now.filter((o) => !o.apart && !found.includes(o))])
+  // Only rows of the same list tell its usual sign: none that stand further in, and none of another
+  // list, below the next title or a free row.
+  const isNear = (k, side) =>
+    old[k] && Math.abs(old[k].y - old[k - side].y) < gap * 1.6 && (old[k].own || (k && goesOn(old[k - 1], old[k])))
+  const near = [old[spot]]
+  for (const side of [-1, 1]) for (let k = spot + side; isNear(k, side); k += side) near.push(old[k])
+  const level = near.filter(({ own }) => own && Math.abs(own.left - sign.left) * 2 < width)
+  const later = now.filter((o) => !found.includes(o) && level.some((row) => alike(o.text, row.text)))
+  const usual = usualSign(sign.text, [...level, ...later])
   const signs = typed.map((words, k) => {
     // Words with a sign of their own need no other one: "+ 200 refund" below "- 500 rent".
     if (/^\s*[^\p{L}\p{N}\s]\s/u.test(words)) return
@@ -625,7 +657,7 @@ function added({ did, typed, before, labels, line, old, now, i, gap, mends, show
     const mine = given.find(([, , text]) => text && letters(text) === letters(words))?.[1]
     return inside || (mine && !read) ? mine : number + 1 + k + sign.text.replace(/\d+/, '')
   })
-  const starts = (row) => Math.abs(row.left - sign.left) * 2 < line.left - sign.left
+  const starts = (row) => Math.abs(row.left - sign.left) * 2 < width
   // The reader can have read it together with the first word.
   const isGlued = ({ words: [{ text }] }, given) =>
     /^(?:[-–—~•*·+]|\d{1,3}[.)])./u.test(text) && given.trim()[0] !== text[0]
@@ -638,7 +670,7 @@ function added({ did, typed, before, labels, line, old, now, i, gap, mends, show
   const cursor = (row) => inLast && row === found.at(-1)
   const middle = ({ words: [{ left, right }] }) => Math.round((left + right) / 2)
   return {
-    shown: { rows: now, needy: bare, width: line.left - sign.left, again: undone > 0 },
+    shown: { rows: now, needy: bare, width, again: undone > 0 },
     mend: [...bare]
       .reverse()
       .flatMap((row) => [
