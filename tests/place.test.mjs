@@ -168,6 +168,9 @@ test('the line of an empty box that was read as a sign is no torn word', async (
     ],
   ]
   for (const other of others) assert.equal(await at(sign, other), 'unknown', JSON.stringify(other))
+  // A round letter is empty inside too, but the rest of its word stands right beside it.
+  const order = drawing([...square, ...letters('rder', 250, 75)], { x: 260 })
+  assert.equal((await lookAt(order, async () => [sign, box('rder', 250, 75)])).risk, 'unknown')
 })
 
 test('a name that the first look has missed is read from closer', async () => {
@@ -176,14 +179,16 @@ test('a name that the first look has missed is read from closer', async () => {
     const picture = drawing([button, ...letters('Save draft', 200, 75, 255)])
     let looks = 0
     const again = async () => (looks++, text ? [box(text, 200, 75)] : [])
-    const { risk, name } = await lookAt(picture, async () => first, again)
-    return [risk, name, looks]
+    const { risk, name, words } = await lookAt(picture, async () => first, again)
+    return [risk, name, looks, ...(first.length ? [words.includes(first[0].text)] : [])]
   }
   assert.deepEqual(await see('Save draft'), ['', 'Save draft', 2])
   assert.deepEqual(await see('Send draft'), ['send', 'Send draft', 2])
   // Nothing there from closer either. And a name that was read needs no second look.
   assert.deepEqual(await see(''), ['unknown', '', 2])
-  assert.deepEqual(await see('Send draft', [box('Save draft', 200, 75)]), ['', 'Save draft', 0])
+  assert.deepEqual(await see('Send draft', [box('Save draft', 200, 75)]), ['', 'Save draft', 0, true])
+  // What only the first look has read around it is not forgotten.
+  assert.deepEqual(await see('Save draft', [box('Delete 3 files?', 150, 20)]), ['', 'Save draft', 2, true])
 })
 
 test('what was not read asks: a torn word, an icon, a photo', async () => {

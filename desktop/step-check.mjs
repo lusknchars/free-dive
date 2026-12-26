@@ -102,17 +102,19 @@ export function createStepCheck({ ready, place, pointer, closeUps, screenWords, 
         screenWords(signal),
         pictures ?? (points.some(Boolean) ? closeUps(points.filter(Boolean), signal) : []),
       ])
+      // Typing does not need the name of its place, so one look is enough there.
+      const closer = steps.filter((_, i) => points[i]).map(({ a }) => again && a.name !== 'type')
       const looks = []
       for (let i = 0; i < parts.length; i += 3)
         looks.push(
           ...(await Promise.all(
             parts
               .slice(i, i + 3)
-              .map((picture) =>
+              .map((picture, n) =>
                 lookAt(
                   picture,
                   (bytes) => read(bytes, picture, signal),
-                  again && ((bytes) => again(bytes, picture, signal)),
+                  closer[i + n] && ((bytes) => again(bytes, picture, signal)),
                 ),
               ),
           )),

@@ -142,6 +142,11 @@ function boxAround(place, { ink, width, height, scale }) {
   const wide = box.right - box.left + 1,
     high = box.bottom - box.top + 1
   if (wide < 9 * scale || Math.abs(wide - high) > 2 * scale) return null
+  // A box stands apart from its name. Right beside other letters it is an O, a C or a D.
+  const apart = Math.round(Math.max(2.5 * scale, wide / 5))
+  for (let row = box.top; row <= box.bottom; row++)
+    for (let col = Math.max(0, box.left - apart); col <= Math.min(width - 1, box.right + apart); col++)
+      if ((col < box.left || col > box.right) && ink[row * width + col] > 40) return null
   for (let row = Math.ceil(box.top + high / 4); row <= box.bottom - high / 4; row++)
     for (let col = Math.ceil(box.left + wide / 4); col <= box.right - wide / 4; col++)
       if (ink[row * width + col] > 40) return null
@@ -398,7 +403,8 @@ export async function lookAt(picture, read, again) {
   const found = await look(read)
   if (!again || !area || found.name || found.risk !== 'unknown') return found
   const closer = await look(again)
-  return closer.name ? closer : found
+  // Each look can see a risky question that the other one has missed.
+  return closer.name ? { ...closer, words: [...found.words, ...closer.words] } : found
 }
 
 // Whether a place still looks exactly as it did in that earlier look.

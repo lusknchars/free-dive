@@ -22,7 +22,7 @@ function screen(buttons, { words = [], ...rest } = {}) {
       return points.map(({ x }) => {
         const name = state.buttons[x] ?? ''
         const picture = drawing([[160, 60, 160, 40, state.shade], ...letters(name, 200, 75, 255)])
-        known.set(picture, reader(picture, name && !state.misses ? [box(name, 200, 75)] : []))
+        known.set(picture, reader(picture, state.first ?? (name && !state.misses ? [box(name, 200, 75)] : [])))
         return picture
       })
     },
@@ -63,6 +63,17 @@ test('a name that the first look has missed is looked for once more, from closer
   const { check, state } = screen({ 1: 'Pages' }, { closer: [box('Delete', 200, 75)] })
   assert.deepEqual((await check.survey(click(1), [click(1)], signal)).names, ['Pages'])
   assert.equal(state.again, undefined)
+})
+
+test('a question that only the first look has read still asks, and typing needs one look', async () => {
+  const more = { closer: [box('Keep', 200, 75)], first: [box('Delete 3 files?', 150, 20)] }
+  const { check, state } = screen({ 1: 'Keep' }, { ...more, pointer: { x: 1, y: 1 } })
+  assert.deepEqual((await check.survey(click(1), [click(1)], signal)).risks, [reasons.confirm])
+  assert.ok(state.again > 0)
+  state.again = 0
+  state.first = []
+  assert.deepEqual((await check.survey(type('Hello'), [type('Hello')], signal)).risks, [''])
+  assert.equal(state.again, 0)
 })
 
 test('what the step itself says needs no look: a found name, a review, a risky key', async () => {
