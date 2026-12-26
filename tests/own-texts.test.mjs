@@ -27,6 +27,9 @@ const read = (text, misread = (word) => word) =>
     ].join('\n'),
   )
 
+// The same in a window whose menu bar stands right above its text.
+const withMenu = (text) => read('File  Edit  View  Help\n' + text).map((o) => Object.assign(o, { y: o.y - 40 }))
+
 // A small editor with a cursor, a selection and the ways of the mouse on each system.
 // A word processor (`lists`) puts the dash of a list in front of a new line by itself.
 // `undoes` says what one undo takes back: the last step, a `word`, or `all` that was typed since
@@ -1511,9 +1514,13 @@ test('a line that moves ends up at one place only', async () => {
   // In a list with dashes FreeDive knows the line at its top, and puts it there when the model insists.
   const tasks = 'To do\n- iron the shirts\n- water the plants\n- call mom'
   const mom = add('- call mom', 3, 'call mom', 'above')
-  const top = await edit(tasks, [mom, mom, change('call mom', '', 4), said], { goal: 'Move the call to mom to the top of the list' })
-  assert.equal(top.text, 'To do\n- call mom\n- iron the shirts\n- water the plants')
-  assert.match(top.asked[1], /"call mom" is that line itself.* use newLine with line "iron the shirts" and where "above"/)
+  // The menu bar of a window can stand right above the heading.
+  for (const words of [undefined, withMenu]) {
+    const goal = 'Move the call to mom to the top of the list'
+    const top = await edit(tasks, [mom, mom, change('call mom', '', 4), said], { goal, words })
+    assert.equal(top.text, 'To do\n- call mom\n- iron the shirts\n- water the plants')
+    assert.match(top.asked[1], /"call mom" is that line itself.* use newLine with line "iron the shirts" and where "above"/)
+  }
   // Another request can want the same line twice, so the model is only asked once.
   const twice = await edit(text, [add('bread', 3, 'tea'), said, said], { goal: 'Write tea at the end' })
   assert.deepEqual([twice.text, twice.asked.length], [text + '\ntea', 3])
@@ -1536,10 +1543,8 @@ test('the AI hears that a line is gone before it looks for it', async () => {
 
 test('the top of a list is right below its heading, and the title of a list has no dash', async () => {
   const rows = '- iron the shirts\n- water the plants'
-  // The menu bar of a window can stand right above its text.
-  const menu = (now) => read('File  Edit  View  Help\n' + now).map((o) => Object.assign(o, { y: o.y - 40 }))
   for (const [text, i, words] of [
-    [`To do\n${rows}`, 0, menu],
+    [`To do\n${rows}`, 0, withMenu],
     [`Home\nTo do\n${rows}`, 1],
   ]) {
     const goal = 'Put a call to mom at the top of the list'
@@ -1549,7 +1554,7 @@ test('the top of a list is right below its heading, and the title of a list has 
     assert.match(all.asked[1], /"- call mom" would stand above "To do", which is the heading of that list\./)
   }
   // The model has pointed at the edge between the menu and the text. There, the reader misses the dashes.
-  const atEdge = (now, near) => menu(near.y > 100 ? now : now.replace(/^- /gm, ''))
+  const atEdge = (now, near) => withMenu(near.y > 100 ? now : now.replace(/^- /gm, ''))
   const above = { ...add('To do', 0, '- call mom', 'start'), y: 82 }
   const near = await edit(`To do\n${rows}`, [above, add('To do', 0, '- call mom', 'below')], {
     goal: 'Put a call to mom at the top of the list',
@@ -1560,7 +1565,7 @@ test('the top of a list is right below its heading, and the title of a list has 
   // This request does not mean the list below that line.
   const day = await edit(`Home\nTo do\n${rows}`, [add('To do', 1, 'Monday', 'above')], { goal: 'Write Monday above To do' })
   assert.deepEqual([day.text, day.asked.length], [`Home\nMonday\nTo do\n${rows}`, 2])
-  for (const words of [undefined, menu]) {
+  for (const words of [undefined, withMenu]) {
     const title = await edit(rows, [add('- iron the shirts', 0, 'Home', 'start')], { goal: 'Add a title above the list', words })
     assert.equal(title.text, `Home\n${rows}`)
     // Words of the new line are no request for a title.
@@ -1597,7 +1602,7 @@ test('the top of a list is right below its heading, and the title of a list has 
   assert.equal(free.text, `To do\n\n- honey\n${rows}`)
   assert.match(free.asked[1], /iron the shirts/)
   // No Backspace takes an empty first line away.
-  const gone = await edit('milk\neggs\nbread', [change('milk', '', 0)], { words: menu })
+  const gone = await edit('milk\neggs\nbread', [change('milk', '', 0)], { words: withMenu })
   assert.deepEqual([gone.text, gone.steps], ['eggs\nbread', 'drag · backspace · delete'])
 })
 

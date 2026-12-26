@@ -523,6 +523,7 @@ export function listOf(labels, label) {
 
 // The first or the last line of the list with signs that this line belongs to, or that this heading
 // stands above. A row without a sign can be a heading, or the rest of a long line: then it stays open.
+// It is a heading when nothing else of the text stands right above it.
 export function edgeOf(all, label, isEnd) {
   const labels = around(all, label)
   const { rows, gap } = textOf(labels, rowOf(labels, label))
@@ -533,7 +534,7 @@ export function edgeOf(all, label, isEnd) {
   const step = isEnd ? 1 : -1
   while (rows[i + step]?.sign && isNear(rows[i], rows[i + step])) i += step
   const [line, next, more] = [rows[i], rows[i + step], rows[i + 2 * step]]
-  if (isNear(line, next) && (isEnd || isNear(next, more))) return
+  if (isNear(line, next) && (isEnd || (isNear(next, more) && !isMenu(more)))) return
   return { text: spoken(line), x: Math.round((line.words[0].left + line.words[0].right) / 2), y: line.y }
 }
 
