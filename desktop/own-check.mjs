@@ -17,11 +17,14 @@ function rowOf(labels, label) {
   return { y: label.y, height: label.height, left: words[0]?.left, sign, words, text: joined(words) }
 }
 
+// Readers tear the number of a line off and give it as a label of its own. Some take "5." for "S.".
+const isSign = (text) => isDash(text) || /^\p{L}[.)]$/u.test(text)
+
 // The rows of the text that this one belongs to, from top to bottom: they begin at the same place.
 const rowsOf = (labels, { left, sign }) =>
   labels
     .map((label) => rowOf(labels, label))
-    .filter((o) => o.words.length > 1 || (o.words.length && !isDash(o.words[0].text)))
+    .filter((o) => o.words.length > 1 || (o.words.length && !isSign(o.words[0].text)))
     .filter((o) => [left, sign?.left].some((x) => beside(o.left, x) || beside(o.sign?.left, x)))
     .sort((a, b) => a.y - b.y)
 // Another window next to this one does not count.

@@ -829,6 +829,19 @@ test('a sign that nobody has read goes with its row', async () => {
   }
 })
 
+test('the number of a line is no line of its own, not even when it is read as a letter', async () => {
+  const things = 'Things:\n4. milk\n5. eggs\n6. lamps'
+  // The reader gives it as a label of its own: "S." at first, and "5." in the next look.
+  const words = (now) => {
+    const all = read(now, (word) => (word === '5.' ? ' ' : word))
+    const { y } = all.find((o) => o.text === 'eggs')
+    const word = `5\t1\t1\t1\t1\t1\t100\t${y - 10}\t20\t20\t96\t${now === things ? 'S.' : '5.'}`
+    return [...all, ...readBoxes(`1\t1\t0\t0\t0\t0\t0\t0\t1000\t1000\t-1\t\n${word}`)]
+  }
+  const less = await edit(things, [change('lamps', '', 3)], { words })
+  assert.equal(less.text.trimEnd(), 'Things:\n4. milk\n5. eggs')
+})
+
 test('only the lines go away that the request means', async () => {
   const [milk, eggs, bread] = ['milk', 'eggs', 'bread'].map((word, i) => change(word, '', i + 1))
   const goal = 'The milk is bought. Take it off the list'
