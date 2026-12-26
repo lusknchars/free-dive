@@ -1203,7 +1203,7 @@ test('no words for the whole text only take away the line that the model names',
 
 test('the model gets the lines that are near the words it has not found', async () => {
   const soup = 'For the soup\n- carrots\n- onions\n- leek\n- salt'
-  const less = await edit(soup, [change('220a - onions', '', 2), change('- onions', '', 2)])
+  const less = await edit(soup, [change('two cabbages', '', 2), change('- onions', '', 2)])
   assert.equal(less.text.trimEnd(), soup.replace('\n- onions', ''))
   const lines = /not found .+ These lines are near that place: "- carrots", "- onions", "- leek"\. Copy/
   assert.match(less.asked[1], lines)
@@ -1316,6 +1316,25 @@ test('a number that was read in pieces goes away with its line', async () => {
   // Here the number was not read at all, and it must not stay behind alone.
   assert.equal(findWords(labels([['.', 112, 3], ['bus', 125, 30], ['tickets', 165, 70]]), old), undefined)
   assert.equal(labels([['3', 100, 8], ['.', 160, 3], ['x', 172, 8]])[0].text.startsWith('3.'), false)
+})
+
+test('a number that the model has made up does not hide the line it means', async () => {
+  const before = 'For the soup\n- potatoes\n- onions\n- leek'
+  assert.equal((await edit(before, [change('3448- onions', '', 3)])).text, 'For the soup\n- potatoes\n- leek')
+  assert.equal((await edit(before, [change('220a - leek', '220a - two leeks', 4)])).text, before.replace('leek', 'two leeks'))
+  // Here a number stands before the dash, and the reader may only have read it wrongly.
+  const parts = 'Order\n12 - screws\n30 - nails'
+  assert.equal((await edit(parts, [change('80 - nails', '', 3)])).text, parts)
+})
+
+test('a word that was not read this time is not gone when the others have not moved', async () => {
+  const before = 'File Edit View\nTo do\n- batteries\n- milk'
+  const after = (gone) => (text) => read(text, (word) => (word === gone && text.includes('rice') ? '' : word))
+  for (const gone of ['File', 'Edit']) {
+    const page = await edit(before, [add('- batteries', 3, 'rice', 'above')], { words: after(gone) })
+    assert.equal(page.text, before.replace('- batteries', '- rice\n- batteries'))
+    assert.ok(!page.asked.join().includes('is not on the picture now'), gone)
+  }
 })
 
 test('words that have moved are selected once more, and FreeDive says why', async () => {

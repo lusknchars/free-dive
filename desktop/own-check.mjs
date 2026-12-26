@@ -2,7 +2,7 @@
 // early that it is done, so what the text reader finds on the new picture counts.
 import { because } from '../src/actions.mjs'
 import { wordPlaces } from './ocr.mjs'
-import { around, isDash, letters, ownSign, signOf, unlike, unspaced } from './own-places.mjs'
+import { around, isDash, letters, ownSign, sameWord, signOf, unlike, unspaced } from './own-places.mjs'
 
 export const undo = { name: 'key', key: 'primary+z', [because]: '上一步没有做对，先撤回' }
 
@@ -203,9 +203,16 @@ function isCovered({ did, typed }, old, now, i, gap) {
   return k > 0 && k < 3 && Math.abs(find(rest[k]).y - row.y - down) < gap / 2
 }
 
+// The reader has missed some words of a row this time. The others have not moved, also not the
+// last one, so nothing was taken away between them or before them.
+const isPart = (words, all) =>
+  words.length &&
+  Math.abs(words.at(-1).right - all.at(-1).right) < 4 &&
+  words.every((o) => all.some((old) => Math.abs(old.left - o.left) < 4 && sameWord(o.text, old.text)))
+
 // A row that was there before and has to be there still. Where no room was left for it, it
 // can have moved out of the window. `mine` is what FreeDive has typed.
-function lost(before, old, now, i, moved, gap, bubble, mine) {
+function lost({ before, labels, old, now, i, gap, bubble }, moved, mine) {
   const last = old.at(-1)
   const end = Math.min(1000, ...before.filter((o) => o.y > last.y + gap / 2).map((o) => o.y))
   // Of a short row one letter can be wrong, or the reader had only seen its first word, if no
@@ -215,6 +222,12 @@ function lost(before, old, now, i, moved, gap, bubble, mine) {
     ((unlike(row.text, o.text) * Math.max(row.text.length, o.text.length) <= 1 || row.text.startsWith(o.text)) &&
       !old.some((other) => other !== o && other.text === row.text))
   const isThere = (o) => now.some(there(o))
+  const isCut = (o) =>
+    labels.some((row) => {
+      if (Math.abs(row.y - o.y - moved) > gap * 1.5) return false
+      const fits = old.filter((other) => isPart(wordPlaces(row), other.words))
+      return fits.length === 1 && fits[0] === o
+    })
   // The same row can be read in another way than before. Then a row that nobody knows stands between
   // the same two neighbours, and it is not shorter.
   const isNew = (row) => ![...mine, ...old.map((o) => o.text)].some((text) => alike(row.text, text))
@@ -228,7 +241,7 @@ function lost(before, old, now, i, moved, gap, bubble, mine) {
     return others.length >= missing.length && others.some((row) => row.words.at(-1).right > o.words.at(-1).right - 4)
   }
   return old.find((o, j) => {
-    if (j === i || Math.abs(j - i) > 2 || isThere(o) || isAnother(o, j)) return false
+    if (j === i || Math.abs(j - i) > 2 || isThere(o) || isCut(o) || isAnother(o, j)) return false
     const y = o.y + moved
     if (bubble && Math.abs(y - bubble.y) < gap * 1.2) return false
     return y > now[0].y - gap / 2 && y + gap * 2 < end
@@ -276,7 +289,7 @@ export function judge({ did, typed, before: all, label, mends, shown, closed, sy
     return { uncover: [{ name: 'key', key: 'primary+left' }] }
   const bubble = system === 'darwin' && bubbleOf(typed?.at(-1) || did.new || '', labels, old[i + 1], gap)
   return did.name === 'newLine'
-    ? added({ did, typed, before, line, old, now, i, gap, mends, system, bubble })
+    ? added({ did, typed, before, labels, line, old, now, i, gap, mends, system, bubble })
     : changed({ did, before, labels, label, line, old, now, i, gap, mends, shown, closed, bubble })
 }
 
@@ -293,7 +306,7 @@ export function hasMoved({ label, before }, seen) {
 const again = (now, row, y = row.y) =>
   now.filter((o) => alike(o.text, row.text)).sort((a, b) => Math.abs(a.y - y) - Math.abs(b.y - y))[0]
 
-function added({ did, typed, before, line, old, now, i, gap, mends, system, bubble }) {
+function added({ did, typed, before, labels, line, old, now, i, gap, mends, system, bubble }) {
   const above = /^(?:start|above)$/.test(did.where)
   const anchor = again(now, line)
   if (!anchor) return { unsure: true }
@@ -330,7 +343,7 @@ function added({ did, typed, before, line, old, now, i, gap, mends, system, bubb
   const taken = above && line.own && !anchor.own
   if (taken && found.some(({ words }, k) => dashed(words.at(-1).text) && !dashed(typed[k])))
     return { wrong: wrong.added(typed[0]), astray: typed[0] }
-  const gone = lost(before, old, now, i, anchor.y - line.y, gap, bubble, found.map((o) => o.text))
+  const gone = lost({ before, labels, old, now, i, gap, bubble }, anchor.y - line.y, found.map((o) => o.text))
   if (gone) return { wrong: wrong.lost(spoken(gone)), done: true }
   // A word processor puts the dash of a list in front of a new line by itself, a plain text
   // does not: then the words begin where the dash of the line next to them stands.
@@ -400,7 +413,7 @@ function changed({ did, before, labels, label, line, old, now, i, gap, mends, sh
     const up = next && again(now, next, line.y + moved)
     if (!up || up.y > next.y + moved - gap / 2) return { wrong: wrong.stays(did.old.trim()) }
   }
-  const gone = lost(before, old, now, i, moved, gap, bubble, want ? [want] : [])
+  const gone = lost({ before, labels, old, now, i, gap, bubble }, moved, want ? [want] : [])
   if (gone) return { wrong: wrong.lost(spoken(gone)), done: true }
   if (to) return right.there(to)
   // The reader can miss the last letters of a word. They stay, and stand behind the row above then.

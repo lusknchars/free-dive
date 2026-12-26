@@ -17,7 +17,7 @@ import {
   rewritten,
   without,
 } from './own-places.mjs'
-import { sameLine, seenAt, signOf, wholeRow } from './own-places.mjs'
+import { sameLine, seenAt, signOf, wholeRow, withoutOdd } from './own-places.mjs'
 
 const text = (maxLength) => ({ type: 'string', maxLength })
 const n = { type: 'integer', minimum: 0, maximum: 1000 }
@@ -477,7 +477,8 @@ async function steps({ action: a }, last, task, note, about) {
       return adding(a, last, about.before, system, about)
     }
     case 'change': {
-      about.before = (await wordsAt(task, a, (labels) => findWords(labels, a))) ?? []
+      about.before = (await wordsAt(task, a, (labels) => findWords(labels, withoutOdd(labels, a)))) ?? []
+      Object.assign(a, withoutOdd(about.before, a))
       const all = changing(a, about.before, system, about)
       const [first] = all ?? []
       // A drag would move a text that is selected, and what was selected before does not look

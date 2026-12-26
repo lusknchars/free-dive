@@ -39,7 +39,7 @@ const alike = (read, word) =>
   /\d/.test(word) ? unlike(read, word) : Math.min(unlike(read, word), 0.02 + unlike(plainer(read), plainer(word)))
 
 // A reader may miss one letter of a word, but another number is another number.
-function sameWord(read, word) {
+export function sameWord(read, word) {
   const [a, b] = [letters(read), letters(word)]
   const [m, n] = [a.replace(/\D/g, ''), b.replace(/\D/g, '')]
   if (!/[\p{L}\p{N}]/u.test(b)) return true
@@ -242,6 +242,15 @@ export function corrected(labels, { what = '', text, x, y }) {
 // Whether a text has nothing but words that are there already: then the rest would only go away.
 export const onlyOld = (labels, text) =>
   written(text).every((line) => labels.some((o) => !o.aside && letters(o.text).includes(letters(line))))
+
+// A small model sometimes puts a number of its own before the dash of a line: “3448- onions”.
+// It goes, unless something stands there that the reader may only have read wrongly.
+const odd = /^\s*\d+\p{L}?\s*(?=[-–—•*]\s+\S)/u
+export function withoutOdd(labels, a) {
+  if (!odd.test(a.old) || findWords(labels, a)) return a
+  const plain = { ...a, old: a.old.replace(odd, ''), new: a.new.replace(odd, '') }
+  return findWords(labels, plain)?.before ? a : plain
+}
 
 // Some words that stand next to each other in one row.
 export function findWords(labels, { old, x, y }) {
