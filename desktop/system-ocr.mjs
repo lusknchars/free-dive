@@ -261,7 +261,8 @@ function join(line, next) {
     if (known) known.push(word)
     else same.push([word])
   }
-  const room = (words) => Math.min(...words.map((o) => o.room))
+  // But words that the reader is not sure of do not count at all later.
+  const room = (words) => Math.min(...words.map((o) => (o.confidence < 45 ? 0 : o.room)))
   line.words = same.flatMap((words) => {
     const [mine, theirs] = [line, next].map((o) => words.filter((word) => o.words.includes(word)))
     return !theirs.length || (mine.length && room(mine) >= room(theirs)) ? mine : theirs
@@ -269,10 +270,13 @@ function join(line, next) {
 }
 
 // One part can show a name and its field as two lines, and the next part as one. Cut in two,
-// that line gives the field a second time.
+// that line gives the field a second time. The one that the reader is more sure of stays.
 export function once(lines) {
   const same = (a, b) => a.length === b.length && a.every((o, i) => o.text === b[i].text && sameWord(o, b[i]))
-  return lines.filter((line, i) => !lines.slice(0, i).some((other) => same(other, line)))
+  const sure = (line) => Math.min(...line.map((o) => o.confidence))
+  return lines
+    .filter((line, i) => !lines.slice(0, i).some((other) => same(other, line)))
+    .map((line) => lines.filter((o) => same(o, line)).reduce((best, o) => (sure(o) > sure(best) ? o : best)))
 }
 
 // The columns of Tesseract's own table: one page row, which can have a note, then one row per word.

@@ -314,6 +314,49 @@ test('words of two windows at the same height are two labels', async () => {
   assert.deepEqual(wordPlaces(found[1]).map((o) => o.text), ['the', 'log'])
 })
 
+test('the edge of a window and the letters behind it are no signs of its rows', async () => {
+  // A light window from 101 on in front of a dark one. Each row has its height and the places of its signs.
+  const rows = [
+    [430, [[107, 112], [115, 117], [130, 170]]],
+    [460, [[107, 112], [115, 117], [130, 170]]],
+    [490, [[107, 112], [130, 170]]],
+    [520, [[107, 109], [110, 114], [115, 117], [130, 170]]],
+    [550, [[107, 112], [115, 117], [130, 170]]],
+  ]
+  const screen = (x, y) => {
+    if (x < 101) return x === 100 ? 54 : 12
+    const row = rows.find(([top]) => y >= top && y < top + 12)
+    return row?.[1].some(([from, to]) => x >= from && x < to) ? 20 : 252
+  }
+  const words = [
+    // The edge looks like a "1", and like a semicolon.
+    [430, [99, 117, '15.'], [130, 170, 'tent']],
+    // A quote mark of the window behind this one.
+    [460, [88, 117, '"6.'], [130, 170, 'eggs']],
+    [490, [100, 101.5, ';'], [107, 112, '-'], [130, 170, 'tea']],
+    // Here the box of the word only begins too early.
+    [520, [99, 117, '10.'], [130, 170, 'milk']],
+    [550, [107, 117, '1.'], [130, 170, 'bread']],
+  ]
+  const read = readBoxes(
+    ['1\t1\t0\t0\t0\t0\t0\t0\t10000\t10000\t-1\t']
+      .concat(
+        words.flatMap(([top, ...row], i) =>
+          row.map(([from, to, word], k) =>
+            [5, 1, 1, 1, i, k, from * 10, top * 10, (to - from) * 10, 120, 96, word].join('\t'),
+          ),
+        ),
+      )
+      .join('\n'),
+  )
+  const found = await readRows('', { x: 150, y: 490 }, read, signal, 'eng', fakeImages(1000, 1000, screen), null)
+  const own = found.filter((o) => !o.aside)
+  assert.deepEqual(own.map((o) => o.text), ['5. tent', '6. eggs', '- tea', '10. milk', '1. bread'])
+  // The numbers begin where their first letter does, so that no drag begins at the edge.
+  assert.deepEqual(own.map((o) => Math.round(wordPlaces(o)[0].left)), [107, 107, 107, 99, 107])
+  assert.deepEqual(found.filter((o) => o.aside).map((o) => o.text), ['1', '"', ';'])
+})
+
 test('the place of a sign that nobody has read is known', async () => {
   // A title and three rows. In front of the rows stands a star or the number of a list.
   const letters = (left) => [0, 14, 28].map((x) => [left + x, left + x + 10, 0, 20])
@@ -388,7 +431,7 @@ test('a row that the reader has seen before is known again by its picture', asyn
   const words = { carrots: [20, 12, 8, 8, 14, 18, 9], onions: [9, 9, 16, 9, 9, 9], leek: [20, 9, 9, 18], salt: [9, 11, 20, 16] }
   const page = '1\t1\t0\t0\t0\t0\t0\t0\t1000\t1000\t-1\t'
   const top = (i) => 400 + i * 30
-  const look = async (rows, missed, known, { cursor, more = '' } = {}) => {
+  const look = async (rows, missed, known, { cursor, more = '', misread = {} } = {}) => {
     const ink = (x, y) =>
       rows.some((name, i) => {
         if (y < top(i) || y >= top(i) + 20) return cursor === i && x === 119 && y >= top(i) - 3 && y < top(i) + 24
@@ -398,7 +441,7 @@ test('a row that the reader has seen before is known again by its picture', asyn
         return (cursor === i && x === 119) || (x >= 120 && (x - 120) % 14 < 10 && y >= top(i) + 20 - words[name][letter])
       })
     const read = rows.flatMap((name, i) => {
-      const own = [row('-', 100, top(i) + 9, 8, 3, 92, i + 1), row(name, 120, top(i), words[name].length * 14 - 4, 20, 92, i + 1)]
+      const own = [row('-', 100, top(i) + 9, 8, 3, 92, i + 1), row(misread[name] ?? name, 120, top(i), words[name].length * 14 - 4, 20, 92, i + 1)]
       return name !== missed ? own : cursor === i ? [row('1', 119, top(i) - 3, 2, 27, 92, i + 1)] : []
     })
     const images = fakeImages(1000, 1000, (x, y) => (ink(x, y) ? 20 : 250))
@@ -419,6 +462,11 @@ test('a row that the reader has seen before is known again by its picture', asyn
   // Not where its word has got one more letter, and not if another task has seen it.
   assert.deepEqual(texts(await look(after, 'leek', known, { more: 'leek' })), ['- carrots', '- salt'])
   assert.deepEqual(texts(await look(after, 'leek', [])), ['- carrots', '- salt'])
+  // A row that was once misread with a letter more is read again, and only a part of it does not count.
+  const wrong = []
+  assert.deepEqual(texts(await look(after, '', wrong, { misread: { leek: 'lleek' } })), ['- carrots', '- lleek', '- salt'])
+  assert.deepEqual(texts(await look(after, '', wrong)), ['- carrots', '- leek', '- salt'])
+  assert.deepEqual(texts(await look(after, '', known, { misread: { leek: 'l' } })), ['- carrots', '- leek', '- salt'])
 })
 
 test('the words of a row in a typewriter font are one line again, but not its number or a second column', async () => {

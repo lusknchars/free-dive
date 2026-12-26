@@ -110,6 +110,9 @@ test('what two parts of the screen show counts once', () => {
   const own = (x) => [word('own', x, 22)]
   assert.deepEqual(once([own(20), own(22), own(120), [word('owner', 20, 38)]]).length, 3)
   assert.deepEqual(once([]), [])
+  // The one that the reader is sure of stays, the other one would not count later.
+  const [unsure, sure] = [30, 100].map((confidence) => [{ ...own(20)[0], confidence }])
+  assert.deepEqual([once([unsure, sure]), once([sure, unsure])], [[sure], [sure]])
 })
 
 test('in typewriter letters a space is as wide as a letter, and the row stays whole', () => {
@@ -228,6 +231,8 @@ test('the parts of a screen become whole lines again', () => {
   // Near the upper and lower edge only words count of which the reader is sure.
   assert.deepEqual(joined([left, [{ ...word('Prlnt', 50, 40, 460), confidence: 30 }]]), [])
   assert.deepEqual(joined([left, [word('Print', 50, 40, 460)]]), ['Print'])
+  // A word that the reader is sure of wins, also with less room around it.
+  assert.deepEqual(joined([left, [{ ...word('Prlnt', 500, 40, 100), confidence: 30 }]], [right, [word('Print', 500, 40, 100)]]), ['Print'])
   // The real edges of the screen cut nothing.
   assert.deepEqual(joined([left, say('File', 0, 0)], [right, [word('Close', 1240, 40, 0)]]), ['File', 'Close'])
 })

@@ -413,18 +413,34 @@ export function paperArea(pixels, { width, height }, place, one = 1) {
 
 // The first and the last row of the screen with this paper. A window above or below this one can
 // begin far away from the place, and its rows can stand right under those of this text.
+// `begins` tells where the signs of a row begin that stand on it, up to this place.
 function paperRows(source, { paper, left, right }, y, zoom) {
   const { height } = source.getSize()
   const x = Math.floor(left / zoom)
   const column = enlarge(source, { x, y: 0, width: Math.max(1, Math.ceil(right / zoom) - x), height }, 1)
-  if (!column) return [0, height]
+  if (!column) return { first: 0, last: height, begins: () => [] }
   const { pixels, size } = column
   const cols = Math.ceil(size.width / 3)
-  return reach(size.height, Math.round(y), 48, (row) => {
+  const away = (row, col) => Math.abs(pixels[(row * size.width + col) * 4] - paper)
+  const [first, last] = reach(size.height, Math.round(y), 48, (row) => {
     let sum = 0
-    for (let col = 0; col < size.width; col += 3) sum += Math.abs(pixels[(row * size.width + col) * 4] - paper) <= 8
+    for (let col = 0; col < size.width; col += 3) sum += away(row, col) <= 8
     return sum / cols
   })
+  const begins = (label, to) => {
+    const [from, end] = [-1, 1].map((side) => Math.round(((label.y + (side * label.height) / 2) * height) / 1000))
+    const isInk = (col) => {
+      for (let row = Math.max(0, from); row < Math.min(height, end); row++) if (away(row, col) > 100) return true
+      return false
+    }
+    const all = []
+    for (let col = 0, ink = false; col < Math.min(size.width, to - x); col++) {
+      if (isInk(col) && !ink) all.push(x + col)
+      ink = isInk(col)
+    }
+    return all
+  }
+  return { first, last, begins }
 }
 
 // Dark letters on white paper are read best. So the paper becomes white, and so does everything
@@ -611,8 +627,12 @@ function withKnown(labels, pixels, size, inPart, known, cursors) {
       const isOver = (o) =>
         Math.abs(o.y - label.y) * 2 < Math.max(o.height, label.height) && Math.abs(o.x - label.x) * 2 < o.width + label.width
       const over = [...labels, ...found].filter(isOver)
-      // Only its dash, or the text cursor in it, can have been read.
-      if (over.some((o) => count(o.text) >= count(label.text))) continue
+      // Only its dash, or the text cursor in it, can have been read. But words that go as far are another
+      // try to read all of it: the "rnilk" from before is "milk".
+      const goesAsFar = (o) =>
+        Math.abs(o.x + o.width / 2 - label.x - label.width / 2) < label.width / label.text.length
+      const isAll = (o) => count(o.text) >= count(label.text) || (count(o.text) * 2 > count(label.text) && goesAsFar(o))
+      if (over.some(isAll)) continue
       delete label.names
       places.set(label, wordPlaces(row.label))
       labels = labels.filter((o) => !over.includes(o))
@@ -634,24 +654,48 @@ function withKnown(labels, pixels, size, inPart, known, cursors) {
   return found.length ? [...labels, ...found].sort((a, b) => a.y - b.y) : labels
 }
 
+// The reader can also take the letters of a window behind this one, or its edge, for the first
+// sign of a word: then "5." looks like "15.". Such a word begins in front of the paper.
+function cutWord(word, { left, across, begins }) {
+  const signs = [...word.text]
+  const [from, to] = [word.left * across, word.right * across]
+  if (from >= left || to <= left) return [word]
+  const own = begins(to)
+  const isBefore = (_, k) => from + ((k + 0.5) * (to - from)) / signs.length < left
+  // The edge is thin, and so are the signs that it looks like.
+  const isEdge = own[0] > left + 1 && own.length < signs.length && /^(?:[^\p{L}\p{N}]|[1Iilt])/u.test(word.text)
+  const count = signs.filter(isBefore).length || +isEdge
+  if (!count || count >= signs.length || !own.length) return [word]
+  const [front, back] = [signs.slice(0, count).join(''), signs.slice(count).join('')]
+  return [{ ...word, text: front, right: left / across }, { ...word, text: back, left: own[0] / across }]
+}
+
 // Two windows next to each other can have words at the same height. The reader takes them for one row.
-function cutAt(label, isInside) {
+function cutAt(label, { left, right, across, begins }) {
+  const place = { left, across, begins: (to) => begins(label, to) }
+  // What is so near to the edge is the edge itself.
+  const isEdge = (word) => left > 0 && word.right * across < left + 3
+  const isInside = (word) => {
+    const x = ((word.left + word.right) / 2) * across
+    return x >= left && x <= right && !isEdge(word)
+  }
   const parts = []
-  for (const word of wordPlaces(label)) {
-    const inside = isInside((word.left + word.right) / 2)
+  for (const word of wordPlaces(label).flatMap((o) => cutWord(o, place))) {
+    const inside = isInside(word)
     if (parts.at(-1)?.inside === inside) parts.at(-1).words.push(word)
     else parts.push({ inside, words: [word] })
   }
   if (parts.length < 2) {
     // A copy, because each look marks its own labels, and the next one can be around another window.
-    const same = { ...label }
+    const x = label.x * across
+    const same = { ...label, aside: !(parts[0]?.inside ?? (x >= left && x <= right)) }
     places.set(same, wordPlaces(label))
     return [same]
   }
-  return parts.map(({ words }) => {
+  return parts.map(({ words, inside }) => {
     const [left, right] = [words[0].left, words.at(-1).right]
     const text = words.map((o) => o.text).join(' ')
-    const part = { ...label, text, x: Math.round((left + right) / 2), width: Math.round(right - left) }
+    const part = { ...label, text, x: Math.round((left + right) / 2), width: Math.round(right - left), aside: !inside }
     delete part.names
     places.set(part, words)
     return part
@@ -674,12 +718,13 @@ export async function readRows(frame, near, labels, signal, language, nativeImag
   if (!part) return labels
   const place = { x: Math.round((near.x * part.size.width) / 1000), y: Math.round((y - top) * zoom) }
   const area = paperArea(part.pixels, part.size, place, zoom)
-  const [first, last] = paperRows(source, area, y, zoom)
-  const isInside = (x) => (x * part.size.width) / 1000 >= area.left && (x * part.size.width) / 1000 <= area.right
-  labels = labels.flatMap((label) => cutAt(label, isInside))
+  const { first, last, begins } = paperRows(source, area, y, zoom)
+  // In pixels of the screen.
+  const paper = { left: area.left / zoom, right: area.right / zoom, across: width / 1000, begins }
+  labels = labels.flatMap((label) => cutAt(label, paper))
   for (const label of labels) {
     const row = (label.y * height) / 1000
-    label.aside = !isInside(label.x) || row < first || row > last
+    label.aside ||= row < first || row > last
   }
   const pixels = whitePaper(part.pixels, part.size, place, area)
   const inPart = (o) => {
