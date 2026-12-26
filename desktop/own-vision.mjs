@@ -1088,7 +1088,7 @@ async function ask(provider, guide, image, question, signal, send) {
       },
     ],
   }
-  const timeout = AbortSignal.timeout(300000)
+  const timeout = AbortSignal.timeout(2700000)
   let data
   try {
     const response = await send(address + '/v1/chat/completions', {
