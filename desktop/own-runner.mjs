@@ -20,7 +20,7 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, stop)
 process.once('message', async ({ program, args, key, limit }) => {
   runner = spawn(program, args, {
     cwd: dirname(program),
-    env: { ...plainEnv(), LLAMA_API_KEY: key },
+    env: { ...plainEnv(), LLAMA_API_KEY: key, ...(process.env.LAB_PLAIN ? { LLAMA_ARG_DEVICE: 'none', LLAMA_ARG_MMPROJ_OFFLOAD: 'false' } : {}) },
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
   })
