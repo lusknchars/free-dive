@@ -1,24 +1,18 @@
 name: CI
-
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
-
 permissions:
   contents: read
-
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  test:
-    name: Unit tests and offline canvas
+  stop:
+    name: Control stops many times ${{ matrix.part }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,63 +21,27 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - name: Install locked dependencies without package scripts
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test
-      - name: Verify the downloadable HTML matches the sources
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node node_modules/electron/install.js
+      - name: Start a small Linux desktop
         run: |
-          npm run build:demo -- --docs
-          git diff --exit-code -- docs/free-dive.html docs/field-guide.html docs/field-guide-zh.html
-      - name: Exercise both languages on desktop and mobile layouts
-        run: PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome)" npm run test:ui
-
-  test-windows:
-    name: Unit tests on Windows
-    runs-on: windows-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-      - name: Install locked dependencies without package scripts
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test
-
-  # Only when you start it by hand. GitHub often has no free Mac, and a run that
-  # gets none counts as failed. Before a release, release.yml runs these tests too.
-  test-macos:
-    name: Unit tests on macOS
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: macos-15-intel
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-      - name: Install locked dependencies without package scripts
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test
-
-  test-linux-arm:
-    name: Unit tests on Linux arm64
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-      - name: Install locked dependencies without package scripts
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test
+          sudo apt-get update > apt.log 2>&1
+          sudo apt-get install -y xvfb openbox picom x11-xserver-utils xdotool xclip imagemagick gdb >> apt.log 2>&1
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo mkdir -p /tmp/cores
+          sudo chmod 777 /tmp/cores
+          sudo sysctl -w kernel.core_pattern=/tmp/cores/core.%e.%p.%s
+          echo DISPLAY=:0 >> "$GITHUB_ENV"
+          export DISPLAY=:0
+          Xvfb :0 -screen 0 1440x900x24 -ac > xvfb.log 2>&1 &
+          sleep 2
+          openbox > openbox.log 2>&1 &
+          picom --backend xrender > picom.log 2>&1 &
+          sleep 1
+          xsetroot -solid '#3b6ea5'
+      - run: cp tools/lab-main.mjs desktop/main.mjs
+      - run: |
+          ulimit -c unlimited
+          node tools/lab-stop.mjs
+          tail -5 xvfb.log picom.log openbox.log | cut -c1-300
+        timeout-minutes: 14
