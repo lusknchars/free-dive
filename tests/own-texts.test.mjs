@@ -1028,6 +1028,23 @@ test('one line for the whole text only corrects the line that it stands for', as
   assert.deepEqual([field.text, field.steps], ['14 people', 'click · primary+a · 14 people'])
 })
 
+test('no words for the whole text only take away the line that the model names', async () => {
+  const day = 'To do\n- call the bank\n- book the train\n- buy stamps\n- pay the rent'
+  const goal = 'The train is booked. Take it off the list and save it'
+  const empty = (what, i) => ({ name: 'write', what, ...row(i), text: '', replace: true, enter: true })
+  const right = await edit(day, [empty('book the train', 2), { name: 'key', key: 'primary+s' }], { goal })
+  assert.equal(right.saved, day.replace('\n- book the train', ''))
+  // The next line has moved up, and it is not what the person has named.
+  const next = await edit(day, [change('book the train', '', 2), empty('buy stamps', 2), empty('buy stamps', 2)], { goal })
+  assert.equal(next.saved, day.replace('\n- book the train', ''))
+  assert.match(next.asked[2], /already deleted "book the train", .+ The request does not name "- buy stamps"/)
+  // Everything has to go, or it is a field with one line.
+  const all = await edit(day, [empty('book the train', 2), { name: 'wait' }], { goal: 'Empty the page' })
+  assert.match(all.steps, /primary\+a/)
+  const field = await edit('book the train', [empty('book the train', 0)], { goal })
+  assert.match(field.steps, /^click · primary\+a · backspace/)
+})
+
 test('the model gets the lines that are near the words it has not found', async () => {
   const soup = 'For the soup\n- carrots\n- onions\n- leek\n- salt'
   const less = await edit(soup, [change('220a - onions', '', 2), change('- onions', '', 2)])
