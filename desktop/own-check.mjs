@@ -75,6 +75,12 @@ const paperOf = (labels) => labels.filter((o) => !o.aside)
 export const rowsWith = (labels, text) =>
   size(text) > 1 ? allRows(paperOf(labels)).filter((o) => o.text === letters(noSign(text))) : []
 
+// The rows with words like these, and what they say.
+export const rowsLike = (labels, isLike) =>
+  allRows(paperOf(labels))
+    .map((o) => ({ ...o, line: noSign(spoken(o)).trim() }))
+    .filter((o) => isLike(o.line))
+
 // How far one row is from the next.
 function gapOf(rows, { height }) {
   const gaps = rows
@@ -560,14 +566,59 @@ export function edgeOf(all, label, isEnd) {
   const labels = around(all, label)
   const { rows, gap } = textOf(labels, rowOf(labels, label))
   const isNear = (a, b) => !!a && !!b && Math.abs(a.y - b.y) < gap * 1.5
-  let i = rows.findIndex((o) => o.y === label.y)
-  if (i >= 0 && !rows[i].sign) i++
-  if (!rows[i]?.sign) return
+  // The reader can take the number of a line for a dot, or miss it. Its words still begin where those of the
+  // other lines do, and not where their signs are, like those of a heading.
+  const words = (o) => o.words.find((word) => /\p{L}/u.test(word.text))?.left
+  const isInLine = (o, row) =>
+    row.sign && beside(words(row), words(o)) && words(o) - row.sign.left > Math.abs(words(o) - words(row)) * 2
   const step = isEnd ? 1 : -1
-  while (rows[i + step]?.sign && isNear(rows[i], rows[i + step])) i += step
+  // Right above “2.” there is the first line, also when its number was not read or taken for a letter.
+  const isSecond = (o) => !isEnd && /^\D*2\D*$/.test(o?.sign?.text ?? '')
+  const isIn = (o, next, before) =>
+    !!o &&
+    (!!o.sign ||
+      (isSecond(before) && isSign(o.words[0].text)) ||
+      ((words(o) > o.left || !!next?.sign || isSecond(before)) && rows.some((row) => isInLine(o, row))))
+  let i = rows.findIndex((o) => o.y === label.y)
+  const isPart = (n) => isIn(rows[n], rows[n + step], rows[n - step])
+  if (i >= 0 && !isPart(i)) i++
+  if (!isPart(i)) return
+  while (isNear(rows[i], rows[i + step]) && isPart(i + step)) i += step
   const [line, next, more] = [rows[i], rows[i + step], rows[i + 2 * step]]
   if (isNear(line, next) && (isEnd || (isNear(next, more) && !isMenu(more)))) return
   return { text: spoken(line), x: Math.round((line.words[0].left + line.words[0].right) / 2), y: line.y }
+}
+
+// The same for a list of short lines without signs. There only the letters tell which row is its heading: it ends
+// with a colon, has the name of the list, or begins with a capital letter while no row below it does. If that is
+// not clear, two rows can be the first line (`maybe`). `top` is the highest row that counts here.
+export function plainEdge(all, label, isEnd, isName) {
+  const labels = around(all, label)
+  const { rows, gap } = textOf(labels, rowOf(labels, label))
+  const isNear = (a, b) => !!a && !!b && Math.abs(a.y - b.y) < gap * 1.5
+  let from = rows.findIndex((o) => o.y === label.y)
+  let to = from
+  if (from < 0) return
+  while (isNear(rows[from - 1], rows[from]) && !isMenu(rows[from - 1])) from--
+  while (isNear(rows[to], rows[to + 1])) to++
+  const list = rows.slice(from, to + 1)
+  const isLine = (o) => !o.sign && o.words.length < 9 && !/[.,;!?]$/.test(spoken(o))
+  if (list.length < 2 || !list.every(isLine)) return
+  const place = (o) => ({ text: spoken(o), ...placeOf(o), top: Math.round((isEnd ? o : list[0]).y) })
+  if (isEnd) return place(list.at(-1))
+  // “Packing list” can be a heading, and “write the guest list” is a line.
+  const isListed = (text) => /\b(?:list|to[- ]?dos?)$/i.test(text) && !/\b(?:the|an?|this|that)\b/i.test(text)
+  const isTitle = (o) => /:$/.test(spoken(o)) || isListed(spoken(o)) || !!isName?.(spoken(o))
+  const isLarge = (o) => /^[^\p{L}\p{N}]*\p{Lu}/u.test(spoken(o))
+  const title = list.slice(0, -1).slice(0, 3).findIndex(isTitle)
+  // The first row that begins with a small letter, if all others below it do so, too.
+  const small = list.findIndex((o) => !isLarge(o))
+  const isSmall = small > 0 && small < 4 && small + 1 < list.length && !list.slice(small).some(isLarge)
+  const firsts = [...new Set([title < 0 ? [] : title + 1, isSmall ? small : []].flat())].sort()
+  // Two rows with a capital letter can be two headings, or a heading and the first line.
+  if (firsts.length === 1 && title < 0 && small > 1) firsts.unshift(small - 1)
+  if (firsts.length === 1) return place(list[firsts[0]])
+  return { ...place(list[0]), maybe: (firsts.length ? firsts : [0, 1]).map((i) => spoken(list[i])) }
 }
 
 // The same without signs: the first or the last row of this text without a gap, a heading, too.
@@ -692,7 +743,9 @@ function added({ did, typed, before, labels, line, old, now, i, gap, mends, show
   for (const side of [-1, 1]) for (let k = spot + side; isNear(k, side); k += side) near.push(old[k])
   const level = near.filter(({ own }) => own && Math.abs(own.left - sign.left) * 2 < width)
   const later = now.filter((o) => !found.includes(o) && level.some((row) => alike(o.text, row.text)))
-  const usual = usualSign(sign.text, [...level, ...later])
+  // “. honey” in a list with numbers is a line whose number was not read, so nobody knows the next one.
+  const isUnread = level.filter(({ own }) => isNumber(own)).length * 2 > level.length
+  const usual = isUnread ? undefined : usualSign(sign.text, [...level, ...later])
   const signs = typed.map((words, k) => {
     // Words with a sign of their own need no other one: "+ 200 refund" below "- 500 rent".
     if (/^\s*[^\p{L}\p{N}\s]\s/u.test(words)) return

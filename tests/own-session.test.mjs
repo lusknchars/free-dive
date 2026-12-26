@@ -487,8 +487,12 @@ test('a new line only goes above the heading of a list when the request says so'
   const todo = 'To do\n- iron the shirts\n- water the plants'
   const first = add('To do', 0, '- call mom', 'start')
   const request = 'Put a call to mom at the top of the list and save it'
-  await check(todo, [first, add('To do', 0, '- call mom', 'below')], request, todo.replace('\n', '\n- call mom\n'))
-  await check(todo, [first, first], request, '- call mom\n' + todo)
+  await check(todo, [first], request, todo.replace('\n', '\n- call mom\n'))
+  // With more in the request the model has to know it, and who says it twice means it.
+  const longer = request + ', because that is important'
+  const answers = [first, add('To do', 0, '- call mom', 'below')]
+  await check(todo, answers, longer, todo.replace('\n', '\n- call mom\n'))
+  await check(todo, [first, first], longer, '- call mom\n' + todo)
   await check(
     todo,
     [add('To do', 0, 'Monday', 'start')],

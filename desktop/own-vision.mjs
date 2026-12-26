@@ -29,6 +29,8 @@ import {
   remains,
   signedNear,
   lastRow,
+  plainEdge,
+  rowsLike,
   spoiled,
   undo,
 } from './own-check.mjs'
@@ -520,6 +522,12 @@ const rewrites = (lost) =>
 const everything =
   /\b(?:(?:only|just)(?!\s+(?:change|replace|correct|fix|edit|rename|swap|add|put|insert|append|delete|remove|take|cross|update)\b)|all|except|but|whole|entire|everything|empty|clear|rewrite)\b|全部|所有|只(?![改把加删换替])|整|清空|重写/i
 const swapped = /\b(?:replace|instead)\b|替换/i
+// “Put honey on the list” and “move the call to the top” ask for one line, so all others stay.
+const reworks =
+  /\b(?:translat|summar|shorten|rephras|reword|turn|convert|sort|reorder|revers|format|make|correct|fix|chang|set|updat|edit|improv|polish|simplif|capital)\w*/i
+const staysThere = (goal) =>
+  /\b(?:add|append|insert|put|place|move|bring)\b/i.test(goal) &&
+  ![everything, swapped, reworks].some((words) => words.test(goal))
 // What these keys do to a selected text, a small model likes to forget.
 const erases = /^(?:delete|backspace|enter|space|tab)$/
 const astray = 'that step did not select the words, so nothing was written. Look where they are now.'
@@ -708,16 +716,23 @@ const edgeFor = ({ whole }, goal, line) =>
     ? undefined
     : edgeIn(goal, line)
 const isMove = (goal) => turns.test(goal) || placesIn(goal).some((o) => moves.test(o) && !!edgeOfAll([o]))
+// “To the top of the packing list”: then “Packing” is the heading of that list.
+const listName = (goal) => String(goal).match(/((?:[\w’'-]+\s+){1,3})list\b/i)?.[1] ?? ''
+const endRow = (goal) => (labels, label, isEnd) =>
+  edgeOf(labels, label, isEnd) ?? plainEdge(labels, label, isEnd, (text) => mentions(listName(goal), text, true))
 // The first or the last line of a list. A look only reaches some rows up and down from its place (`at`), so
-// FreeDive follows a long list. `looks` are all that it needed.
-async function endOf({ words, screenHeight }, labels, label, isEnd, { rowAt = edgeOf, at = label } = {}) {
-  const reach = 130000 / (screenHeight ?? 800)
+// FreeDive follows a long list. `looks` are all that it needed. Without signs it can be open which of the first
+// two rows is the first line: then the answer only has them (`maybe`).
+async function endOf(task, labels, label, isEnd, { rowAt = endRow(task.goal), at = label } = {}) {
+  const reach = 130000 / (task.screenHeight ?? 800)
   const looks = [labels]
   for (let from = label, place = at, row = rowAt(labels, label, isEnd); row && looks.length < 9;) {
-    if (Math.abs(row.y - place.y) + from.height * 2.5 < reach) return { row, looks }
-    place = { x: row.x, y: row.y }
-    const more = await words?.(place).catch(() => null)
-    from = more && findLine(more, { line: row.text, ...place })?.label
+    const top = row.top ?? row.y
+    if (Math.abs(top - place.y) + from.height * 2.5 < reach)
+      return row.maybe ? { looks, maybe: row.maybe } : { row, looks }
+    place = { x: row.x, y: top }
+    const more = await task.words?.(place).catch(() => null)
+    from = more && findLine(more, { line: row.text, x: row.x, y: row.y })?.label
     if (!from) break
     looks.push(more)
     row = rowAt(more, from, isEnd)
@@ -728,9 +743,13 @@ const placeAt = (row, edge) => ({ line: row.text, where: edge === 'end' ? 'below
 async function newPlace(task, labels, action) {
   const edge = edgeIn(task.goal, action.text)
   const label = labels && edge && findLine(labels, action, goesAbove(action))?.label
-  const { row } = label ? await endOf(task, labels, label, edge === 'end', { at: action }) : {}
-  return row && !sameLine(row.text, action.text) ? placeAt(row, edge) : undefined
+  const { row, maybe } = label ? await endOf(task, labels, label, edge === 'end', { at: action }) : {}
+  return { maybe, place: row && !sameLine(row.text, action.text) ? placeAt(row, edge) : undefined }
 }
+const hasWritten = (note, line) =>
+  note.whole.some(({ did, right }) => right && !removes(did) && sameLine(did.text ?? did.new, line))
+// A line that FreeDive has written, but the request does not name it. The model may correct its own words.
+const isUnasked = (note, goal, line) => !!line && mentions(goal, noSign(line), true) === false && hasWritten(note, line)
 // A small model also says a move as a change: the line that moves takes the place of another one, or the other
 // one takes its place. Nobody has asked to take that one away, so FreeDive adds the line at its new place
 // first. When it stands there already, the old one goes. Two lines next to each other only change their places.
@@ -738,6 +757,7 @@ async function asMove(task, note, { name, old, new: text, x, y }) {
   const { goal } = task
   const [goes, comes] = [old, text].map((o) => noSign(clean(o ?? '')).trim())
   if (name !== 'change' || !letters(goes) || !letters(comes) || /\n/.test(comes)) return
+  if (isUnasked(note, goal, old)) return
   // “Add honey to the top of the list”: no other line has to go for it, either.
   const isMore = !isMove(goal) && oneMore(goal, goes, comes)
   if (!isMore && !isMove(goal)) return
@@ -749,8 +769,7 @@ async function asMove(task, note, { name, old, new: text, x, y }) {
   const edge = isMeant ? edgeFor(note, goal, line) : undefined
   const labels = edge && (await task.words?.({ x, y }).catch(() => null))
   const here = labels && findLine(labels, { line: goes, x, y })?.label
-  // Without the signs of a list only the model can know where it begins.
-  if (!here || !signOf(labels, here)) return
+  if (!here) return
   const follow = (isEnd) => endOf(task, labels, here, isEnd, { at: { y } })
   const [first, last] = [await follow(false), await follow(true)]
   const { row } = edge === 'end' ? last : first
@@ -762,11 +781,119 @@ async function asMove(task, note, { name, old, new: text, x, y }) {
   const isThere = isMore || [...first.looks, ...last.looks].some((o) => rowsWith(o, line).length)
   return isThere ? { name: 'newLine', ...placeAt(row, edge), text: line } : undefined
 }
+// “Move the socks to the top of the list and save it”: such a request names one line and one end of its list, and
+// nothing else.
+const oneEnd = '(top|start|beginning|front|end|bottom|first|last)(?:\\s+(?:line|item|entry|one|place|position|spot))?'
+const toPlace = '(?:to|at|on|onto|in|as)\\s+(?:the\\s+)?(?:very\\s+)?'
+const oneLine = new RegExp(
+  '^\\s*(?:please\\s+|(?:can|could|would|will)\\s+you\\s+(?:please\\s+)?)?' +
+    '(add|append|insert|write|type|put|place|move|bring)\\s+(.+?)(?:\\s+(?:line|item|entry))?\\s+' +
+    `(?:(?:(?:up|down|back|over|right)\\s+)*${toPlace}${oneEnd}|(first|last))` +
+    "(?:\\s+(?:of|on|in)\\s+(?:the|my|our|this|that)\\s+(?:[\\w’'-]+\\s+){0,3}?(?:list|to-?dos?))?" +
+    '(?:\\s*,?\\s*(?:and\\s+then|and|then)\\s+(?:please\\s+)?save(?:\\s+(?:it|that|this|everything|the\\s+\\w+))?)?' +
+    '\\s*,?\\s*(?:please)?\\s*[.!]*\\s*$',
+  'i',
+)
+// Words that are no part of one line: they begin another one, or say more about its place.
+const saysMore = new RegExp(
+  '[,;:&+]|\\b(?:and|then|or|but|also|list|above|below|over|under|before|after|behind|between|instead|first|last)\\b|' +
+    `\\b${toPlace}${oneEnd}\\b`,
+  'i',
+)
+// “Add a line at the end” names no words that anything can be compared with.
+const saysNothing = /^(?:an?|another|one|some\w*|this|that|these|those|them|all|every\w*)$/i
+function oneMove(goal) {
+  const [, verb, thing, place, last] = String(goal).match(oneLine) ?? []
+  if (!thing || [titles, saysMore, saysNothing].some((o) => o.test(thing)) || mentions('', thing, true) !== false)
+    return
+  const isOld = /^(?:move|bring)$/i.test(verb)
+  const isNew = /^(?:add|append|insert|write|type)$/i.test(verb)
+  return {
+    thing,
+    edge: /^(?:end|bottom|last)$/i.test(place ?? last) ? 'end' : 'start',
+    isNew,
+    isOld,
+    isKnown: isOld || (!isNew && /^(?:the|my|our|this|that)\s/i.test(thing)),
+    isList: ofList.test(besides(goal, thing)),
+  }
+}
+// The line of a list that is next to this place, or a row of another text that has clear ends.
+function lineNear({ goal }, labels, place, isEnd) {
+  const off = (o) => Math.abs(o.y - place.y)
+  const rows = labels.filter((o) => !o.aside).sort((a, b) => off(a) - off(b))
+  return rows.find((o) => signOf(labels, o)) ?? rows.slice(0, 6).find((o) => endRow(goal)(labels, o, isEnd))
+}
+// Then a small model only has to show which text that is. The text reader sees how far it is, so the next step
+// is clear, or nothing is left to do. In all other cases there is no answer, and what the model says counts.
+async function asAsked(task, note, a, isOwn) {
+  const { thing, edge, isNew, isOld, isKnown, isList } = oneMove(task.goal) ?? {}
+  if (!thing || !(a.name === 'newLine' || a.name === 'change' || (a.name === 'write' && a.replace))) return
+  if (a.name === 'change' && isUnasked(note, task.goal, a.old)) return
+  const labels = await task.words?.(a).catch(() => null)
+  if (!labels) return
+  // The other line of a new line only tells its place.
+  const said = (letters(a.text ?? '') ? [a.text] : [a.new, a.line, a.old])
+    .flatMap((text) => (text ? rowsIn({ text }) : []))
+    .map((line) => noSign(line).trim())
+    .filter((line) => letters(line))
+  const isSaid = (line) => said.find((o) => sameLine(o, line))
+  // “The dentist” can mean the line “dentist at 10”, if there is only that one, or if the model says so, too.
+  const find = (looks) => {
+    const rows = looks.flatMap((o) => rowsLike(o, (line) => mentions(line, thing, true)))
+    const all = rows.filter((o, i) => rows.findIndex((row) => Math.abs(row.y - o.y) * 2 < o.height) === i)
+    const [exact, meant] = [all.filter(({ line }) => mentions(thing, line, true)), all.filter((o) => isSaid(o.line))]
+    // “Honey” is not the line “honey cake” if the model writes “honey”.
+    const isOther = !isKnown && said.some((line) => mentions(line, thing, true) && mentions(thing, line, true))
+    return exact.length ? exact : isOther ? [] : meant.length || !isKnown ? meant : all
+  }
+  const wrote = (line) => hasWritten(note, line)
+  const isEnd = edge === 'end'
+  const named = a.line ?? a.old
+  const [found] = find([labels])
+  const here =
+    (found && (signedNear(labels, found, isEnd) ?? found.label)) ??
+    (named && findLine(labels, { ...a, line: named }, a.name === 'newLine' && goesAbove(a))?.label) ??
+    lineNear(task, labels, a, isEnd)
+  const follow = (isDown) => endOf(task, labels, here, isDown, { at: a })
+  const { row, looks } = here ? await follow(isEnd) : {}
+  if (!row) return
+  const lines = find([...looks, ...(await follow(!isEnd)).looks])
+  const [one, other, more] = lines
+  // FreeDive gives a new first line no number, so that line is right above the first one with a number.
+  const isAbove = (o) =>
+    !isEnd &&
+    o.y < row.y &&
+    wrote(o.line) &&
+    !looks.some((all) => rowsLike(all, () => true).some((n) => n.y > o.y + o.height / 2 && n.y < row.y - o.height / 2))
+  const there = lines.find((o) => Math.abs(o.y - row.y) * 2 < o.height || isAbove(o))
+  const place = placeAt(row, edge)
+  if (there && !other) {
+    const isIn =
+      isOwn ||
+      (a.name === 'write' ? isSaid(there.line) : named && labels.some((o) => !o.aside && sameLine(o.text, named)))
+    return isIn ? { isDone: true, text: `"${there.line}" is at the ${edgeName(edge)} of the list now.` } : undefined
+  }
+  if (there && !more) {
+    const old = one === there ? other : one
+    const isTwice = sameLine(old.line, there.line) && wrote(there.line)
+    return isTwice ? { name: 'change', old: old.line, new: '', ...placeOf(old) } : undefined
+  }
+  if (other || (one && (isNew || wrote(one.line)))) return
+  const text = one ? (isSaid(one.line) ?? one.line) : said.find((line) => mentions(thing, line, true))
+  return text && (one || (!isOld && isList && !wrote(text))) ? { name: 'newLine', ...place, text } : undefined
+}
 // A line cannot stand next to itself.
-const moveIt = (place) =>
-  `first add it there: use newLine with ${place ? `line "${brief(place.line, 80)}" and where "${place.where}"` : 'the line that is at that place now, and where "above" or "below"'}. Then take it out at its old place with change (new is empty).`
-const itself = ({ text }, place) =>
-  `"${brief(clean(text).trim(), 80)}" is that line itself, so it needs another line for its new place. Nothing was written yet. To move it, ${moveIt(place)}`
+const thatPlace = ([first, second]) =>
+  `where "above" and line "${brief(first, 80)}", if the list begins there. If "${brief(first, 80)}" is its heading, take line "${brief(second, 80)}"`
+const moveIt = (place, maybe) =>
+  `first add it there: use newLine with ${place ? `line "${brief(place.line, 80)}" and where "${place.where}"` : maybe ? thatPlace(maybe) : 'the line that is at that place now, and where "above" or "below"'}. Then take it out at its old place with change (new is empty).`
+const itself = ({ text }, place, maybe) =>
+  `"${brief(clean(text).trim(), 80)}" is that line itself, so it needs another line for its new place. Nothing was written yet. To move it, ${moveIt(place, maybe)}`
+const nowhereElse = ({ old }, maybe) =>
+  `"${brief(clean(old).trim(), 80)}" would be nowhere in the text then. Nothing was changed yet. To move it, ${moveIt(undefined, maybe)}`
+const madeUp = ({ text }) =>
+  `the request says nothing about "${brief(clean(text).trim(), 80)}", and the text does not have that line, either. Nothing was written yet. ` +
+  'To move a line, write exactly its own words. If nothing is left to move, go on with what is left, or use done.'
 // “To the top” does not mean that the line takes the place of the one that stands there.
 const displaced = (did, place, isAway) => {
   const [old, line] = [did.old, did.new].map((o) => `"${brief(clean(o).trim(), 80)}"`)
@@ -1259,8 +1386,7 @@ async function comesBack({ whole }, task) {
   const isWritten = whole.some((o) => o.did.name === 'newLine' && sameLine(o.did.text, line))
   const labels = edge && !isWritten && (await task.words?.(label).catch(() => null))
   if (!labels) return
-  const far = (o) => Math.abs(o.y - label.y)
-  const [near] = labels.filter((o) => !o.aside && signOf(labels, o)).sort((a, b) => far(a) - far(b))
+  const near = lineNear(task, labels, label, edge === 'end')
   const { row, looks } = near ? await endOf(task, labels, near, edge === 'end', { at: label }) : {}
   if (!row || looks.some((o) => shows(o, line))) return
   const place = placeAt(row, edge)
@@ -1288,7 +1414,7 @@ const justClicked = (line) =>
   `you have only clicked so far, and a click changes no text. The line "${brief(line, 80)}" is still there. To change or delete a line, use change. Only use done if the picture already shows everything that the request asks for.`
 
 // “To the top of the list”: nothing is done as long as another line stands there. One line of several can only
-// be next to it, and nobody can tell without the signs of the list.
+// be next to it, and without the signs of the list it can be open where it begins.
 async function offEdge(note, task) {
   const { goal } = task
   let off
@@ -1304,8 +1430,8 @@ async function offEdge(note, task) {
     if (!now || other) return
     const isEnd = edge === 'end'
     const from = signedNear(labels, now, isEnd)
-    const { row } = from ? await endOf(task, labels, from, isEnd, { at }) : {}
-    const next = from ? undefined : nextTo(labels, now.label, isEnd)
+    const { row } = await endOf(task, labels, from ?? now.label, isEnd, { at })
+    const next = from || row ? undefined : nextTo(labels, now.label, isEnd)
     if (!next && (!row || Math.abs(row.y - now.y) * 2 < now.height || now.y > row.y === isEnd)) return
     off ??= { line, edge, next, place: row && placeAt(row, edge) }
   }
@@ -1495,6 +1621,14 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
   const second = isHalf && ((await secondHalf(note, task, wrote)) ?? (await comesBack(note, task)))
   signal?.throwIfAborted()
   let hint = more.hint ?? note.warned?.hint ?? (missedIt || second?.hint || undefined)
+  // Everything that the request asks for is there, or only its old place is left. Nobody has to ask for more then.
+  const [latest] = (!hint || hint === second?.hint) && oneMove(task.goal) ? newest : []
+  const isLatest = latest?.right && latest.label && !task.history.slice(latest.end).some((a) => !rests(a))
+  const text = latest?.did.text ?? latest?.did.new
+  const spot = isLatest && { name: 'newLine', line: '', text, x: latest.label.x, y: latest.label.y }
+  const over = spot ? await asAsked(task, note, spot, true) : undefined
+  signal?.throwIfAborted()
+  const ready = over && (over.isDone || hint) ? { action: over.isDone ? finish(over.text) : over } : undefined
   // A small model stops half way, or points at the wrong one of two lines. FreeDive knows what is left.
   const rest = second?.step && hint === second.hint ? { action: second.step } : undefined
   // Whether the model has already heard that its words or its line are not there.
@@ -1520,7 +1654,7 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
   }
   for (let again = false; ; again = true) {
     const question = () => ownQuestion(task, { ...note, hint, guide })
-    const known = again ? undefined : (more.redo ?? anew ?? rest)
+    const known = again ? undefined : (more.redo ?? anew ?? rest ?? ready)
     const answer = known ?? (await ask(provider, guide, image, question(), signal, send))
     if (guide) {
       const { answer: a } = answer
@@ -1530,6 +1664,10 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
       if (other?.sure || isClear) Object.assign(a, spotOf(other))
       return parseResult(JSON.stringify({ actions: shown(answer) }), task.controls)
     }
+    const asked = known ? undefined : await asAsked(task, note, answer.action)
+    signal?.throwIfAborted()
+    if (asked?.isDone) note.missed = null
+    if (asked) answer.action = asked.isDone ? finish(asked.text) : asked
     // The whole text once more, to correct one line of it: then only this line changes.
     let old
     if (answer.action.name === 'write' && answer.action.replace) {
@@ -1544,6 +1682,10 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
         (rewritten(labels, words, without(task.goal, done), since(0)) ??
           (some ? corrected(labels, { ...answer.action, text: words }) : undefined))
       if (line?.name) answer.action = line
+      else if (note.warned && !again && staysThere(task.goal)) {
+        refuse(answer.action, rewrites(line?.lost ?? []))
+        continue
+      } else if (note.warned && staysThere(task.goal)) throw Error(overAll)
       else if (line && !again && !note.warned) {
         refuse(answer.action, rewrites(line.lost))
         continue
@@ -1554,7 +1696,7 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
         continue
       }
       // The request means one line, so the others must not go away with it.
-      if (some && line?.named && line.lost.length) throw Error(overAll)
+      if (some && line?.lost?.length && (line.named || staysThere(task.goal))) throw Error(overAll)
       old = some && labels && !line?.name && !swapped.test(task.goal) && onlyOld(labels, words)
     }
     // Text that goes on behind a line, but the model points into the middle of its words.
@@ -1620,13 +1762,27 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
       if (sameLine(action.line, action.text)) {
         const labels = await task.words?.(action).catch(() => null)
         signal?.throwIfAborted()
-        const place = await newPlace(task, labels, action)
-        if (!again) {
-          refuse(action, itself(action, place))
+        const { place, maybe } = await newPlace(task, labels, action)
+        // The request says where the line has to go. If it names the line, too, nobody has to ask for more.
+        const isClear = place && mentions(task.goal, noSign(action.text), true)
+        if (!again && !isClear) {
+          refuse(action, itself(action, place, maybe))
           continue
         }
-        // It insists, but the request says where the line has to go.
         if (place) Object.assign(action, place)
+        else if (isMove(task.goal)) throw nowhere()
+      }
+    }
+    // It is not clear where the list begins, so the line that moves must not go before it stands there.
+    const isOut = action.name === 'change' && !letters(action.new ?? '') && isMove(task.goal) && !more.redo
+    if (isOut && mentions(task.goal, noSign(action.old), true) && !hasWritten(note, action.old)) {
+      const labels = await task.words?.(action).catch(() => null)
+      signal?.throwIfAborted()
+      const { maybe } = await newPlace(task, labels, { ...action, line: action.old, text: action.old })
+      if (maybe && again) throw nowhere()
+      if (maybe) {
+        refuse(action, nowhereElse(action, maybe))
+        continue
       }
     }
     const wrong = action.key === 'primary+s' && (await amiss(note, task))
@@ -1722,7 +1878,14 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
       about.tops = isLine && !isUp && ofList.test(asked)
       // “To the top of the list” means one place, if no other line of the request is there already.
       const isOneOf = note.whole.some((o) => o.right && !o.off && o.did.name === 'newLine')
-      const isIn = action.name === 'newLine' && end && !isOneOf && signOf(labels, about.label)
+      const isListed = (o) => signOf(labels, o) || (edge === 'end' ? o.y <= end.y + 1 : o.y >= end.y - 1)
+      const isIn = action.name === 'newLine' && end && !isOneOf && isListed(about.label)
+      const isOwn = isSwap && action.name === 'newLine' && !told && mentions(task.goal, action.text) === false
+      if (isOwn && !rowsIn(action).some((row) => rowsWith(labels, row).length)) {
+        told = true
+        refuse(action, madeUp(action))
+        continue
+      }
       const past =
         isIn &&
         !(isAtEnd && goesAbove(action) === (edge === 'start')) &&
@@ -1754,7 +1917,8 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
         refuse(action, (isEarly ? inFront : isAhead || isAbove ? place : inside)(action, about.label, isAhead, first))
         continue
       }
-      const isTurn = action.name === 'change' && !more.redo && !/\n/.test(action.new)
+      const isTurn =
+        action.name === 'change' && !more.redo && !/\n/.test(action.new) && !isUnasked(note, task.goal, action.old)
       const isMore = isTurn && oneMore(task.goal, action.old, action.new) && newInstead(action)
       if (isMore && isMore !== hint) {
         told = true

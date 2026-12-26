@@ -182,6 +182,8 @@ const row = (i, x = 120) => ({ x, y: 110 + 40 * i })
 const add = (line, i, text, where = 'below') => ({ name: 'newLine', where, line, ...row(i), text })
 const change = (old, words, i = 0) => ({ name: 'change', old, new: words, ...row(i, 300) })
 const said = { name: 'done', text: 'It is done.' }
+// With these words the request does not only name one line and its new place. Then the model has to say each step.
+const long = (goal) => goal + ', because that is important'
 
 test('a new line goes next to the line that the model names', async () => {
   for (const [action, text, steps] of [
@@ -1481,11 +1483,13 @@ test('two words can change their places, and nothing is lost half way', async ()
   assert.equal(nowhere.text, 'Green milk\nWarm tea')
   assert.match(nowhere.asked[2], /Important: "tea" has left its place, and now it is nowhere in the text\./)
   // A line that moves goes away first.
-  const move = { goal: 'Move the bread to the top' }
+  const move = { goal: long('Move the bread to the top') }
   const away = change('bread', '', 3)
   const top = await edit(text, [away, said, add('tea', 1, 'bread', 'above')], move)
   assert.equal(top.text, 'Buy\nbread\ntea\nmilk')
-  await assert.rejects(edit(text, [away, said, said], move), /请检查/)
+  // The end of a list is clear, so FreeDive puts the line there. Another place only the model can know.
+  assert.equal((await edit(text, [away, said], move)).text, 'Buy\nbread\ntea\nmilk')
+  await assert.rejects(edit(text, [away, said, said], { goal: 'Move the bread above the tea' }), /请检查/)
   // Here the old words have to go.
   const coffee = await edit(text, [change('tea', 'coffee', 1)], { goal: 'Swap the tea for coffee' })
   assert.deepEqual([coffee.text, coffee.asked.length], [text.replace('tea', 'coffee'), 2])
@@ -1496,31 +1500,37 @@ test('two words can change their places, and nothing is lost half way', async ()
 
 test('a line that moves ends up at one place only', async () => {
   const text = 'Buy\ntea\nmilk\nbread'
-  const move = { goal: 'Move the bread to the top of the list' }
+  const move = { goal: long('Move the bread to the top of the list') }
   const [there, itself] = [add('tea', 1, 'bread', 'above'), add('bread', 3, 'bread', 'above')]
   const right = 'Buy\nbread\ntea\nmilk'
   // The model names the line itself for its new place. Then it stops half way, or points to the new place.
   for (const answers of [
-    [itself, there, change('bread', '', 4)],
+    [itself, change('bread', '', 4)],
     [there, said, change('bread', '', 4)],
     [there, change('bread', '', 1)],
   ])
     assert.equal((await edit(text, [...answers, said], move)).text, right)
-  // The second half is clear, so FreeDive does it without another look of the model. It still asks before that.
-  const { asked, steps } = await edit(text, [itself, there, said], move)
-  assert.match(asked[1], /Important: "bread" is that line itself, so it needs another line for its new place\./)
-  assert.equal(asked.length, 3)
-  assert.match(asked[2], /added "bread" above the line "tea".*taken "bread" out at its old place/s)
+  // The request says where the line has to go, and then the second half is clear. So FreeDive does both without
+  // another look of the model. It still asks before it takes the line out.
+  const { asked, steps } = await edit(text, [itself, said], move)
+  assert.equal(asked.length, 2)
+  assert.match(asked[1], /added "bread" above the line "tea".*taken "bread" out at its old place/s)
   assert.match(steps, /drag · backspace · backspace$/)
-  // In a list with dashes FreeDive knows the line at its top, and puts it there when the model insists.
+  // “Above the tea” is no end of the list. If the model does not name that line, nothing changes.
+  const above = { goal: 'Move the bread above the tea' }
+  const named = await edit(text, [itself, there, said], above)
+  assert.equal(named.text, right)
+  assert.match(named.asked[1], /Important: "bread" is that line itself, so it needs another line for its new place\./)
+  await assert.rejects(edit(text, [itself, itself, said], above), /什么都没有改/)
+  // The same in a list with dashes.
   const tasks = 'To do\n- iron the shirts\n- water the plants\n- call mom'
   const mom = add('- call mom', 3, 'call mom', 'above')
   // The menu bar of a window can stand right above the heading.
   for (const words of [undefined, withMenu]) {
-    const goal = 'Move the call to mom to the top of the list'
-    const top = await edit(tasks, [mom, mom, change('call mom', '', 4), said], { goal, words })
+    const goal = long('Move the call to mom to the top of the list')
+    const top = await edit(tasks, [mom, said], { goal, words })
     assert.equal(top.text, 'To do\n- call mom\n- iron the shirts\n- water the plants')
-    assert.match(top.asked[1], /"call mom" is that line itself.* use newLine with line "iron the shirts" and where "above"/)
+    assert.equal(top.asked.length, 2)
   }
   // Another request can want the same line twice, so the model is only asked once.
   const twice = await edit(text, [add('bread', 3, 'tea'), said, said], { goal: 'Write tea at the end' })
@@ -1530,9 +1540,9 @@ test('a line that moves ends up at one place only', async () => {
 
 test('FreeDive does the clear half of a move itself', async () => {
   const tasks = 'To do\n- iron the shirts\n- water the plants\n- call mom'
-  const top = 'Move the call to mom to the top of the list'
+  const top = long('Move the call to mom to the top of the list')
   const first = 'To do\n- call mom\n- iron the shirts\n- water the plants'
-  const last = 'Put rice last'
+  const last = long('Put rice last')
   for (const [goal, text, answer, right] of [
     // The line that moves takes the place of another one, or another one takes its place.
     [top, tasks, change('iron the shirts', 'call mom', 1), first],
@@ -1548,7 +1558,7 @@ test('FreeDive does the clear half of a move itself', async () => {
     assert.deepEqual([now, asked.length], [right, 2], `${goal}: ${answer.old} to ${answer.new}`)
   }
   // “Add honey to the top” does not take a line away, and the first try at the wrong end goes away again.
-  const honey = { goal: 'Add honey to the top of the list' }
+  const honey = { goal: long('Add honey to the top of the list') }
   const [low, high] = [add('call mom', 3, 'honey'), add('iron the shirts', 1, 'honey', 'above')]
   for (const answers of [[change('iron the shirts', 'honey', 1)], [low, low, said, high]])
     assert.equal((await edit(tasks, [...answers, said], honey)).text, tasks.replace('do', 'do\n- honey'))
@@ -1577,12 +1587,12 @@ test('a line that moves is found in a list that is longer than one look', async 
   const plain = await edit(list('', rows), [add('honey', 1, 'eggs', 'above'), said], { goal: 'Put eggs first', words })
   assert.equal(plain.text, list('', moved('eggs', 0)))
   const swap = await edit(list('', rows), [change('honey', 'milk', 1), said], { goal: 'Move the honey to the end', words })
-  assert.equal(swap.text, list('', ['milk', ...rows.slice(1, -1), 'honey']))
+  assert.equal(swap.text, list('', moved('honey', 10)))
 })
 
 test('a line that moves is not done as long as it stands at the wrong place', async () => {
   const tasks = 'To do\n1. buy stamps\n2. passport\n3. pay the rent\n4. socks'
-  const goal = 'Put call mom at the end of the list'
+  const goal = long('Put call mom at the end of the list')
   const early = add('passport', 2, 'call mom')
   const { text, asked } = await edit(tasks, [early, add('socks', 4, 'call mom'), said], { goal })
   assert.equal(text, tasks + '\n5. call mom')
@@ -1594,12 +1604,12 @@ test('a line that moves is not done as long as it stands at the wrong place', as
   assert.match(heard[3], /Important: You are not done yet\. "call mom" is not at the end of the list: "socks" is there\./)
   await assert.rejects(edit(tasks, [...wrong, said, said], { goal }), /请检查/)
   // A line that only has to move is there from the beginning. So that says nothing.
-  const move = { goal: 'Move the passport to the end of the list' }
+  const move = { goal: long('Move the passport to the end of the list') }
   const beside = add('buy stamps', 1, 'passport')
   await assert.rejects(edit(tasks, [beside, said, said], move), /什么都没有改/)
   await assert.rejects(edit(tasks, [change('pasport office', 'passport', 3), said, said], move), /什么都没有改/)
   // If it stands there already, nothing is left to do.
-  const there = await edit(tasks, [add('pay the rent', 3, 'socks'), said], { goal: 'Move the socks to the end of the list' })
+  const there = await edit(tasks, [add('pay the rent', 3, 'socks'), said], { goal: long('Move the socks to the end of the list') })
   assert.equal(there.text, tasks)
   assert.match(there.asked[1], /Important: "socks" is at the end of the list already, so that part is done\./)
   // “In front of the passport” is no end of the list.
@@ -1627,7 +1637,7 @@ test('the top of a list is right below its heading, and the title of a list has 
     [`To do\n${rows}`, 0, withMenu],
     [`Home\nTo do\n${rows}`, 1],
   ]) {
-    const goal = 'Put a call to mom at the top of the list'
+    const goal = long('Put a call to mom at the top of the list')
     const answers = ['start', 'below'].map((where) => add('To do', i, '- call mom', where))
     const all = await edit(text, answers, { goal, words })
     assert.equal(all.text, text.replace('To do\n', 'To do\n- call mom\n'))
@@ -1637,7 +1647,7 @@ test('the top of a list is right below its heading, and the title of a list has 
   const atEdge = (now, near) => withMenu(near.y > 100 ? now : now.replace(/^- /gm, ''))
   const above = { ...add('To do', 0, '- call mom', 'start'), y: 82 }
   const near = await edit(`To do\n${rows}`, [above, add('To do', 0, '- call mom', 'below')], {
-    goal: 'Put a call to mom at the top of the list',
+    goal: long('Put a call to mom at the top of the list'),
     words: atEdge,
   })
   assert.equal(near.text, `To do\n- call mom\n${rows}`)
@@ -1677,7 +1687,7 @@ test('the top of a list is right below its heading, and the title of a list has 
   }
   // Behind the title there can be a free row.
   const free = await edit(`To do\n\n${rows}`, [add('To do', 0, 'honey'), add('- iron the shirts', 2, 'honey', 'above')], {
-    goal: 'Put honey at the top of the list',
+    goal: long('Put honey at the top of the list'),
   })
   assert.equal(free.text, `To do\n\n- honey\n${rows}`)
   assert.match(free.asked[1], /iron the shirts/)
@@ -2087,4 +2097,111 @@ test('a new line gets the sign that most lines of its list have', async () => {
     const goal = 'Add honey to the list'
     assert.equal((await edit(text, [add(line, i, 'honey')], { goal })).text, text.replace(line, `${line}\n${given}honey`))
   }
+})
+
+// A request that only names one line and one end of its list.
+const packing = 'Packing\npassport\ncharger\nsocks\nbook'
+const every = (text) => ({ name: 'write', what: 'the list', ...row(1), text, replace: true, enter: false })
+const ran = (page) => [page.failed, page.text, page.saved, page.asked.length]
+
+test('one more line never costs the rest of its list', async () => {
+  const text = 'Shopping\n- milk\n- eggs\n- tea'
+  const goal = 'Put honey at the top of the list and save it'
+  const right = 'Shopping\n- honey\n- milk\n- eggs\n- tea'
+  for (const platform of ['win32', 'linux', 'darwin'])
+    for (const words of ['honey', right, right.replace('- eggs\n', '')]) {
+      const page = await edit(text, [every(words), every(words), said], { goal, platform })
+      assert.deepEqual(ran(page), [undefined, right, right, 2], platform + words)
+      assert.equal(page.reviews.join(''), '')
+    }
+  // With more in the request FreeDive tells the model how to do it, and stops if it does not listen.
+  const page = await edit(text, [every('honey'), add('- milk', 1, 'honey', 'above'), said], { goal: long(goal) })
+  assert.equal(page.text, right)
+  for (const words of ['honey', right.replace('- eggs\n', '')])
+    await assert.rejects(edit(text, Array(9).fill(every(words)), { goal: long(goal) }), /避免丢字已停下/)
+  // The whole text only goes if the request says so.
+  const all = [every('honey'), every('honey'), said]
+  assert.equal((await edit(text, all, { goal: 'Replace the whole text with honey' })).text, 'honey')
+  const spanish = 'Compras\n- leche\n- huevos\n- té'
+  const translated = [every(spanish), every(spanish), said]
+  assert.equal((await edit(text, translated, { goal: 'Translate the whole list into Spanish' })).text, spanish)
+})
+
+test('a line goes to the end that the request names, whatever a small model answers', async () => {
+  const top = 'Packing\nsocks\npassport\ncharger\nbook'
+  const goal = 'Move the socks to the top of the list and save it'
+  const first = [
+    ...[add('Packing', 0, 'socks', 'above'), add('Packing', 0, 'socks'), add('socks', 3, 'socks', 'above')],
+    ...[change('socks', 'socks', 3), change('passport', 'socks', 1), change('socks', '', 3)],
+    ...[every('socks'), every(top), add('passport', 1, '', 'above'), add('book', 4, 'socks')],
+  ]
+  for (const action of first)
+    assert.deepEqual(ran(await edit(packing, [action, action, said], { goal })), [undefined, top, top, 2], action.name)
+  const end = 'Packing\ncharger\nsocks\nbook\npassport'
+  const last = [add('book', 4, 'passport'), add('Packing', 0, 'passport'), change('book', 'passport', 4)]
+  for (const action of last) {
+    const page = await edit(packing, [action, action, said], { goal: 'Move the passport to the end of the list and save it' })
+    assert.deepEqual(ran(page), [undefined, end, end, 2], action.name)
+  }
+  // Nothing is left to save, so the model is not asked again. A made-up line does not get into the list.
+  const [below, more] = [first[1], add('socks', 1, 'call mom')]
+  assert.equal((await edit(packing, [below], { goal: 'Move the socks to the top' })).asked.length, 1)
+  assert.deepEqual(ran(await edit(packing, [below, more, said], { goal })), [undefined, top, top, 2])
+  // The same words can be a part of another line, and that one is not meant.
+  const oat = 'Shopping\n- oat milk\n- eggs\n- tea'
+  const milk = await edit(oat, [add('oat milk', 1, 'milk', 'above')], { goal: 'Put milk at the top of the list' })
+  assert.equal(milk.text, 'Shopping\n- milk\n- oat milk\n- eggs\n- tea')
+  const put = await edit(oat + '\n- milk', [change('milk', 'milk', 4)], { goal: 'Put the milk first' })
+  assert.equal(put.text, 'Shopping\n- milk\n- oat milk\n- eggs\n- tea')
+  // Only the list at that place counts.
+  const lists = 'Food\n- milk\n- eggs\n\nTools\n- saw\n- nails'
+  const glue = await edit(lists, [add('nails', 6, 'glue')], { goal: 'Put glue at the top of the list' })
+  assert.equal(glue.text, 'Food\n- milk\n- eggs\n\nTools\n- glue\n- saw\n- nails')
+})
+
+test('a line stays where it is as long as nobody knows where the list begins', async () => {
+  const goal = 'Move the tea to the top of the list and save it'
+  for (const text of ['passport\nPencils\ntea\nbook', 'Groceries\nWrite the guest list\ntea\nbook', 'rice\nmilk\ntea\nbook']) {
+    for (const words of [goal, long(goal)])
+      for (const action of [change('tea', '', 2), add('tea', 2, 'tea', 'above')]) {
+        let page
+        const more = { goal: words, opened: (o) => (page = o) }
+        await assert.rejects(edit(text, [action, action], more), /什么都没有改$/)
+        assert.equal(page.text, text)
+        const { asked } = await edit(text, [action], more)
+        assert.match(asked[1], /if the list begins there\. If ".+" is its heading, take line ".+"\. Then take it out/)
+      }
+    const [first] = text.split('\n')
+    const answers = [change('tea', '', 2), add(first, 0, 'tea', 'above'), change('tea', '', 3)]
+    assert.equal((await edit(text, answers, { goal })).text, `tea\n${text.replace('tea\n', '')}`)
+  }
+})
+
+test('the first line of a list with numbers is found when its number was not read', async () => {
+  const words = ['rice', 'beans', 'milk', 'tea', 'soap', 'eggs', 'bread', 'salt', 'honey', 'flour', 'jam']
+  const lines = words.map((word, i) => `${i + 1}. ${word}`)
+  const goal = 'Move the jam to the top of the list'
+  for (const heading of ['', 'Groceries\n'])
+    for (const [sign, given] of [
+      ['1.', ''],
+      ['1.', '.'],
+      ['9.', '.'],
+      ['9.', ''],
+    ]) {
+      const misread = (now) => read(now, (word) => (word === sign ? given : word))
+      const answers = [add('11. jam', heading ? 11 : 10, 'jam', 'above')]
+      const { text } = await edit(heading + lines.join('\n'), answers, { goal, words: misread })
+      assert.equal(text, `${heading}jam\n${lines.slice(0, -1).join('\n')}`, sign + given)
+    }
+})
+
+test('a request with two parts is not taken for one line', async () => {
+  const goal = 'Add eggs at the end and a lamp at the top of the list'
+  const answers = [add('- milk', 1, '- lamp', 'above'), add('- tea', 3, '- eggs'), said]
+  const { text } = await edit('To bring\n- milk\n- tea', answers, { goal })
+  assert.equal(text, 'To bring\n- lamp\n- milk\n- tea\n- eggs')
+  // A line that nobody has asked for can be corrected by the model.
+  const wrong = [add('- tea', 2, 'olives'), change('olives', 'honey', 3), said]
+  const page = await edit('To bring\n- milk\n- tea', wrong, { goal: 'Add honey to the end of the list and save it' })
+  assert.deepEqual([page.text, page.saved], Array(2).fill('To bring\n- milk\n- tea\n- honey'))
 })
