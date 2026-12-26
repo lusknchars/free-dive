@@ -1471,13 +1471,17 @@ test('two words can change their places, and nothing is lost half way', async ()
   const row = 'Name\nAnna Berg\nLunch'
   const names = await edit(row, [change('Anna', 'Berg', 1), change('Berg', 'Anna', 1)], { goal: 'Swap Anna and Berg' })
   assert.equal(names.text, row.replace('Anna Berg', 'Berg Anna'))
+  // FreeDive knows both lines, so it does the second half itself.
+  const quick = await edit(text, [first, said], swap)
+  assert.deepEqual([quick.text, quick.asked.length], [right, 1])
   // The model says that it is done, but one of the two is nowhere any more.
-  const half = await edit(text, [first, said, second], swap)
+  const own = { goal: long(swap.goal) }
+  const half = await edit(text, [first, said, second], own)
   assert.equal(half.text, right)
   const other = /Important: "milk" is there twice now\. To swap it with "tea", change the other one, too: use change with old "milk", new "tea", x 120, y 190\./
   assert.match(half.asked[1], other)
   assert.match(half.asked[2], /Important: You are not done yet\. "milk" is there twice now\. To swap it with "tea"/)
-  await assert.rejects(edit(text, [first, said, said], swap), /请检查/)
+  await assert.rejects(edit(text, [first, said, said], own), /请检查/)
   const words = 'Green tea\nWarm milk'
   const nowhere = await edit(words, [change('tea', 'milk'), said, change('milk', 'tea', 1)], swap)
   assert.equal(nowhere.text, 'Green milk\nWarm tea')
@@ -2204,4 +2208,65 @@ test('a request with two parts is not taken for one line', async () => {
   const wrong = [add('- tea', 2, 'olives'), change('olives', 'honey', 3), said]
   const page = await edit('To bring\n- milk\n- tea', wrong, { goal: 'Add honey to the end of the list and save it' })
   assert.deepEqual([page.text, page.saved], Array(2).fill('To bring\n- milk\n- tea\n- honey'))
+})
+
+// This is what Windows' reader really made of a list with eleven numbers.
+test('a row or a number that the reader has missed does not end a list', async () => {
+  const store = { name: 'key', key: 'primary+s' }
+  const names = ['carrots', 'potatoes', 'onions', 'leek', 'celery', 'beans', 'parsley', 'pepper', 'honey', 'salt', 'rice']
+  const market = `For the market\n${names.map((name, i) => `${i + 1}. ${name}`).join('\n')}`
+  const usual = { '1.': 'I.', '10.': '', '11.': 'II.', '5.': '', celery: '' }
+  const near = { ...usual, onions: 'on 10 n', '4.': '.', '5.': 'S', celery: 'celery', parsley: 'pa ley', pepper: "pepper'" }
+  const words = (now, place, closer) => read(now, (word) => (closer ? near : usual)[word] ?? word)
+  const goal = 'Move the salt to the top of the list and save it'
+  const answers = [change('10. salt', '1. salt', 10), store, said, said]
+  const { text, saved } = await edit(market, answers, { goal, words, platform: 'win32' })
+  const right = market.replace('\n10. salt', '').replace('\n1.', '\nsalt\n1.')
+  assert.deepEqual([text, saved], [right, right])
+  // A whole row in the middle that only the closer look can read, and a text cursor in the empty row at the end.
+  const chores = 'To do\n- iron shirts\n- water plants\n- buy stamps\n- call mom\n- book train'
+  const hidden = (now, place, closer) => read(now, (word) => (!closer && /^(?:buy|stamps)$/.test(word) ? '' : word))
+  const last = { goal: 'Move the iron shirts to the end of the list and save it', words: hidden }
+  const down = await edit(chores, [add('iron shirts', 1, 'iron shirts', 'end'), store, said, said], last)
+  const moved = 'To do\n- water plants\n- buy stamps\n- call mom\n- book train\n- iron shirts'
+  assert.deepEqual([down.text, down.saved], [moved, moved])
+  const cursor = { goal: 'Move the charger to the end of the list and save it' }
+  cursor.words = (now) => read(now.endsWith('\n') ? `${now}I` : now)
+  const page = await edit('Packing\npassport\ncharger\nsocks\nbook\n', [change('charger', '', 2), store, said, said], cursor)
+  assert.deepEqual([page.text, page.saved], Array(2).fill('Packing\npassport\nsocks\nbook\ncharger\n'))
+})
+
+test('two lines change their places whatever the model says first', async () => {
+  const store = { name: 'key', key: 'primary+s' }
+  const goal = 'Swap the milk and the tea and save it'
+  const text = '- milk\n- eggs\n- tea'
+  const firsts = [
+    add('milk', 0, 'tea', 'start'),
+    add('milk', 0, 'tea', 'above'),
+    change('milk', 'tea', 0),
+    change('tea', '', 2),
+    change('- tea', '- milk', 2),
+  ]
+  for (const platform of ['win32', 'linux', 'darwin'])
+    for (const first of firsts) {
+      const page = await edit(text, [first, store, said], { goal, platform })
+      const name = `${platform} ${JSON.stringify(first)}`
+      assert.deepEqual([page.text, page.saved], Array(2).fill('- tea\n- eggs\n- milk'), name)
+      assert.equal(page.asked.length, 3, name)
+    }
+  // "milk" is a line of its own here, not the end of "oat milk".
+  const oat = await edit('- oat milk\n- milk\n- eggs\n- tea', [change('milk', 'tea', 0), store, said], { goal })
+  assert.equal(oat.text, '- oat milk\n- tea\n- eggs\n- milk')
+})
+
+test('a long request to swap two lines is not done while one of them is nowhere', async () => {
+  const goal = long('Swap the milk and the tea')
+  const out = [change('- tea', '', 2), said, said]
+  await assert.rejects(edit('- milk\n- eggs\n- tea', [...out], { goal }), /请检查/)
+  const back = await edit('- milk\n- eggs\n- tea', [change('- tea', '', 2), said, add('- milk', 0, '- tea', 'above')], { goal })
+  assert.match(back.asked.join('\n'), /"tea" has left its place, and now it is nowhere/)
+  // The answer has two lines, and the second one is there already.
+  const twice = { goal: long('Move the honey to the top of the list') }
+  const both = await edit('- rice\n- salt\n- honey', [add('- rice', 0, 'honey\nrice', 'above'), said], twice)
+  assert.equal(both.text, '- honey\n- rice\n- salt')
 })

@@ -444,6 +444,8 @@ function lost({ before, labels, old, now, i, gap, bubble }, moved, mine) {
   // The number of a deleted line can be a label of its own, and it goes with its line.
   const isNumberOfIt = (o) =>
     !mine.length && !/\p{L}/u.test(o.text) && Math.abs(o.y - old[i].y) * 2 < gap && o.words.at(-1).right <= old[i].left
+  // Where no row was read, nobody can tell which ones are gone.
+  if (!now.length) return
   return old.find((o, j) => {
     if (j === i || Math.abs(j - i) > 2 || isThere(o) || isCut(o) || isNumberOfIt(o) || isAnother(o, j)) return false
     const y = o.y + moved
@@ -488,9 +490,12 @@ export function judge({ did, typed, before: all, label, mends, shown, closed, sy
   const labels = paperOf(seen)
   const line = rowOf(before, label)
   const { rows: old, gap } = textOf(before, line)
-  const { rows: now } = textOf(labels, line)
   const i = old.findIndex((o) => o.y === line.y && o.left === line.left)
   if (i < 0) return { unsure: true }
+  // Without this row there can be no other one that begins where it did, as after “10. salt” whose number was not
+  // read. Then the rows next to it show where the text is now.
+  const others = [old[i + 1], old[i - 1]].map((o) => o && again(allRows(labels), o)).filter(Boolean)
+  const { rows: now } = [line, ...others].map((o) => textOf(labels, o)).find(({ rows }) => rows.length) ?? { rows: [] }
   if (system === 'darwin' && !uncovered && isCovered({ did, typed }, old, now, i, gap)) return { uncover }
   const bubble = system === 'darwin' && bubbleOf(typed?.at(-1) || did.new || '', labels, old[i + 1], gap)
   const look = (bubble) =>
@@ -559,6 +564,25 @@ export function listOf(labels, label) {
   return isNumber(sign) ? 'number' : sign.text
 }
 
+// The reader can take the number of a line for a dot, or miss it. Its words still begin where those of the
+// other lines do, and not where their signs are, like those of a heading. Behind “10.” they begin one letter
+// further right than behind “9.”.
+const textLeft = (o) => o.words.find((word) => /\p{L}/u.test(word.text))?.left
+function isInLine(o, row) {
+  if (!row.sign) return false
+  const letter = (row.words.at(-1).right - row.words[0].left) / spoken(row).length
+  const off = Math.abs(textLeft(o) - textLeft(row))
+  const room = textLeft(o) - row.sign.left
+  return (off <= 6 && room > off * 2) || (isNumber(row.sign) && off < letter * 1.5 && room > letter * 2)
+}
+// Whether this line has a sign in front of it that nobody has read: the one right above or below it has one.
+export function missesSign(all, label) {
+  const labels = around(all, label)
+  const { rows, gap } = textOf(labels, rowOf(labels, label))
+  const row = rows.find((o) => o.y === label.y)
+  return !!row && !row.sign && rows.some((o) => o !== row && Math.abs(o.y - row.y) < gap * 1.5 && isInLine(row, o))
+}
+
 // The first or the last line of the list with signs that this line belongs to, or that this heading
 // stands above. A row without a sign can be a heading, or the rest of a long line: then it stays open.
 // It is a heading when nothing else of the text stands right above it.
@@ -566,11 +590,6 @@ export function edgeOf(all, label, isEnd) {
   const labels = around(all, label)
   const { rows, gap } = textOf(labels, rowOf(labels, label))
   const isNear = (a, b) => !!a && !!b && Math.abs(a.y - b.y) < gap * 1.5
-  // The reader can take the number of a line for a dot, or miss it. Its words still begin where those of the
-  // other lines do, and not where their signs are, like those of a heading.
-  const words = (o) => o.words.find((word) => /\p{L}/u.test(word.text))?.left
-  const isInLine = (o, row) =>
-    row.sign && beside(words(row), words(o)) && words(o) - row.sign.left > Math.abs(words(o) - words(row)) * 2
   const step = isEnd ? 1 : -1
   // Right above “2.” there is the first line, also when its number was not read or taken for a letter.
   const isSecond = (o) => !isEnd && /^\D*2\D*$/.test(o?.sign?.text ?? '')
@@ -578,16 +597,24 @@ export function edgeOf(all, label, isEnd) {
     !!o &&
     (!!o.sign ||
       (isSecond(before) && isSign(o.words[0].text)) ||
-      ((words(o) > o.left || !!next?.sign || isSecond(before)) && rows.some((row) => isInLine(o, row))))
+      ((textLeft(o) > o.left || !!next?.sign || isSecond(before)) && rows.some((row) => isInLine(o, row))))
   let i = rows.findIndex((o) => o.y === label.y)
   const isPart = (n) => isIn(rows[n], rows[n + step], rows[n - step])
+  // Between “4.” and “6.” there is a line that the reader has not seen at all.
+  const count = (o) => (isNumber(o?.sign) ? parseInt(o.sign.text) : undefined)
+  const isOver = (a, b) => !!b && Math.abs(a.y - b.y) < gap * 2.5 && count(b) === count(a) + 2 * step
   if (i >= 0 && !isPart(i)) i++
   if (!isPart(i)) return
-  while (isNear(rows[i], rows[i + step]) && isPart(i + step)) i += step
+  while ((isNear(rows[i], rows[i + step]) || isOver(rows[i], rows[i + step])) && isPart(i + step)) i += step
   const [line, next, more] = [rows[i], rows[i + step], rows[i + 2 * step]]
   if (isNear(line, next) && (isEnd || (isNear(next, more) && !isMenu(more)))) return
-  return { text: spoken(line), x: Math.round((line.words[0].left + line.words[0].right) / 2), y: line.y }
+  // Above “2.” and “3.” there is one more line, and nobody has read it.
+  if (!isEnd && next && !isNear(line, next) && count(line) > 1 && count(rows[i + 1]) === count(line) + 1) return
+  const x = Math.round((line.words[0].left + line.words[0].right) / 2)
+  return { text: spoken(line), x, y: line.y, ...hasRoom(line, next, gap) }
 }
+// A whole row that the reader has missed leaves room for one, and the text goes on right behind it.
+const hasRoom = (line, next, gap) => (next && Math.abs(next.y - line.y) < gap * 2.6 ? { hasRoom: true } : {})
 
 // The same for a list of short lines without signs. There only the letters tell which row is its heading: it ends
 // with a colon, has the name of the list, or begins with a capital letter while no row below it does. If that is
@@ -601,10 +628,14 @@ export function plainEdge(all, label, isEnd, isName) {
   if (from < 0) return
   while (isNear(rows[from - 1], rows[from]) && !isMenu(rows[from - 1])) from--
   while (isNear(rows[to], rows[to + 1])) to++
+  const room = isEnd ? hasRoom(rows[to], rows[to + 1], gap) : hasRoom(rows[from], rows[from - 1], gap)
+  // The text cursor in an empty row looks like a letter.
+  while (to > from && size(rows[to].text) < 2) to--
+  while (from < to && size(rows[from].text) < 2) from++
   const list = rows.slice(from, to + 1)
-  const isLine = (o) => !o.sign && o.words.length < 9 && !/[.,;!?]$/.test(spoken(o))
+  const isLine = (o) => !o.sign && size(o.text) > 1 && o.words.length < 9 && !/[.,;!?]$/.test(spoken(o))
   if (list.length < 2 || !list.every(isLine)) return
-  const place = (o) => ({ text: spoken(o), ...placeOf(o), top: Math.round((isEnd ? o : list[0]).y) })
+  const place = (o) => ({ text: spoken(o), ...placeOf(o), top: Math.round((isEnd ? o : list[0]).y), ...room })
   if (isEnd) return place(list.at(-1))
   // “Packing list” can be a heading, and “write the guest list” is a line.
   const isListed = (text) => /\b(?:list|to[- ]?dos?)$/i.test(text) && !/\b(?:the|an?|this|that)\b/i.test(text)

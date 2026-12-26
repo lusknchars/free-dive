@@ -17,6 +17,7 @@ import {
   isHeading,
   isIndented,
   isReached,
+  missesSign,
   isTyped,
   judge,
   leftBehind,
@@ -402,7 +403,7 @@ function changing(a, labels, system, about) {
     const mark = row && (found.dash ?? found.label.mark)
     // If only the model has seen a sign, nobody knows its place. The way back from the last word ends
     // where the line begins, however far the pointer goes.
-    const isUnseen = row && !mark && about.signed && !isSigned(found.label.text)
+    const isUnseen = row && !mark && (about.signed || missesSign(labels, found.label)) && !isSigned(found.label.text)
     const letter = found.label.width / found.label.text.length
     const [x, x2] = next
       ? [first.left, next.left]
@@ -728,11 +729,21 @@ async function endOf(task, labels, label, isEnd, { rowAt = endRow(task.goal), at
   const looks = [labels]
   for (let from = label, place = at, row = rowAt(labels, label, isEnd); row && looks.length < 9;) {
     const top = row.top ?? row.y
-    if (Math.abs(top - place.y) + from.height * 2.5 < reach)
-      return row.maybe ? { looks, maybe: row.maybe } : { row, looks }
+    const isAll = Math.abs(top - place.y) + from.height * 2.5 < reach
+    if (isAll && row.maybe) return { looks, maybe: row.maybe }
+    const isClose = isAll && !!row.hasRoom
+    if (isAll && !isClose) return { row, looks }
     place = { x: row.x, y: top }
-    const more = await task.words?.(place).catch(() => null)
+    const more = await task.words?.(place, isClose).catch(() => null)
     from = more && findLine(more, { line: row.text, x: row.x, y: row.y })?.label
+    if (isClose) {
+      // The reader can miss a whole row in the middle of a list. A closer look shows it.
+      const next = from && rowAt(more, from, isEnd)
+      if (!next || next.maybe || (next.y - row.y) * (isEnd ? 1 : -1) < from.height / 2) return { row, looks }
+      looks.push(more)
+      row = next
+      continue
+    }
     if (!from) break
     looks.push(more)
     row = rowAt(more, from, isEnd)
@@ -785,13 +796,27 @@ async function asMove(task, note, { name, old, new: text, x, y }) {
 // nothing else.
 const oneEnd = '(top|start|beginning|front|end|bottom|first|last)(?:\\s+(?:line|item|entry|one|place|position|spot))?'
 const toPlace = '(?:to|at|on|onto|in|as)\\s+(?:the\\s+)?(?:very\\s+)?'
+const politely = '^\\s*(?:please\\s+|(?:can|could|would|will)\\s+you\\s+(?:please\\s+)?)?'
+const onList = "(?:\\s+(?:of|on|in)\\s+(?:the|my|our|this|that)\\s+(?:[\\w’'-]+\\s+){0,3}?(?:list|to-?dos?))?"
+const andSave =
+  '(?:\\s*,?\\s*(?:and\\s+then|and|then)\\s+(?:please\\s+)?save(?:\\s+(?:it|that|this|everything|the\\s+\\w+))?)?' +
+  '\\s*,?\\s*(?:please)?\\s*[.!]*\\s*$'
 const oneLine = new RegExp(
-  '^\\s*(?:please\\s+|(?:can|could|would|will)\\s+you\\s+(?:please\\s+)?)?' +
+  politely +
     '(add|append|insert|write|type|put|place|move|bring)\\s+(.+?)(?:\\s+(?:line|item|entry))?\\s+' +
     `(?:(?:(?:up|down|back|over|right)\\s+)*${toPlace}${oneEnd}|(first|last))` +
-    "(?:\\s+(?:of|on|in)\\s+(?:the|my|our|this|that)\\s+(?:[\\w’'-]+\\s+){0,3}?(?:list|to-?dos?))?" +
-    '(?:\\s*,?\\s*(?:and\\s+then|and|then)\\s+(?:please\\s+)?save(?:\\s+(?:it|that|this|everything|the\\s+\\w+))?)?' +
-    '\\s*,?\\s*(?:please)?\\s*[.!]*\\s*$',
+    onList +
+    andSave,
+  'i',
+)
+// “Swap the milk and the tea”: each of these two lines takes the place of the other one.
+const trades = /\b(?:swap|switch|exchange)\b/i
+const twoLines = new RegExp(
+  politely +
+    '(?:swap|switch|exchange)\\s+(?:(?:the\\s+)?(?:places?|positions?)\\s+of\\s+)?(.+?)\\s+(?:and|with)\\s+(.+?)' +
+    '(?:\\s+(?:around|places|positions))?' +
+    onList +
+    andSave,
   'i',
 )
 // Words that are no part of one line: they begin another one, or say more about its place.
@@ -817,6 +842,13 @@ function oneMove(goal) {
     isList: ofList.test(besides(goal, thing)),
   }
 }
+function oneSwap(goal) {
+  const [, ...both] = String(goal).match(twoLines) ?? []
+  const isLine = (thing) =>
+    ![titles, saysMore, saysNothing, /\b(?:with|for)\b/i].some((o) => o.test(thing)) &&
+    mentions('', thing, true) === false
+  return both.length && both.every(isLine) && !sameLine(...both) ? both : undefined
+}
 // The line of a list that is next to this place, or a row of another text that has clear ends.
 function lineNear({ goal }, labels, place, isEnd) {
   const off = (o) => Math.abs(o.y - place.y)
@@ -826,8 +858,10 @@ function lineNear({ goal }, labels, place, isEnd) {
 // Then a small model only has to show which text that is. The text reader sees how far it is, so the next step
 // is clear, or nothing is left to do. In all other cases there is no answer, and what the model says counts.
 async function asAsked(task, note, a, isOwn) {
+  if (!(a.name === 'newLine' || a.name === 'change' || (a.name === 'write' && a.replace))) return
+  if (oneSwap(task.goal)) return asSwapped(task, note, a)
   const { thing, edge, isNew, isOld, isKnown, isList } = oneMove(task.goal) ?? {}
-  if (!thing || !(a.name === 'newLine' || a.name === 'change' || (a.name === 'write' && a.replace))) return
+  if (!thing) return
   if (a.name === 'change' && isUnasked(note, task.goal, a.old)) return
   const labels = await task.words?.(a).catch(() => null)
   if (!labels) return
@@ -881,6 +915,52 @@ async function asAsked(task, note, a, isOwn) {
   if (other || (one && (isNew || wrote(one.line)))) return
   const text = one ? (isSaid(one.line) ?? one.line) : said.find((line) => mentions(thing, line, true))
   return text && (one || (!isOld && isList && !wrote(text))) ? { name: 'newLine', ...place, text } : undefined
+}
+// Both lines are written anew at the place of the other one, so the numbers in front of them stay where they are.
+async function asSwapped(task, note, a) {
+  const things = oneSwap(task.goal)
+  const labels = await task.words?.(a).catch(() => null)
+  const here = labels && lineNear(task, labels, a, true)
+  if (!here) return
+  const looks = []
+  for (const isEnd of [false, true]) looks.push(...(await endOf(task, labels, here, isEnd, { at: a })).looks)
+  const isAt = (y) => (o) => Math.abs(o.y - y) * 2 < o.height
+  const find = (isLike) => {
+    const rows = looks.flatMap((o) => rowsLike(o, isLike))
+    return rows.filter((o, i) => rows.findIndex(isAt(o.y)) === i)
+  }
+  const isDone = (old, line) =>
+    note.whole.find(({ did, right, off, taken }) => {
+      const words = [did.old, did.new].map((o) => noSign(clean(o ?? '')).trim())
+      return right && !off && !taken && did.name === 'change' && sameLine(words[0], old) && sameLine(words[1], line)
+    })
+  // “Oat milk” is not the milk, if there is a line “milk”, too.
+  const [one, two] = things.map((thing) => {
+    const all = find((line) => mentions(line, thing, true))
+    const exact = all.filter(({ line }) => mentions(thing, line, true))
+    return exact.length ? exact : all
+  })
+  const first = note.whole.find(({ did: { name, old, new: text } }) =>
+    [things, things.toReversed()].some(
+      ([from, to]) => name === 'change' && mentions(old, from, true) && mentions(text, to, true),
+    ),
+  )
+  if (!first) {
+    const [from, to] = [one[0], two[0]]
+    if (one.length !== 1 || two.length !== 1 || isAt(from.y)(to)) return
+    // Some words of these lines can change their places, too, and only the model can know that.
+    if (a.name === 'change' && ![from, to].some((o) => sameLine(a.old, o.line))) return
+    return { name: 'change', old: from.line, new: to.line, ...placeOf(from) }
+  }
+  const [old, line] = [first.did.old, first.did.new].map((o) => noSign(clean(o)).trim())
+  if (!isDone(old, line)) return
+  const [olds, lines] = [old, line].map((words) => find((o) => sameLine(o, words)))
+  const isThere = lines.some(isAt(first.label?.y))
+  if (olds.length === 1 && lines.length === 1 && isThere && isDone(line, old))
+    return { isDone: true, text: `"${old}" and "${line}" have changed their places.` }
+  const other = lines.find((o) => !isAt(first.label?.y)(o))
+  if (olds.length || lines.length !== 2 || !isThere) return
+  return { name: 'change', old: line, new: old, ...placeOf(other) }
 }
 // A line cannot stand next to itself.
 const thatPlace = ([first, second]) =>
@@ -1284,17 +1364,18 @@ const spaced = (text) =>
     .join(' ')} `
 const shows = (labels, words) => labels.some((o) => !o.aside && spaced(o.text).includes(spaced(words)))
 async function halfWay({ whole }, { goal, words }) {
-  const isHalf = ({ did, label, before, right }) =>
-    right &&
-    did.name === 'change' &&
-    mentions(goal, noSign(did.old), true) &&
-    (letters(did.new)
-      ? mentions(goal, noSign(did.new), true) &&
-        shows(
-          (before ?? []).filter((o) => o !== label),
-          noSign(did.new),
-        )
-      : moves.test(goal) && !deletes.test(goal))
+  const wasThere = ({ did, label, before }) =>
+    shows(
+      (before ?? []).filter((o) => o !== label),
+      noSign(did.new),
+    ) || whole.some((o) => o.right && removes(o.did) && sameLine(o.did.old, did.new))
+  const isHalf = (one) =>
+    one.right &&
+    one.did.name === 'change' &&
+    mentions(goal, noSign(one.did.old), true) &&
+    (letters(one.did.new)
+      ? mentions(goal, noSign(one.did.new), true) && wasThere(one)
+      : (moves.test(goal) || trades.test(goal)) && !deletes.test(goal))
   // “Put the bread last” does not say that the line that stands there has to go.
   const isTaken = ({ did, right }) =>
     right &&
@@ -1306,21 +1387,37 @@ async function halfWay({ whole }, { goal, words }) {
   const look = async (o) => words?.(o.label ?? o.did).catch(() => null)
   for (const one of whole.toReversed()) {
     if (!isHalf(one) && !isTaken(one)) continue
-    const isGone = (labels) => labels && !shows(labels, noSign(one.did.old))
+    // “Oat milk” was there before, too, and it is not the line “milk”.
+    const old = noSign(one.did.old)
+    const others = (one.before ?? []).filter((o) => o !== one.label && shows([o], old) && !sameLine(o.text, old))
+    const isOther = (o) => others.some((other) => sameLine(other.text, o.text))
+    const isGone = (labels) =>
+      labels &&
+      !shows(
+        labels.filter((o) => !isOther(o)),
+        old,
+      )
     const labels = await look(one)
     // In a long list its new place is further away than a look reaches.
     const there = whole.findLast((o) => o.right && o !== one && sameLine(o.did.text ?? o.did.new ?? '', one.did.old))
     if (!isGone(labels) || (there && isGone(await look(there)) === false)) continue
     const [now] = isTaken(one) ? rowsWith(labels, one.did.new) : []
     const where = edgeIn(goal, one.did.new) === 'start' ? 'below' : 'above'
-    return nowhereNow(noSign(one.did.old), now && { ...placeOf(now), line: now.text, where })
+    return nowhereNow(old, now && { ...placeOf(now), line: now.text, where })
   }
+}
+// A small model likes to write the line next to the new one, too. That one is there already.
+const newIn = (did) => {
+  if (did.text === undefined) return did.new
+  const rows = rowsIn(did)
+  const news = rows.filter((row) => !(did.line && sameLine(row, did.line)))
+  return news.length === 1 && rows.length > 1 ? news[0] : did.text
 }
 // In a long list the old place of a line, too, can be further away than a look reaches.
 // The new line can also push it out of that look.
 async function farBehind({ did, label, before }, task, edge) {
   if (!label) return
-  const line = did.text ?? did.new
+  const line = newIn(did)
   const look = async (place) => (await task.words?.(place).catch(() => null)) ?? []
   const labels = await look(label)
   const [now, other] = rowsWith(labels, line)
@@ -1346,7 +1443,7 @@ async function secondHalf(note, task, steps = note.whole.toReversed()) {
   for (const one of steps) {
     const { did, right } = one
     if (!right || removes(did)) continue
-    const [line, other] = [did.text ?? did.new, did.old ?? ''].map((o) => noSign(clean(o)).trim())
+    const [line, other] = [newIn(did), did.old ?? ''].map((o) => noSign(clean(o)).trim())
     // The line that moves can also be the one whose place another line has taken.
     const isAway = did.name === 'change' && !mentions(goal, line, true) && mentions(goal, other, true)
     const [moved, stays] = isAway ? [other, line] : [line, other]
@@ -1359,7 +1456,8 @@ async function secondHalf(note, task, steps = note.whole.toReversed()) {
     const outs = later.filter((o) => o.did.name === 'change' && sameLine(o.did.old, line))
     const isOut = outs.length > note.whole.filter(isLost).length
     one.far = goes && !isOut ? await farBehind(one, task, isAway ? undefined : edge) : undefined
-    const old = one.far ?? (await leftBehind(one, look, edge))
+    const only = did.text === undefined ? did : { ...did, text: newIn(did) }
+    const old = one.far ?? (await leftBehind({ ...one, did: only }, look, edge))
     if (!old) continue
     // The request names the line that moves. Then nobody has to ask the model what is left to do.
     const isMeant = !/\n/.test(moved) && mentions(goal, moved, true)
@@ -1370,7 +1468,7 @@ async function secondHalf(note, task, steps = note.whole.toReversed()) {
       return { hint: `${twice} If it should be there only once, ${out}. If both belong there, use done again.` }
     // “Put the bread last” only changes the places of the last two lines.
     const isSwap = did.name === 'change' && !later.some((o) => sameLine(o.did.text ?? o.did.new ?? '', other))
-    const isClear = isMeant && (isSwap ? edge && namesToo(goal, stays, moved) === false : !isAway)
+    const isClear = isMeant && (isSwap ? edge && namesToo(goal, stays, moved) === false : !isAway && !trades.test(goal))
     const step = isClear ? { name: 'change', old: line, new: isSwap ? other : '', x: old.x, y: old.y } : undefined
     const turn = `To swap it with "${brief(other, 80)}", change the other one, too: use change with old "${brief(line, 80)}", new "${brief(other, 80)}", ${at}.`
     return { hint: `${twice} ${isSwap ? turn : `To move it, also ${out}.`}`, step, goes }
@@ -1622,13 +1720,14 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
   signal?.throwIfAborted()
   let hint = more.hint ?? note.warned?.hint ?? (missedIt || second?.hint || undefined)
   // Everything that the request asks for is there, or only its old place is left. Nobody has to ask for more then.
-  const [latest] = (!hint || hint === second?.hint) && oneMove(task.goal) ? newest : []
+  const isPair = !!oneSwap(task.goal)
+  const [latest] = (!hint || hint === second?.hint) && (isPair || oneMove(task.goal)) ? newest : []
   const isLatest = latest?.right && latest.label && !task.history.slice(latest.end).some((a) => !rests(a))
   const text = latest?.did.text ?? latest?.did.new
   const spot = isLatest && { name: 'newLine', line: '', text, x: latest.label.x, y: latest.label.y }
   const over = spot ? await asAsked(task, note, spot, true) : undefined
   signal?.throwIfAborted()
-  const ready = over && (over.isDone || hint) ? { action: over.isDone ? finish(over.text) : over } : undefined
+  const ready = over && (over.isDone || hint || isPair) ? { action: over.isDone ? finish(over.text) : over } : undefined
   // A small model stops half way, or points at the wrong one of two lines. FreeDive knows what is left.
   const rest = second?.step && hint === second.hint ? { action: second.step } : undefined
   // Whether the model has already heard that its words or its line are not there.
@@ -1668,6 +1767,8 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
     signal?.throwIfAborted()
     if (asked?.isDone) note.missed = null
     if (asked) answer.action = asked.isDone ? finish(asked.text) : asked
+    // The place that FreeDive has found itself needs no hint about places.
+    const isSure = !!asked || (!!ready && answer === ready)
     // The whole text once more, to correct one line of it: then only this line changes.
     let old
     if (answer.action.name === 'write' && answer.action.replace) {
@@ -1881,13 +1982,14 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
       const isListed = (o) => signOf(labels, o) || (edge === 'end' ? o.y <= end.y + 1 : o.y >= end.y - 1)
       const isIn = action.name === 'newLine' && end && !isOneOf && isListed(about.label)
       const isOwn = isSwap && action.name === 'newLine' && !told && mentions(task.goal, action.text) === false
-      if (isOwn && !rowsIn(action).some((row) => rowsWith(labels, row).length)) {
+      if (isOwn && !isSure && !rowsIn(action).some((row) => rowsWith(labels, row).length)) {
         told = true
         refuse(action, madeUp(action))
         continue
       }
       const past =
         isIn &&
+        !isSure &&
         !(isAtEnd && goesAbove(action) === (edge === 'start')) &&
         beyond(action, about.label, placeAt(end, edge), edge)
       if (past && past !== hint && beyonds++ < 2) {
@@ -1911,7 +2013,7 @@ export async function planOwn(provider, look, image, signal, send = fetch) {
         isHeading(labels, about.label)
       const first = isLine && isHeading(labels, about.label) ? edgeOf(labels, about.label) : undefined
       const isEarly = !isUp && first && toTop.test(task.goal) && !goesFurther(labels, about.label)
-      if (isAbove || (isAhead && !ahead.test(asked)) || isInside || isEarly) {
+      if (!isSure && (isAbove || (isAhead && !ahead.test(asked)) || isInside || isEarly)) {
         told = true
         const place = ahead.test(asked) ? onHeading : onTop
         refuse(action, (isEarly ? inFront : isAhead || isAbove ? place : inside)(action, about.label, isAhead, first))
