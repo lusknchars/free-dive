@@ -1,24 +1,23 @@
 name: CI
 
+# The repairs on throwaway machines: everyday work with real clicks, and
+# hands-free with computer voices (temporary branch).
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  test:
-    name: Unit tests and offline canvas
+  build:
+    name: Build ${{ matrix.target }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 30
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [win32-x64, linux-x64]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,20 +26,103 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - name: Install locked dependencies without package scripts
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test
-      - name: Verify the downloadable HTML matches the sources
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Install NSIS
+        if: startsWith(matrix.target, 'win32-')
+        run: sudo apt-get update && sudo apt-get install -y nsis
+      - run: node tools/build-installers.mjs ${{ matrix.target }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: free-dive-${{ matrix.target }}
+          if-no-files-found: error
+          path: |
+            out/*.exe
+            out/*.deb
+
+  check:
+    name: Everyday work on ${{ matrix.runner }} ${{ matrix.kind }}
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: win32-x64, runner: windows-latest, kind: pages, parts: 'mail,form,password,shop,settings,dialog' }
+          - { target: win32-x64, runner: windows-latest, kind: windows, parts: 'two-windows,takeover,by-itself,user,yes,editor,off' }
+          - { target: win32-x64, runner: windows-latest, kind: pages-150, parts: 'mail,form,password,shop,settings,dialog', percent: 150 }
+          - { target: win32-x64, runner: windows-latest, kind: windows-125, parts: 'two-windows,takeover,by-itself,user,yes,editor,off', percent: 125 }
+          - { target: linux-x64, runner: ubuntu-24.04, kind: pages, parts: 'mail,form,password,shop,settings,dialog', screen: 1280x800 }
+          - { target: linux-x64, runner: ubuntu-24.04, kind: windows, parts: 'two-windows,takeover,by-itself,user,yes,editor,off', screen: 1280x800 }
+          - { target: linux-x64, runner: ubuntu-24.04, kind: pages-large, parts: 'mail,form,password,shop,settings,dialog', screen: 1920x1080 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: free-dive-${{ matrix.target }}
+          path: built
+      - name: Start a small Linux desktop
+        if: startsWith(matrix.target, 'linux-')
         run: |
-          npm run build:demo -- --docs
-          git diff --exit-code -- docs/free-dive.html docs/field-guide.html docs/field-guide-zh.html
-      - name: Exercise both languages on desktop and mobile layouts
-        run: PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome)" npm run test:ui
+          sudo apt-get update
+          sudo apt-get install -y xvfb openbox picom imagemagick x11-xserver-utils mousepad xclip
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          echo DISPLAY=:0 >> "$GITHUB_ENV"
+          export DISPLAY=:0
+          Xvfb :0 -screen 0 ${{ matrix.screen }}x24 -ac > xvfb.log 2>&1 &
+          sleep 2
+          openbox > openbox.log 2>&1 &
+          picom --backend xrender > picom.log 2>&1 &
+          sleep 1
+          xsetroot -solid '#3b6ea5'
+      - name: Install Tesseract
+        if: matrix.target == 'win32-x64'
+        continue-on-error: true
+        run: |
+          $file = "$env:RUNNER_TEMP\tesseract.exe"
+          curl.exe -fsSL --retry 6 --retry-all-errors --retry-delay 5 -o $file https://github.com/tesseract-ocr/tesseract/releases/download/5.5.6/tesseract-ocr-w64-setup-5.5.6.20261219.exe
+          if ((Get-FileHash $file).Hash -ne '094084a2c183be3b2d834ae5e15a942ebb85695ea164b1364e50d650c931d7e8') { throw 'This is not the file we know' }
+          # The installer gets the English data from the internet, and that can fail.
+          foreach ($try in 1..4) {
+            Start-Process $file /S -Wait
+            $langs = & "$env:ProgramFiles\Tesseract-OCR\tesseract.exe" --list-langs
+            if ($langs -contains 'eng') { break }
+            Start-Sleep 15
+          }
+          $langs
+      - name: Give the display another size and scale
+        if: matrix.percent
+        run: node tools/set-scale.mjs 1920 1080 ${{ matrix.percent }}
+      - run: node tools/lab-alone.mjs built pictures
+        env:
+          FREEDIVE_PARTS: ${{ matrix.parts }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: pictures-${{ matrix.runner }}-${{ matrix.kind }}
+          path: pictures
 
-  test-windows:
-    name: Unit tests on Windows
-    runs-on: windows-latest
-    timeout-minutes: 10
+  voice:
+    name: Hands-free on ${{ matrix.runner }} ${{ matrix.screen }}
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: win32-x64, runner: windows-latest, screen: as-it-is }
+          - { target: linux-x64, runner: ubuntu-24.04, screen: 1280x800 }
+          - { target: linux-x64, runner: ubuntu-24.04, screen: 1920x1080 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,41 +131,45 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - name: Install locked dependencies without package scripts
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test
-
-  # Only when you start it by hand. GitHub often has no free Mac, and a run that
-  # gets none counts as failed. Before a release, release.yml runs these tests too.
-  test-macos:
-    name: Unit tests on macOS
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: macos-15-intel
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+          name: free-dive-${{ matrix.target }}
+          path: built
+      - name: Start a small Linux desktop
+        if: startsWith(matrix.target, 'linux-')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb openbox picom imagemagick x11-xserver-utils mousepad xclip
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          echo DISPLAY=:0 >> "$GITHUB_ENV"
+          export DISPLAY=:0
+          Xvfb :0 -screen 0 ${{ matrix.screen }}x24 -ac > xvfb.log 2>&1 &
+          sleep 2
+          openbox > openbox.log 2>&1 &
+          picom --backend xrender > picom.log 2>&1 &
+          sleep 1
+          xsetroot -solid '#3b6ea5'
+      - name: Install Tesseract
+        if: matrix.target == 'win32-x64'
+        continue-on-error: true
+        run: |
+          $file = "$env:RUNNER_TEMP\tesseract.exe"
+          curl.exe -fsSL --retry 6 --retry-all-errors --retry-delay 5 -o $file https://github.com/tesseract-ocr/tesseract/releases/download/5.5.6/tesseract-ocr-w64-setup-5.5.6.20261219.exe
+          if ((Get-FileHash $file).Hash -ne '094084a2c183be3b2d834ae5e15a942ebb85695ea164b1364e50d650c931d7e8') { throw 'This is not the file we know' }
+          # The installer gets the English data from the internet, and that can fail.
+          foreach ($try in 1..4) {
+            Start-Process $file /S -Wait
+            $langs = & "$env:ProgramFiles\Tesseract-OCR\tesseract.exe" --list-langs
+            if ($langs -contains 'eng') { break }
+            Start-Sleep 15
+          }
+          $langs
+      - run: node tools/check-voice.mjs built pictures
+        env:
+          FREEDIVE_LETTERS: '1'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
         with:
-          node-version: 24
-          cache: npm
-      - name: Install locked dependencies without package scripts
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test
-
-  test-linux-arm:
-    name: Unit tests on Linux arm64
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-      - name: Install locked dependencies without package scripts
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test
+          name: pictures-${{ matrix.runner }}-${{ matrix.screen }}
+          path: pictures
