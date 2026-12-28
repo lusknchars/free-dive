@@ -2401,3 +2401,32 @@ test('a neighbour whose first words come back later is still the same line', asy
     assert.deepEqual([page.failed, page.text, page.saved], [undefined, right, right], platform)
   }
 })
+
+test('a line that was torn in two is put together again, also when its pieces are misread', async () => {
+  const say = { name: 'done', text: 'Done.' }
+  const all = { name: 'key', key: 'primary+a' }
+  const text = 'What we need:\n\n- blue jacket\n- passport\n- honey'
+  const bus = { ...add('- honey', 4, 'bus tickets', 'below'), x: 150 }
+  // The click at the end of the line does not work, so Enter goes into the middle of the word. One undo takes
+  // back the new words, and then the two pieces are still there: “hon” and “ey”.
+  const pieces = (first, second) => (now) => {
+    const rows = now.split('\n')
+    if (rows.length === text.split('\n').length || rows.includes('- honey') || rows[5].startsWith('bus')) return read(now)
+    return read([...rows.slice(0, 4), first ?? rows[4], second ?? rows[5]].join('\n'))
+  }
+  const page = (platform, words) => {
+    let clicks = 0
+    const misses = () => ++clicks === 2
+    const goal = 'Put bus tickets at the end of the list and save it'
+    return edit(text, [all, bus, bus, bus, say, say], { goal, platform, misses, words })
+  }
+  for (const platform of ['linux', 'win32', 'darwin']) {
+    // The text cursor stands between them, and the reader takes it for a part of a letter.
+    for (const words of [pieces(), pieces(undefined, 'hy'), pieces('- non', 'hy')]) {
+      const { failed, saved } = await page(platform, words)
+      assert.deepEqual([failed, saved], [undefined, text + '\n- bus tickets'], platform)
+    }
+    // The reader does not see the second piece at all. Then a person has to look, and nothing is saved.
+    await assert.rejects(page(platform, pieces(undefined, '')), /有文字写进了别的行/, platform)
+  }
+})

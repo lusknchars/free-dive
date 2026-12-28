@@ -211,12 +211,12 @@ export function lineAt(all, { x, y }) {
 export const isBack = (before, seen, line) => times(seen, line) >= times(before, line)
 function times(labels, line) {
   const words = letters(line)
-  return paperOf(labels).filter((o) => {
-    const read = letters(o.text)
-    const longer = Math.max(read.length, words.length)
-    const isClose = longer > 2 && Math.abs(read.length - words.length) < 2
-    return read === words || (isClose && unlike(read, words) * longer < 1.5)
-  }).length
+  return paperOf(labels).filter((o) => isAlike(letters(o.text), words)).length
+}
+function isAlike(read, words) {
+  const longer = Math.max(read.length, words.length)
+  const isClose = longer > 2 && Math.abs(read.length - words.length) < 2
+  return read === words || (isClose && unlike(read, words) * longer < 1.5)
 }
 
 // An editor can take back more than the new words: all that was typed since the last click, also by the
@@ -277,7 +277,8 @@ export function spoiled({ before, typed, glued }, seen) {
   const isTorn = (label, line, piece) =>
     rows.some((o) => {
       const [more, apart] = [letters(o.text), Math.abs(o.y - label.y)]
-      return apart > label.height * 0.8 && apart < label.height * 3 && (piece + more === line || more + piece === line)
+      const isLine = isAlike(o.y > label.y ? piece + more : more + piece, line)
+      return isLine && apart > label.height * 0.8 && apart < label.height * 3
     })
   for (const words of typed.filter((o) => size(o) > 1)) {
     const text = letters(words)
@@ -336,6 +337,17 @@ export function remains({ before, typed, words, line, label, gone }, seen) {
   const rows = paperOf(seen)
   const whole = letters(line ?? '')
   const count = (labels) => labels.filter((o) => letters(o.text) === whole).length
+  // Two new rows are as wide together as the line was, and the first one stands in its place.
+  const was = line && paperOf(before).find((o) => o.text === line)
+  const wide = (o) => {
+    const { left, words } = rowOf([o], o)
+    return words.length ? words.at(-1).right - left : 0
+  }
+  const isInTwo = (one, next) =>
+    was &&
+    ![one, next].some((o) => times(before, o.text) || !size(o.text)) &&
+    Math.abs(one.y - was.y) < was.height &&
+    Math.abs(wide(one) + wide(next) - wide(was)) < (wide(was) / size(was.text)) * 1.5
   if (line && count(rows) < count(paperOf(before))) {
     const isRest = (read, least) => {
       const more = read.length - whole.length
@@ -345,7 +357,9 @@ export function remains({ before, typed, words, line, label, gone }, seen) {
     for (const one of rows) {
       if (isRest(letters(one.text), 1)) return { now: one.text }
       const isNext = (o) => o.y > one.y && o.y - one.y < one.height * 3
-      const next = rows.find((o) => isNext(o) && isRest(letters(one.text) + letters(o.text), 0))
+      // The text cursor stands between them, and the reader takes it for a part of a letter.
+      const isTorn = (read) => isRest(read, 0) || isAlike(read, whole)
+      const next = rows.find((o) => isNext(o) && (isTorn(letters(one.text) + letters(o.text)) || isInTwo(one, o)))
       if (next) return { now: `${one.text} / ${next.text}` }
     }
     if (!isBack(before, seen, line)) return

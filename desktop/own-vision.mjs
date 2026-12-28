@@ -1104,6 +1104,7 @@ async function takeBack(note, task, { words, old, wrong } = {}) {
   }
   note.typed = null
   if (found && line) note.spoiled = one
+  if (!found && !there) note.torn = { ...one, count: note.whole.length }
   note.backs = (note.backs ?? 0) + 1
   if (note.backs > 2) throw Error(found ? misplaced : returned)
   if (gone) Object.assign((note.redo = former), { right: false, wrong: gone, taken: true })
@@ -1283,8 +1284,24 @@ function tooMuch(note, { goal, history }, a) {
     }
 }
 
+// Words went into a line and were taken back, but nobody has read that line as it was: it can be torn in two.
+// Then the person has to look, unless it is there again later.
+async function isTorn(note, task) {
+  const { torn } = note
+  if (!torn) return false
+  const isThere = (seen) => !!seen && isBack(torn.before, seen, torn.line)
+  const looks = note.whole.slice(torn.count).map((o) => o.before)
+  for (const closer of looks.some(isThere) ? [] : [false, true]) {
+    if (isThere(await task.words?.({ x: torn.x, y: torn.y }, closer).catch(() => null))) break
+    if (closer) return true
+  }
+  note.torn = null
+  return false
+}
+
 // What is not right yet, in words for the model.
 async function amiss(note, task) {
+  if (await isTorn(note, task)) throw Error(misplaced)
   if (await isStill(note, 'spoiled', task)) return wentInto(note.spoiled)
   const { history } = task
   const one = note.whole.at(-1)
