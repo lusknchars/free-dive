@@ -13,7 +13,7 @@ import { openMic, endMic } from './media.mjs'
 import { createPill } from './pill.mjs'
 import { shore } from './wave.mjs'
 import { dive } from './dive.mjs'
-import { agentButtons, agentMessage, createHub } from './hub.mjs'
+import { agentButtons, agentMessage, createHub, lookTime } from './hub.mjs'
 
 const $ = (id) => document.getElementById(id)
 const field = $('prompt')
@@ -393,18 +393,17 @@ function looked(agent) {
     render({ phase: 'idle', brief: true, text: en ? `${agent} is looking at your screen` : `${agent} 正在查看你的屏幕` })
 }
 
+// Models next to the primary one. `own` is the free AI of this computer.
+const otherModels = ['alternate', 'deepseek', 'valen', 'anthropic', 'chat', 'own']
+
 function modeChoice(settings) {
-  if (
-    settings.mode === 'vision' &&
-    ['alternate', 'deepseek', 'valen', 'anthropic', 'chat'].includes(settings.modelSlot)
-  )
-    return settings.modelSlot
+  if (settings.mode === 'vision' && otherModels.includes(settings.modelSlot)) return settings.modelSlot
   return settings.mode
 }
 
 function visionProfile(choice) {
   if (choice === 'vision') return caps
-  if (['alternate', 'deepseek', 'valen', 'anthropic', 'chat'].includes(choice)) return caps[choice]
+  if (otherModels.includes(choice)) return caps[choice]
 }
 
 function refreshPreset() {
@@ -437,7 +436,8 @@ function canPrelocate() {
 }
 
 function incrementalOptions(model, desktop) {
-  const supported = !!model
+  // The free AI of this computer takes one step at a time and does not start early.
+  const supported = !!model && $('mode').value !== 'own'
   $('brainBox').hidden = !native || !supported || model.textOnly
   const verifying = !$('verifyGoalBox').hidden && $('verifyGoal').checked
   $('incrementalBox').hidden = !native || !supported || verifying
@@ -462,18 +462,26 @@ function incrementalOptions(model, desktop) {
     ($('continuous').checked ? '' : t('提前拟定的操作须与最终指令一致，并按原有规则通过审批后才能执行。'))
 }
 
+// Nothing is drawn before the window has its shape. A computer can show a picture seconds late,
+// and the large page would then be seen squeezed into the narrow window of the pill.
+function blank(on) {
+  document.body.classList.toggle('blank', on)
+}
+
 function configure(settings) {
   if (!cfg.desktop && settings.desktop) desktopFromLaunch = !$('launch').hidden
   const leaving = cfg.desktop && !settings.desktop
   cfg = settings
   clearVoiceHints()
   document.body.classList.toggle('desktop', cfg.desktop)
+  blank(false)
   const choice = modeChoice(cfg)
   const model = visionProfile(choice)
   $('model').textContent = model?.model || t('本地模式')
-  $('panelBrain').hidden = !model || model.textOnly
+  $('panelBrain').hidden = !model || model.textOnly || choice === 'own'
   $('panelBrain').textContent = t(cfg.brain === 'dual' ? '双脑' : '单脑')
-  if (native && model && !model.textOnly) localStorage.setItem('brain', cfg.brain || 'single')
+  // This also means that the user lets a service see the screen. The free AI is no such yes.
+  if (native && model && !model.textOnly && choice !== 'own') localStorage.setItem('brain', cfg.brain || 'single')
   $('model').title = $('model').textContent
   $('scope').textContent =
     (cfg.region ? t('工作区') + ' ' + cfg.region.width + '×' + cfg.region.height : t('主屏幕')) +
@@ -485,7 +493,9 @@ function configure(settings) {
   closeSettings()
   if (!cfg.desktop) hub?.close()
   render({ phase: 'idle' })
-  if (cfg.desktop || leaving) launch?.show(leaving && desktopFromLaunch && cfg.mode === 'local')
+  // With the pill first, the window has only the page for the setup.
+  if (cfg.desktop || leaving)
+    launch?.show(leaving && (!!caps.pillFirst || (desktopFromLaunch && cfg.mode === 'local')))
   // The floating pill rests until somebody needs it.
   if ($('launch').hidden && !cfg.desktop) field.focus({ preventScroll: true })
   pill.sync()
@@ -493,8 +503,8 @@ function configure(settings) {
 
 function notice() {
   const desktop = $('target').value === 'desktop'
-  // A Mac reads the words on the screen by itself.
-  const mac = caps.platform === 'darwin'
+  // Macs and Windows read the words on the screen by themselves.
+  const linux = caps.platform === 'linux'
   const mode = $('mode').value
   const model = visionProfile(mode)
   const area = desktop ? (region ? (en ? 'the selection' : '所选区域') : t('整个主屏')) : t('练习画布')
@@ -534,7 +544,8 @@ function notice() {
         ? 'Move the mouse to take over. Press Esc twice in one second to exit desktop control.'
         : '将获得鼠标及键盘控制权。移动鼠标可接管，1 秒内双按 Esc 退出。',
     )
-  if (model) {
+  if (model && mode === 'own') parts.push(t('所有内容都留在本机。'), t(lookTime(caps)))
+  else if (model) {
     const endpoint = ['deepseek', 'valen', 'anthropic', 'chat'].includes(mode)
       ? model.endpoint
       : caps.endpoint
@@ -549,8 +560,8 @@ function notice() {
     if (model.textOnly) {
       const data = desktop
         ? en
-          ? 'text and positions read on this computer from ' + area + (mac ? '' : ' (needs Tesseract)')
-          : '在本机从' + area + '提取的文字和位置' + (mac ? '' : '（需要安装 Tesseract）')
+          ? 'text and positions read on this computer from ' + area + (linux ? ' (needs Tesseract)' : '')
+          : '在本机从' + area + '提取的文字和位置' + (linux ? '（需要安装 Tesseract）' : '')
         : en
           ? 'canvas controls and text'
           : '练习画布的控件与文字'
@@ -616,10 +627,10 @@ function notice() {
     parts.push(
       en
         ? 'Reads the words on the screen on this computer and finds the one exact match.' +
-            (mac ? '' : ' Needs Tesseract.') +
+            (linux ? ' Needs Tesseract.' : '') +
             ' Try “circle Save note”.'
         : '在本机读取屏幕上的文字，精确匹配唯一控件。' +
-            (mac ? '' : '需要安装 Tesseract。') +
+            (linux ? '需要安装 Tesseract。' : '') +
             '例如“圈出 Save note”。',
     )
   if (model && desktop && $('quick').checked)
@@ -636,7 +647,7 @@ function notice() {
     )
   $('notice').textContent = parts.join(' ')
   $('apply').textContent =
-    model && !model.textOnly
+    model && !model.textOnly && mode !== 'own'
       ? desktop
         ? en
           ? 'Allow screenshots & control'
@@ -644,11 +655,11 @@ function notice() {
         : en
           ? 'Allow canvas screenshots'
           : '允许画布截图'
-      : t(desktop ? '开启主屏控制' : mode === 'local' ? '应用' : '同意并启用')
+      : t(desktop && !cfg.desktop ? '开启主屏控制' : ['local', 'own'].includes(mode) ? '应用' : '同意并启用')
   if (desktop && mode === 'local' && $('guide').checked) $('apply').textContent = t('启用桌面标注')
 }
 
-function showSettings(desktop = cfg.desktop) {
+function showSettings(desktop = cfg.desktop || !!caps.pillFirst) {
   if (settingsOpen) return closeSettings()
   hub?.close()
   call('pause')
@@ -659,6 +670,7 @@ function showSettings(desktop = cfg.desktop) {
   $('advanced').open = $('launch').hidden && !cfg.desktop
   $('settings').hidden = false
   $('target').value = desktop ? 'desktop' : 'lab'
+  $('targetBox').hidden = !!caps.pillFirst
   region = cfg.region ?? null
   $('mode').value = modeChoice(cfg)
   const profile = visionProfile($('mode').value)
@@ -816,6 +828,9 @@ function event(op, data) {
     case 'state':
       render(data)
       break
+    case 'veil':
+      blank(true)
+      break
     case 'configured':
       configure(data)
       drawn(() => call('painted'))
@@ -833,6 +848,9 @@ function event(op, data) {
     case 'connection':
       connected(data)
       break
+    case 'own':
+      ownChanged(data)
+      break
     case 'hub':
       if (!cfg.desktop) {
         if (!settingsOpen) showSettings()
@@ -841,10 +859,8 @@ function event(op, data) {
         hub.open()
       }
       break
-    case 'practice':
-      openWindow().catch(report)
-      break
     case 'error':
+      blank(false)
       // What fails at once is not tried again and again.
       if (performance.now() - openedAt < 10000) clearTimeout(reopenTimer)
       if (studio.active) studio.status(t(data))
@@ -931,19 +947,43 @@ function connected(next) {
   drawn(() => call('painted'))
 }
 
+// The free AI of this computer: how far its download is, or that it is ready.
+function ownChanged(own) {
+  const before = caps.ownAi?.ready
+  caps.ownAi = own
+  if (own.ready === before) return hub?.refresh()
+  caps.own = own.ready ? { model: own.name, textOnly: false, endpoint: '', local: true } : undefined
+  refreshModels()
+  // Its card has said that it starts by itself. It never does that in the middle of something.
+  const quiet = ['idle', 'done', 'error'].includes(phase) && !settingsOpen && !field.value
+  const listening = micOn && (!always() || awake)
+  if (own.ready && hub && cfg.desktop && cfg.mode === 'local' && quiet && !listening)
+    hub.useOwn(true).then(() => {
+      if (cfg.modelSlot === 'own') render({ phase: 'idle', brief: true, text: '本机 AI 已就绪' })
+    })
+}
+
 // A model gets pictures only if the user has agreed to that before.
 const toPill = () =>
   call('openPill', {
     brain: preferredBrain(),
     vision: localStorage.getItem('brain') !== null && localStorage.getItem('launchPath') !== 'none',
+    own: localStorage.getItem('own') === 'yes',
   })
-async function openWindow(home = false) {
-  caps = await call('openWindow')
-  configure(caps.settings)
-  launch?.show(home)
+// The page for the setup. The pill is not on the screen meanwhile.
+async function openWindow() {
+  blank(true)
+  try {
+    caps = await call('openWindow')
+    configure(caps.settings)
+    launch?.show(true)
+  } finally {
+    blank(false)
+  }
   drawn(() => call('painted'))
 }
 function launchProblem(message) {
+  blank(false)
   $('launchError').textContent = connectionMessage(message)
   $('launchError').hidden = false
 }
@@ -1171,6 +1211,9 @@ function refreshModels() {
               ? (caps.chat.local ? (en ? 'Local · ' : '本地 · ') : 'Chat · ') + caps.chat.model
               : t('DeepSeek 视觉') + ' · ' + caps.deepseek.model
   }
+  const own = $('mode').querySelector('[value=own]')
+  own.hidden = own.disabled = !caps.own
+  if (caps.own) own.textContent = t('本机免费 AI') + ' · ' + caps.own.model
   const { source, canPersist, unreadable } = caps.connection
   $('unlockConnection').hidden = source !== 'locked'
   $('modelStatus').textContent =
@@ -1260,7 +1303,7 @@ if (native) {
     connected,
     install: installVoice,
     settings: () => showSettings(),
-    practice: (home) => openWindow(home).catch(report),
+    setup: () => openWindow().catch(report),
     approveLists,
     workAlone,
     handsFree,
@@ -1273,7 +1316,7 @@ if (native) {
 }
 refreshModels()
 if (native) {
-  launch.show(!caps.settings.desktop && caps.start !== 'pill')
+  launch.show(!caps.settings.desktop)
   if (caps.settings.mode !== 'local' || caps.settings.desktop) configure(caps.settings)
   $('provider').onchange = () => {
     const provider = $('provider').value
@@ -1553,9 +1596,7 @@ $('apply').onclick = async () => {
       quick: $('quick').checked,
       desktop: $('target').value === 'desktop',
       mode: visionProfile(choice) ? 'vision' : choice,
-      modelSlot: ['alternate', 'deepseek', 'valen', 'anthropic', 'chat'].includes(choice)
-        ? choice
-        : 'primary',
+      modelSlot: otherModels.includes(choice) ? choice : 'primary',
       brain: $('brainBox').hidden ? 'single' : $('brain').value,
       speed: $('speed').value,
       instructions: $('instructions').value,
@@ -1565,14 +1606,11 @@ $('apply').onclick = async () => {
       verifyGoal,
       incremental: !verifyGoal && !$('incrementalBox').hidden && $('incremental').checked,
     })
-    if (!$('launch').hidden && !cfg.desktop) launch.show(false)
+    if (!$('launch').hidden && !cfg.desktop && !caps.pillFirst) launch.show(false)
   } catch (e) {
     closeSettings()
     if ($('launch').hidden) report(e)
-    else {
-      $('launchError').textContent = t(e.message)
-      $('launchError').hidden = false
-    }
+    else launchProblem(e.message)
   } finally {
     $('apply').disabled = false
   }
@@ -1705,3 +1743,4 @@ if (caps.start === 'pill')
     launch.show(true)
     launchProblem(e.message)
   })
+else blank(false)

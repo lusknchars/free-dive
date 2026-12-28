@@ -75,16 +75,19 @@ public static class Shot {
 "@
 [Shot]::Save($path)
 `
+async function shoot(path) {
+  const script = join(work, 'shot.ps1')
+  if (mac) await exec('/usr/sbin/screencapture', ['-x', path])
+  else if (windows) {
+    writeFileSync(script, SHOT)
+    await exec('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, path])
+  } else await exec('import', ['-window', 'root', path])
+}
 let count = 0
 async function picture(name) {
   const path = join(pictures, `${String(++count).padStart(2, '0')}-${name}.png`)
-  const script = join(work, 'shot.ps1')
   try {
-    if (mac) await exec('/usr/sbin/screencapture', ['-x', path])
-    else if (windows) {
-      writeFileSync(script, SHOT)
-      await exec('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, path])
-    } else await exec('import', ['-window', 'root', path])
+    await shoot(path)
     say(`picture ${name}`)
   } catch (error) {
     say(`no picture ${name}: ${error.message}`) // Only for people to look at.
@@ -136,14 +139,58 @@ async function open(program, folder, args = [], more = {}) {
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   scale = await app.evaluate(({ screen }) => screen.getPrimaryDisplay().scaleFactor)
-  const place = async (selector) => {
+  // Where something of the page is on the screen.
+  const area = async (selector) => {
     const box = await page.locator(selector).boundingBox()
     const { x, y } = await (await app.browserWindow(page)).evaluate((win) => win.getBounds())
-    return { x: Math.round(x + box.x + box.width / 2), y: Math.round(y + box.y + box.height / 2) }
+    return { ...box, x: x + box.x, y: y + box.y }
+  }
+  const place = async (selector, inset) => {
+    const { x, y, width, height } = await area(selector)
+    return { x: Math.round(x + (inset ?? width / 2)), y: Math.round(y + height / 2) }
+  }
+  // The page can be ahead of the screen, above all at the first start. People click what they see,
+  // so this waits until a card has its grey at the free edge and its title in light letters.
+  const seen = async (card, title) => {
+    const from = performance.now()
+    const look = ({ nativeImage, screen }, { path, edge, title }) => {
+      const image = nativeImage.createFromPath(path)
+      const { width } = image.getSize()
+      const pixels = image.toBitmap()
+      const factor = width / screen.getPrimaryDisplay().bounds.width
+      const colour = (x, y) => {
+        const start = (Math.round(y * factor) * width + Math.round(x * factor)) * 4
+        return [0, 1, 2].map((i) => pixels[start + i] ?? 0)
+      }
+      let lightest = 0
+      for (let y = title.y; y < title.y + title.height; y++)
+        for (let x = title.x; x < title.x + title.width; x++)
+          lightest = Math.max(lightest, Math.min(...colour(x, y)))
+      return { edge: colour(edge.x, edge.y), lightest }
+    }
+    const drawn = async () => {
+      const at = { path: join(work, 'now.png'), edge: await place(card, 10), title: await area(title) }
+      await shoot(at.path)
+      const { edge, lightest } = await app.evaluate(look, at)
+      return edge.every((value) => Math.abs(value - 0x1c) < 10) && lightest > 0xa0
+    }
+    await until(card + ' on the screen', drawn, 30_000)
+    say(`${card} is on the screen, ${Math.round(performance.now() - from)} ms after the page has opened it`)
+  }
+  // The pill grows when it has a question. On a busy computer its window is ahead of its page then,
+  // so this waits until the button has stood still for a moment, as a person does.
+  const still = async (selector) => {
+    let last
+    for (let same = 0, end = Date.now() + 5000; same < 3 && Date.now() < end; await pause(80)) {
+      const now = await place(selector)
+      same = last?.x === now.x && last.y === now.y ? same + 1 : 0
+      last = now
+    }
+    return last
   }
   const press = async (selector) => {
     await page.locator(selector).scrollIntoViewIfNeeded()
-    await point(await place(selector), true)
+    await point(await still(selector), true)
   }
   const openCard = async () => {
     // Next to a message, a click on the logo starts to listen.
@@ -153,6 +200,13 @@ async function open(program, folder, args = [], more = {}) {
     await press('#config')
     await page.waitForSelector('#hub:not([hidden])')
     await pause(800)
+  }
+  // While FreeDive has a symbol in the Dock, macOS keeps the pill behind an app in full screen.
+  const inDock = async (wanted) => {
+    if (!mac) return
+    const now = () => app.evaluate(({ app }) => app.dock.isVisible())
+    await until(`the Dock ${wanted ? 'with' : 'without'} its symbol`, async () => (await now()) === wanted, 5000)
+    say(`the Dock has ${wanted ? 'its' : 'no'} symbol`)
   }
   const middle = await app.evaluate(({ screen }) => {
     const { x, y, width, height } = screen.getPrimaryDisplay().workArea
@@ -182,10 +236,15 @@ async function open(program, folder, args = [], more = {}) {
     assert.equal(ownerOf(pill), own, 'Another window covers the pill')
   }
   const close = async () => {
-    await app.close()
+    // Without a limit, a program that does not end would use up the time of the whole check.
+    const timer = new AbortController()
+    const late = pause(60_000, timer.signal).then(() => false)
+    const ended = app.close().then(() => true)
+    const closed = await Promise.race([ended, late.catch(() => true)]).finally(() => timer.abort())
+    assert.ok(closed, 'FreeDive has not closed within a minute')
     assert.deepEqual(errors, [])
   }
-  return { page, place, press, openCard, middle, ringed, above, close }
+  return { page, place, seen, press, openCard, inDock, middle, ringed, above, close }
 }
 
 async function clearScreen() {
@@ -248,20 +307,97 @@ async function install() {
 // --- The first start of a new user ---
 
 async function firstStart(program) {
-  const { page, place, middle, close } = await open(program, join(work, 'first'))
+  const { page, place, seen, inDock, middle, close } = await open(program, join(work, 'first'))
   await page.waitForSelector('body.desktop #hub:not([hidden])')
   await point(middle)
+  await seen('#hub', '#hubTitle')
   await picture('first-start')
   await point(await place('#hubClose'), true)
   await page.waitForSelector('#hub', { state: 'hidden' })
   say('a real click closes the card')
   await point(middle)
   await pause(800)
+  await inDock(false)
   await picture('pill')
   await point(await place('#config'))
   await pause(800)
   await picture('pill-under-the-pointer')
+  if (mac) {
+    // Opened once more, as from the Dock or with Spotlight, the pill waits for what the user types,
+    // and the symbol that macOS brings back for that has to go again.
+    await exec('open', [resolve(program, '../../..')], { timeout: 60_000 })
+    await page.waitForSelector('#pill:not([data-view=rest])')
+    await pause(1000)
+    const hand = pointer()
+    await hand.type('hello', AbortSignal.timeout(5000)).finally(() => hand.close())
+    await until('the typed word in the pill', async () => (await page.inputValue('#prompt')) === 'hello')
+    say('opened once more, the pill takes what the user types')
+    await inDock(false)
+    await picture('opened-once-more')
+  }
   await close()
+}
+
+// --- The page for the setup: the only large window, and one click back to the pill ---
+
+// On a Mac, the app from before has to get the keyboard back. macOS likes to give it to the Finder.
+async function textEdit() {
+  if (!mac) return
+  const note = join(work, 'behind.txt')
+  // A busy Mac can show TextEdit's menu long before its window, and FreeDive looks for windows.
+  const script = `ObjC.import("AppKit"); ObjC.import("CoreGraphics")
+    const front = $.NSWorkspace.sharedWorkspace.frontmostApplication
+    const windows = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(17, 0)))
+    const open = windows.some((w) => w.kCGWindowOwnerPID === front.processIdentifier && w.kCGWindowLayer === 0)
+    ObjC.unwrap(front.bundleIdentifier) + (open ? "" : " without a window")`
+  const ask = () => exec('osascript', ['-l', 'JavaScript', '-e', script], { timeout: 20_000 })
+  const inFront = async () => (await ask()).stdout.trim() === 'com.apple.TextEdit'
+  writeFileSync(note, 'Behind the page for the setup\n')
+  try {
+    await exec('open', ['-a', 'TextEdit', note], { timeout: 60_000 })
+    await until('TextEdit', inFront, 30_000)
+    return inFront
+  } catch (error) {
+    say(`TextEdit has not opened on this Mac: ${error.message}`) // No fault of FreeDive.
+    await endTextEdit()
+  }
+}
+const endTextEdit = () => exec('pkill', ['-x', 'TextEdit']).catch(() => {})
+
+async function setupPage(program) {
+  const before = await textEdit()
+  const { page, seen, press, inDock, close } = await open(program, join(work, 'setup'))
+  await page.waitForSelector('body.desktop #hub:not([hidden])')
+  await seen('#hub', '#hubTitle')
+  assert.deepEqual(await page.locator('.hubFoot button').allInnerTexts(), ['All settings', 'Quit FreeDive'])
+  await press('#hubUse')
+  await pause(300)
+  await press('#hubOther')
+  await page.waitForSelector('#launch:not([hidden])')
+  await seen('#launch', '#launchTitle')
+  await pause(800)
+  for (const gone of ['.poster', '#launchPractice']) assert.equal(await page.locator(gone).isVisible(), false, gone)
+  // The button and the way for AI apps stay in view, also on a small screen.
+  const seenAt = (e) => {
+    const { x, y, width, height } = e.getBoundingClientRect()
+    return e.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+  }
+  for (const stays of ['#launchStart', '#launchAgents'])
+    assert(await page.locator(stays).evaluate(seenAt), stays + ' is not in view')
+  await inDock(true)
+  await picture('setup-page')
+  await press('#quit')
+  await page.waitForSelector('body.desktop')
+  await pause(800)
+  await inDock(false)
+  await picture('back-to-the-pill')
+  say('the page for the setup has no practice in it, and closing it brings the pill back')
+  if (before) {
+    await until('the keyboard for the app from before', before, 5000)
+    say('the app from before has the keyboard again')
+  }
+  await close()
+  if (before) await endTextEdit()
 }
 
 // --- An AI app opens it and the user says no ---
@@ -374,11 +510,12 @@ async function allow(place) {
   assert.equal(await leave(), 0)
 }
 
-// --- A Mac reads the text on the screen by itself, without another program ---
+// --- Macs and Windows read the text on the screen by themselves, without another program ---
 
-async function readText(program) {
-  const helper = join(program, '..', '..', 'Resources', 'app', 'desktop', 'system-ocr-helper.mjs')
-  const reader = new SystemOcr(
+function ownReader(program) {
+  const app = mac ? join(program, '..', '..', 'Resources', 'app') : join(program, '..', 'resources', 'app')
+  const helper = join(app, 'desktop', 'system-ocr-helper.mjs')
+  return new SystemOcr(
     () => {
       const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
       const child = fork(helper, [], { execPath: program, env })
@@ -387,19 +524,27 @@ async function readText(program) {
     },
     { timeout: 60_000, firstTimeout: 60_000 },
   )
+}
+
+async function readText(program) {
+  const reader = ownReader(program)
+  // A small picture, and a whole screen with the names of 24 buttons that stand alone.
+  const names = { 'note.jpg': 'Save note', 'buttons.png': 'Keep shopping' }
   try {
-    const picture = readFileSync(new URL('../tests/note.jpg', import.meta.url))
-    const times = []
-    let table
-    for (let i = 0; i < 4; i++) {
-      const start = performance.now()
-      table = await reader.read(picture, undefined, 'eng')
-      // These Macs are virtual and can lack the chip that this needs.
-      if (!table) return say('this virtual Mac cannot read text')
-      times.push(Math.round(performance.now() - start))
+    for (const [file, name] of Object.entries(names)) {
+      const picture = readFileSync(new URL('../tests/' + file, import.meta.url))
+      const times = []
+      let table
+      for (let i = 0; i < 4; i++) {
+        const start = performance.now()
+        table = await reader.read(picture, undefined, 'eng')
+        // These Macs are virtual and can lack the chip that this needs.
+        if (mac && !table) return say('this virtual Mac cannot read text')
+        times.push(Math.round(performance.now() - start))
+      }
+      assert.equal(matchingLabels(name, readBoxes(table)).length, 1, table)
+      say(`the installed app reads the text in ${file} (${times.join(', ')} ms)`)
     }
-    assert.equal(matchingLabels('Save note', readBoxes(table)).length, 1, table)
-    say(`the installed app reads the text in a picture (${times.join(', ')} ms)`)
   } finally {
     reader.close()
   }
@@ -417,8 +562,27 @@ async function letIn(program, folder) {
   return { ...app, ...(await connect({ FREEDIVE_BRIDGE_FILE: bridgeFile(folder) })) }
 }
 
+// The words in a picture, for the check itself. Only Windows needs no Tesseract for that.
+async function wordsIn(program, url) {
+  if (!windows) return recognize(url, AbortSignal.timeout(30_000))
+  const reader = ownReader(program)
+  try {
+    return readBoxes(await reader.read(Buffer.from(url.split(',')[1], 'base64'), undefined, 'eng'))
+  } finally {
+    reader.close()
+  }
+}
+
 // Larger letters are for Tesseract: it misses words in the small ones that editors start with.
 async function edit(file, larger = 1) {
+  if (mac) {
+    const sizes = { WidthInChars: 100, HeightInChars: 28, NSFixedPitchFontSize: Math.round(14 * larger) }
+    for (const [key, value] of Object.entries(sizes))
+      await exec('defaults', ['write', 'com.apple.TextEdit', key, '-int', String(value)])
+    await exec('open', ['-a', 'TextEdit', file])
+    await pause(8000)
+    return { kill: () => exec('pkill', ['-x', 'TextEdit']).catch(() => {}) }
+  }
   if (windows) {
     const size = ['/v', 'iPointSize', '/t', 'REG_DWORD', '/d', String(Math.round(110 * larger)), '/f']
     await exec('reg', ['add', 'HKCU\\Software\\Microsoft\\Notepad', ...size])
@@ -438,6 +602,7 @@ async function write(program) {
   const note = join(work, 'note.txt')
   const text = 'Written by an AI app through FreeDive: 3 cafés (100 %) ✓'
   const copied = 'Copied by a person before that: 2 cafés ✓'
+  const linux = !mac && !windows
   writeFileSync(note, '')
   const { page, press, call, leave, ringed, above, close } = await letIn(program, join(work, 'write'))
   const editor = await edit(note)
@@ -457,9 +622,9 @@ async function write(program) {
   }
   try {
     // On Linux, FreeDive types through the clipboard. What was copied has to be there afterwards.
-    if (!windows) spawn('xclip', ['-selection', 'clipboard'], { stdio: ['pipe', 'ignore', 'ignore'] }).stdin.end(copied)
+    if (linux) spawn('xclip', ['-selection', 'clipboard'], { stdio: ['pipe', 'ignore', 'ignore'] }).stdin.end(copied)
     await step('Write a note', { name: 'type', text })
-    if (!windows) assert.equal((await exec('xclip', ['-o', '-selection', 'clipboard'])).stdout, copied)
+    if (linux) assert.equal((await exec('xclip', ['-o', '-selection', 'clipboard'])).stdout, copied)
     await step('Save the note', { name: 'key', key: 'primary+s' })
     await until('the saved note', () => readFileSync(note, 'utf8').trim())
     assert.equal(readFileSync(note, 'utf8').trim(), text)
@@ -469,7 +634,7 @@ async function write(program) {
     say('a click of FreeDive has reached its place')
     assert.equal(await leave(), 0)
   } finally {
-    editor.kill()
+    await editor.kill()
   }
   await close()
 }
@@ -543,11 +708,9 @@ async function turnOn(program, folder, reads) {
 
 async function fewerQuestions(program) {
   const folder = join(work, 'fewer')
-  // Only a Mac with Apple silicon needs no Tesseract for this.
-  const reads = (mac && process.arch === 'arm64') || (await tesseractLanguages().catch(() => [])).includes('eng')
+  // Windows and a Mac with Apple silicon need no Tesseract for this.
+  const reads = windows || (mac && process.arch === 'arm64') || (await tesseractLanguages().catch(() => [])).includes('eng')
   await turnOn(program, folder, reads)
-  // Only a person can turn on Accessibility on a Mac.
-  if (mac) return
 
   // The switch for lists stays on after a restart.
   const { page, press, openCard, call, leave, ringed, above, close } = await letIn(program, folder)
@@ -557,7 +720,7 @@ async function fewerQuestions(program) {
   const names = ['Preview', 'Rename', 'Send']
   const text = names.map((name) => `\n    ${name}\n`).join('\n').replaceAll('\n', windows ? '\r\n' : '\n')
   writeFileSync(file, text)
-  const editor = await edit(file, 1.6)
+  const editor = await edit(file, windows ? 1 : 1.6)
   let ended
   function act(goal, actions) {
     ended = null
@@ -579,7 +742,7 @@ async function fewerQuestions(program) {
     return at
   }
   const again = async () => (await page.locator('#steps li').allInnerTexts()).map((line) => line.includes('asks again'))
-  // FreeDive first asks Tesseract what it can read.
+  // FreeDive first asks its reader what it can read.
   const told = (words) =>
     until('the note for the AI app', async () => words.test((await call('freedive_status')).data.note))
   async function eachAsks() {
@@ -595,7 +758,7 @@ async function fewerQuestions(program) {
     await told(reads ? /approves a whole list of steps at once/ : /approves each click/)
     if (reads) {
       const large = await page.evaluate(enlarge, (await call('freedive_observe')).image)
-      const [preview, rename, send] = placesOf(names, await recognize(large, AbortSignal.timeout(30_000)))
+      const [preview, rename, send] = placesOf(names, await wordsIn(program, large))
       const keys = [{ name: 'type', text: typed }, { name: 'key', key: 'primary+s' }]
       const steps = [preview, rename, ...keys, send]
       const result = act('Change the note', steps)
@@ -615,6 +778,17 @@ async function fewerQuestions(program) {
       await press('#deny')
       assert.equal((await result).data?.outcome, 'refused')
       say(`one yes has covered four steps, ${Math.round(next - yes)} ms until the question about "Send"`)
+
+      // Here FreeDive gets only a name that is still whole. It finds the place itself, and looks again right before the click.
+      ended = null
+      const named = call('freedive_act', { live: true, command: 'click "Preview"' }).then((value) => (ended = value))
+      await until('the question about a name', async () => ended || (await page.locator('#pill[data-view=review]').count()))
+      await pause(900)
+      await picture('a-click-by-name')
+      if (!ended) await press('#allow')
+      const { error, data } = await named
+      if (data?.outcome !== 'done') throw Error(`Click by name: ${error ?? `${data.outcome}, ${data.text}`}`)
+      say('a click by name has found its word on the screen')
 
       // With the other switch there is no list to read, only one yes for the AI app.
       await openCard()
@@ -648,7 +822,7 @@ async function fewerQuestions(program) {
     }
     assert.equal(await leave(), 0)
   } finally {
-    editor.kill()
+    await editor.kill()
   }
   await close()
 }
@@ -673,6 +847,132 @@ async function wayland(program) {
   assert.match((await call('freedive_observe')).error, /runs on Wayland/)
   assert.equal(await leave(), 0)
   say('on Wayland the window and the AI app say what is missing')
+}
+
+// --- Spoken words, from the download of the speech pack to the saved file ---
+
+// The computer says it itself, into a file. Between two quiet parts, as from a person who
+// first clicks and then talks.
+async function recording(name, words, before) {
+  const path = join(work, name + '.wav')
+  const sapi = [
+    'Add-Type -AssemblyName System.Speech',
+    '$voice = New-Object System.Speech.Synthesis.SpeechSynthesizer',
+    `$voice.SetOutputToWaveFile('${path}')`,
+    `$voice.Speak('${words}')`,
+    '$voice.Dispose()',
+  ]
+  if (windows) await exec('powershell', ['-NoProfile', '-Command', sapi.join('; ')])
+  else if (mac) await exec('say', ['-o', path, '--file-format=WAVE', '--data-format=LEI16@22050', words])
+  else await exec('flite', ['-voice', 'rms', '-t', words, '-o', path])
+  const bytes = readFileSync(path)
+  const parts = {}
+  for (let at = 12; at + 8 <= bytes.length; ) {
+    const length = Math.min(bytes.readUInt32LE(at + 4), bytes.length - at - 8)
+    parts[bytes.toString('latin1', at, at + 4)] = bytes.subarray(at + 8, at + 8 + length)
+    at += 8 + length + (length % 2)
+  }
+  const form = parts['fmt '].subarray(0, 16)
+  assert.deepEqual([form.readUInt16LE(0), form.readUInt16LE(14)], [1, 16], 'Expected plain 16-bit sound')
+  const quiet = (seconds) => Buffer.alloc(form.readUInt32LE(8) * seconds)
+  const sound = Buffer.concat([quiet(before), parts.data, quiet(5)])
+  const head = Buffer.alloc(28)
+  head.write('RIFF')
+  head.writeUInt32LE(sound.length + 36, 4)
+  head.write('WAVEfmt ', 8)
+  head.writeUInt32LE(16, 16)
+  const size = Buffer.alloc(8)
+  size.write('data')
+  size.writeUInt32LE(sound.length, 4)
+  writeFileSync(path, Buffer.concat([head.subarray(0, 20), form, size, sound]))
+  return path
+}
+
+// Chromium plays the recording in place of the microphone. All that follows is as it is for
+// people: the sound goes through the app, the speech model writes it down, and FreeDive
+// looks for the word on the screen.
+async function speak(program) {
+  const file = join(work, 'spoken.txt')
+  const newline = windows ? '\r\n' : '\n'
+  writeFileSync(file, ['', '    Preview', '', '', '    Rename', ''].join(newline))
+  const listen = async (name, words, before) => {
+    const opened = await open(program, join(work, 'spoken'), [
+      '--use-fake-device-for-media-stream',
+      `--use-file-for-fake-audio-capture=${await recording(name, words, before)}%noloop`,
+      // On a Mac, Chromium's sound runs in a sandbox that cannot read the recording.
+      '--disable-features=AudioServiceSandbox',
+    ])
+    await opened.page.waitForSelector('body.desktop')
+    // The words that FreeDive has heard stand in the pill while it listens.
+    await opened.page.evaluate(() => {
+      window.heard = []
+      const field = document.querySelector('#prompt')
+      new MutationObserver(() => window.heard.push(field.placeholder)).observe(field, { attributeFilter: ['placeholder'] })
+    })
+    return opened
+  }
+  // Says yes as often as FreeDive asks, until the words are in the saved file.
+  async function saved({ page, press }, words, answers) {
+    let asked = 0
+    const pill = async () => (await page.locator('#feedback').innerText().catch(() => '')).replaceAll('\n', ' ')
+    const done = async () => {
+      if (readFileSync(file, 'utf8').toLowerCase().includes(words)) return true
+      assert.notEqual(await page.locator('#feedback').getAttribute('data-phase'), 'error')
+      if (!(await page.locator('#pill[data-view=review]').count())) return
+      const question = await pill()
+      asked++
+      await pause(700)
+      await picture(`heard-${asked}`)
+      if (answers) await press('#allow')
+      else throw Error('It asks: ' + question)
+      await until('the next step', async () => (await pill()) !== question)
+    }
+    // Two questions with a look at the screen before each: on a busy Intel Mac one look took 12 seconds.
+    await until(`"${words}" in the file`, done, 180_000).catch(async (error) => {
+      await picture('not-done')
+      const heard = (await page.evaluate(() => window.heard)).join(' | ')
+      throw Error(`${error.message}. The pill: ${await pill()}. Heard: ${heard}. The file: ${readFileSync(file, 'utf8')}`)
+    })
+    say('heard: ' + (await page.evaluate(() => window.heard)).filter((text, i, all) => !all[i + 1]?.startsWith(text)).join(' | '))
+    return asked
+  }
+
+  const first = await listen('command', 'Click rename, then type hello world, then press control S.', 2)
+  await first.page.waitForSelector('body.desktop #hub:not([hidden])')
+  await pause(800)
+  assert.ok(await first.page.locator('#hubVoice').isVisible(), 'The speech pack is already here')
+  const from = performance.now()
+  await first.press('#hubVoiceGet')
+  await pause(1000)
+  await picture('the-speech-pack-is-on-its-way')
+  await first.page.waitForSelector('#hubVoice', { state: 'hidden', timeout: 300_000 })
+  say(`a real click has brought the speech pack in ${Math.round((performance.now() - from) / 1000)} s`)
+  await first.press('#hubClose')
+  const editor = await edit(file)
+  try {
+    await point(await first.place('#config'))
+    await pause(800)
+    await first.press('#mic')
+    const asked = await saved(first, 'hello world', true)
+    assert.equal(asked, 3)
+    await picture('spoken')
+    say('FreeDive has understood a spoken command and done its three steps, with a yes for each')
+    await first.close()
+
+    // Hands-free, there is no click after the switch, not even for a yes.
+    const second = await listen('free', 'Free Dive, click preview, then type good morning, then press control S.', 6)
+    await second.openCard()
+    await second.press('#hubFree')
+    await pause(300)
+    await picture('hands-free')
+    await second.press('#hubClose')
+    await saved(second, 'good morning', false)
+    await picture('spoken-hands-free')
+    say('hands-free, the name and a command were enough')
+    await second.close()
+  } finally {
+    await editor.kill()
+  }
 }
 
 // --- An update while FreeDive is still open ---
@@ -704,12 +1004,15 @@ try {
   const program = await install()
   await publish()
   await firstStart(program)
+  await setupPage(program)
   await allow(await refuse(program))
   await quit()
-  // Only a person can turn on Accessibility on a Mac.
-  if (mac) await readText(program)
-  else await write(program)
+  if (mac || windows) await readText(program)
+  // On GitHub's Macs, an app that this script starts may click and see the screen, as the
+  // machine's own agent may. One that the system opens, as before, has no permission.
+  await write(program)
   await fewerQuestions(program)
+  await speak(program)
   if (windows) await update(program)
   if (!mac && !windows) await wayland(program)
   say('FreeDive works on this computer')

@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { visualEvidence, compareEvidence, inspectTarget, selectionPanels, revalidateAction } from '../desktop/capture.mjs'
+import {
+  visualEvidence, changedRows, compareEvidence, inspectTarget, selectionPanels, revalidateAction, snapshot,
+} from '../desktop/capture.mjs'
 
 const click = { name: 'click', x: 500, y: 500 }
 const unchanged = { changed: false, target: false, body: false, relevant: false }
@@ -49,6 +51,39 @@ test('local recolor or movement invalidate the original approval target', () => 
   assert.equal(compareEvidence(before, after, click, { targetFraction: 0.9 }).relevant, false)
 })
 
+test('a text cursor that comes, goes or moves is no change of the target, but a small mark is', () => {
+  // A row of text that ends at the place of the click.
+  const line = (x, y) => (x >= 40 && x <= 78 && y >= 48 && y <= 51 && (x + y) % 3 ? 16 : 240)
+  const withMark = (left, right, top = 47, bottom = 53, page = line) =>
+    evidence((x, y) => (x >= left && x <= right && y >= top && y <= bottom ? 0 : page(x, y)))
+  const text = evidence(line)
+  const isSame = (a, b) => [
+    inspectTarget(a, b, click, { blank: true }),
+    inspectTarget(b, a, click, { blank: true }),
+  ]
+  const [same, other] = [[true, true], [false, false]]
+  assert.deepEqual(isSame(text, withMark(81, 81)), same)
+  assert.deepEqual(isSame(text, withMark(81, 82)), same)
+  assert.deepEqual(isSame(withMark(79, 79), withMark(83, 83)), same)
+  assert.deepEqual(isSame(withMark(81, 81), withMark(82, 82)), same)
+  // One more digit is as thin, but not taller than the one in front of it: "Pay $1" is not "Pay $11".
+  assert.deepEqual(isSame(text, withMark(80, 80, 48, 51)), other)
+  assert.deepEqual(isSame(text, withMark(81, 81, 47, 51)), other)
+  // A mark in a small box, a selected word, a line under a tab, one more word.
+  assert.deepEqual(isSame(text, withMark(81, 83, 48, 51)), other)
+  assert.deepEqual(isSame(text, withMark(76, 84)), other)
+  assert.deepEqual(isSame(text, withMark(76, 84, 53, 53)), other)
+  assert.deepEqual(isSame(text, evidence((x, y) => line(x > 78 ? x - 30 : x, y))), other)
+  // The frame around a field is higher than a row of text, also where the area of the click ends.
+  assert.deepEqual(isSame(text, withMark(82, 82, 40, 60)), other)
+  // A “+” that has become a “-”.
+  const minus = (x, y) => (y === 50 && x >= 80 && x <= 84 ? 0 : line(x, y))
+  assert.deepEqual(isSame(evidence(minus), withMark(82, 82, 48, 52, minus)), other)
+  // A button that is a little wider now.
+  const button = (right) => evidence((x, y) => (x >= 60 && x <= right && y >= 47 && y <= 53 ? 90 : 240))
+  assert.deepEqual(isSame(button(81), button(82)), other)
+})
+
 test('a large content transition can justify reinspection away from the click', () => {
   const before = evidence()
   const after = evidence((x, y) => (x > 22 && x < 130 && y > 14 && y < 66 ? 130 : label(x, y)))
@@ -60,6 +95,28 @@ test('a large content transition can justify reinspection away from the click', 
     relevant: true,
   })
   assert.equal(compareEvidence(before, after, corner, { bodyFraction: 0.9 }).body, false)
+})
+
+test('a selected text is known by the height that has changed', () => {
+  const text = (x, y) => (x >= 20 && x < 60 && y >= 20 && y < 60 && y % 10 < 6 ? 16 : 240)
+  // Each row of the text is 6 high, and the picture 100.
+  const selected = (rows) => evidence((x, y) => (x >= 20 && x < 60 && y >= 20 && y < 20 + rows * 10 && y % 10 < 6 ? [200, 120, 40] : text(x, y)))
+  const before = evidence(text)
+  assert.deepEqual([0, 1, 3].map((rows) => changedRows(before, selected(rows))), [0, 60, 180])
+  // At the first row, only what hangs together with it counts, and in an empty place nothing.
+  assert.deepEqual([0, 1, 3].map((rows) => changedRows(before, selected(rows), 230)), [0, 60, 60])
+  assert.equal(changedRows(before, selected(3), 800), 0)
+  // A narrow word counts at its place only, and a text cursor never.
+  const word = (wide) => evidence((x, y) => (x >= 20 && x < 20 + wide && y >= 20 && y < 26 ? [200, 120, 40] : text(x, y)))
+  assert.deepEqual([changedRows(before, word(4)), changedRows(before, word(4), 230), changedRows(before, word(1), 230)], [0, 60, 0])
+  // The title of a window that is active again changes as well.
+  const active = evidence((x, y) => (y < 12 ? [160, 190, 230] : y >= 20 && y < 26 && x >= 20 && x < 60 ? [200, 120, 40] : text(x, y)))
+  assert.deepEqual([changedRows(before, active), changedRows(before, active, 230)], [180, 60])
+  // A text cursor, the frame of an active field and FreeDive's own pill are no text.
+  const frame = evidence((x, y) => (x === 10 || x === 90 || (x === 62 && y < 40) ? 16 : text(x, y)))
+  assert.equal(changedRows(before, frame), 0)
+  assert.equal(changedRows(before, evidence((x, y) => (y >= 70 ? [238, 233, 229] : text(x, y)))), 0)
+  for (const other of [null, evidence(text, 200)]) assert.equal(changedRows(before, other), null)
 })
 
 test('an expanding panel mask does not count as content or a stable approval target', () => {
@@ -115,6 +172,22 @@ test('no approval from blank space, a straight divider, invalid coordinates, or 
     assert.equal(inspectTarget(before, sample, click), false)
     assert.deepEqual(compareEvidence(before, sample, click), unchanged)
   }
+})
+
+test('a person can say yes to an empty place, but not to one that has changed or is hidden', () => {
+  const yes = { blank: true }
+  const page = evidence(() => 255)
+  assert.equal(inspectTarget(page, page, click), false)
+  assert.equal(inspectTarget(page, evidence(() => 250), click, yes), true)
+  // Something has come up at this place, for example a menu.
+  assert.equal(inspectTarget(page, evidence(), click, yes), false)
+  assert.equal(inspectTarget(evidence(), page, click, yes), false)
+  const covered = evidence((x, y) => (y < 68 ? [238, 233, 229] : 255))
+  assert.equal(inspectTarget(page, covered, click, yes), false)
+  assert.equal(inspectTarget(covered, covered, click, yes), false)
+  const other = visualEvidence({ createFromDataURL: () => screen(() => 255, 159) }, 'other')
+  assert.equal(inspectTarget(page, other, click, yes), false)
+  assert.equal(inspectTarget(page, page, { x: 1001, y: 500 }, yes), false)
 })
 
 test('large frames are reduced once and private descriptors cannot enter serialized task data', () => {
@@ -256,4 +329,36 @@ test('a transient approval overlay can settle but cannot earn a retry after revi
   const changed = [modal, covered, clean]
   assert.equal(await reviewAction({ frames: changed, settle: [40, 115, 160], review: async () => 'keep' }), false)
   assert.equal(changed.length, 1)
+})
+
+test('a page in the grey of the covered panel can be clicked, and only the panel itself is hidden', async () => {
+  const size = { width: 640, height: 400 }
+  const grey = [239, 233, 228]
+  // Grey fields with a small word in each, as on many web forms.
+  const page = screen((x, y) => (x % 80 > 20 && x % 80 < 60 && y % 40 > 15 && y % 40 < 25 && (x + y) % 3 ? 40 : grey), 640, 400)
+  const taken = []
+  const platform = {
+    desktopCapturer: { getSources: async () => [{ display_id: '1', thumbnail: page }] },
+    screen: { getAllDisplays: () => [{}] },
+    nativeImage: {
+      createFromBitmap: (pixels) => ({ toJPEG: () => Buffer.from('picture ' + taken.push(Buffer.from(pixels))) }),
+      createFromDataURL: (frame) => {
+        const pixels = taken[Buffer.from(frame.split(',')[1], 'base64').toString().split(' ')[1] - 1]
+        return { isEmpty: () => false, getSize: () => size, toBitmap: () => pixels }
+      },
+    },
+  }
+  const display = { id: 1, bounds: { x: 0, y: 0, ...size }, size }
+  const panel = { getBounds: () => ({ x: 240, y: 320, width: 160, height: 60 }) }
+  const look = async () => {
+    const frame = await snapshot(platform, { display, assertDisplay() {} }, panel, null, new AbortController().signal)
+    return visualEvidence(platform.nativeImage, frame)
+  }
+  const [before, after] = [await look(), await look()]
+  const isFine = (at) => inspectTarget(before, after, at)
+  assert.deepEqual([{ x: 190, y: 350 }, { x: 440, y: 450 }, { x: 800, y: 850 }].map(isFine), [true, true, true])
+  assert.deepEqual([{ x: 440, y: 850 }, { x: 640, y: 790 }].map(isFine), [false, false])
+  // A picture that FreeDive has not made itself still goes by the colour.
+  const other = visualEvidence({ createFromDataURL: () => page }, 'data:image/jpeg,another')
+  assert.equal(inspectTarget(other, other, { x: 440, y: 450 }), false)
 })

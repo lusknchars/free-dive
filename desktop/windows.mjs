@@ -57,6 +57,7 @@ function user32() {
   const cursorPos = lib.func('int GetCursorPos(void *)')
   const history = lib.func('int GetMouseMovePointsEx(uint32_t, void *, void *, int, uint32_t)')
   const ask = lib.func('intptr_t SendMessageTimeoutW(uintptr_t, uint32_t, uintptr_t, void *, uint32_t, uint32_t, void *)')
+  const front = lib.func('int SetForegroundWindow(uintptr_t)')
   const gui = Buffer.alloc(GUI_THREAD_INFO_SIZE)
   const name = Buffer.alloc(512)
   const spot = Buffer.alloc(8)
@@ -66,7 +67,10 @@ function user32() {
   info.writeUInt32LE(info.length)
   return {
     current: lib.func('uintptr_t GetForegroundWindow()'),
-    activate: lib.func('int SetForegroundWindow(uintptr_t)'),
+    // Not on this thread: Windows would tell the pill right inside this call that it loses the keyboard.
+    // JavaScript would answer on the small stack of koffi, and when it needs memory there, the app ends.
+    activate: (hwnd) =>
+      new Promise((resolve, reject) => front.async(hwnd, (error, done) => (error ? reject(error) : resolve(done)))),
     state: lib.func('int16_t GetAsyncKeyState(int)'),
     cursor: lib.func('int SetCursorPos(int, int)'),
     metric: lib.func('int GetSystemMetrics(int)'),
@@ -74,7 +78,7 @@ function user32() {
     // Put text where the cursor is, as pasting does, but without the clipboard. It can be undone.
     insert(hwnd, text) {
       return Boolean(
-        ask(hwnd, EM_REPLACESEL, 1, Buffer.from(text + '\0', 'utf16le'), SMTO_ABORTIFHUNG, 2000, Buffer.alloc(8)),
+        ask(hwnd, EM_REPLACESEL, 1, Buffer.from(text + '\0', 'utf16le'), SMTO_WAIT, 2000, Buffer.alloc(8)),
       )
     },
     kind: (hwnd) => name.toString('utf16le', 0, className(hwnd, name, name.length / 2) * 2),
@@ -145,7 +149,8 @@ const SYNTHETIC_GRACE_MS = 50
 // does, it was a key.
 const EXPLAIN_MS = 30
 const EM_REPLACESEL = 0x00c2
-const SMTO_ABORTIFHUNG = 2
+// SMTO_BLOCK and SMTO_ABORTIFHUNG: no message for a window of FreeDive comes in while this waits.
+const SMTO_WAIT = 1 | 2
 const NOTEPAD_FIELD = 'RichEditD2DPT'
 
 // Win64 INPUT is 40 bytes. The first DWORD identifies the event type and
@@ -307,10 +312,10 @@ export function openWindows({ screen }, _display, api = user32(), now = () => pe
       const field = !closed && api.focus()
       return !!field && /edit/i.test(api.kind(field)) && !!(api.style(field) & ES_PASSWORD)
     },
-    activate(target) {
+    async activate(target) {
       const hwnd = BigInt(target.split(':')[0])
       // A stale window handle can be reused by a different process.
-      if (closed || windowId(hwnd) !== target || (foreground() !== target && !api.activate(hwnd)))
+      if (closed || windowId(hwnd) !== target || (foreground() !== target && !(await api.activate(hwnd))))
         throw Error('无法确认目标窗口，已取消输入')
       // Control.restore also waits for an exact foreground match before typing.
     },

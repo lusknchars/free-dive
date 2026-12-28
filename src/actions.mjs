@@ -23,6 +23,8 @@ export const keys = new Set([
   'shift+tab',
   'primary+a',
   'primary+c',
+  'primary+left',
+  'primary+right',
   'primary+z',
   'primary+shift+z',
   'primary+f',
@@ -48,6 +50,10 @@ export const treeTarget = Symbol('accessibility target')
 // Why this step needs its own yes: a key of `reasons`. Set when the screen shows a
 // risky question, or when a check of the step found a risk.
 export const caution = Symbol('caution')
+// Why FreeDive adds a step of its own. The question shows it, and it makes no step risky.
+export const because = Symbol('because')
+// A step that only repeats the ones before it stops the task with these words.
+export const repeatedStep = '检测到连续重复的动作，请接管或换个说法'
 // What the card says about a step that needs its own yes. The session needs these
 // texts in the browser too, where the long word lists of risk.mjs do not belong.
 export const reasons = {
@@ -61,6 +67,7 @@ export const reasons = {
   window: '现在是另一个窗口',
   start: '同意后，只有有风险的步骤才会再问',
   replace: '这会替换全部文字',
+  over: '这会改写那里的文字',
   key: '这个按键可能会发送、删除或确认',
   drag: '拖动可能会移动或删除内容',
 }
@@ -145,6 +152,7 @@ export function action(input) {
   if (input[ocrTarget]) a[ocrTarget] = input[ocrTarget]
   if (input[treeTarget]) a[treeTarget] = true
   if (input[caution]) a[caution] = input[caution]
+  if (input[because]) a[because] = input[because]
   return a
 }
 
@@ -263,6 +271,8 @@ export const staysInWindow = new Set([
   'pagedown',
   'primary+a',
   'primary+c',
+  'primary+left',
+  'primary+right',
 ])
 
 // A shortcut such as Ctrl+S can open a dialog a moment after the key. Wait

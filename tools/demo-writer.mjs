@@ -7,16 +7,20 @@
 //
 //   node tools/demo-writer.mjs <voice dir with 1.wav … 4.wav> [out dir]
 //
-// What is real: the offline speech model hears each WAV through the virtual
-// microphone, the local command parser plans the steps, Tesseract finds the
-// menu items, and X11 input clicks, types and saves in LibreOffice Writer.
-// What is scripted: the voice is a synthetic open voice (Piper, LJSpeech),
-// and this script presses Allow on each review prompt.
+// What is real: FreeDive starts as the pill, the offline speech model hears each
+// WAV through the virtual microphone, the local command parser plans the steps,
+// FreeDive finds the menu items by their names, and X11 input clicks, types and
+// saves in LibreOffice Writer. While it records, only the voice works FreeDive.
+// None of these steps is risky, so it asks nothing. If it asks after all, the
+// recording ends with an error.
+// What is scripted: the voice is a synthetic open voice (Piper, LJSpeech), and
+// this script turns on "Hands-free" in the pill's card before it records.
 //
-// FREEDIVE_BENCH=1 measures speed instead of recording: no video, Allow is
-// pressed as soon as a review appears, the app logs its stage timings, and
-// <out dir>/freedive-writer.bench.json lists, per spoken line, the time from
-// the end of the audio to the first review and from each Allow to the next.
+// FREEDIVE_BENCH=1 measures speed instead of recording: no video and no hands-free
+// mode. FreeDive asks before each step, Allow is pressed as soon as a review
+// appears, the app logs its stage timings, and <out dir>/freedive-writer.bench.json
+// lists, per spoken line, the time from the end of the audio to the first review
+// and from each Allow to the next.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -44,8 +48,10 @@ const bench = process.env.FREEDIVE_BENCH === '1'
 await mkdir(output, { recursive: true })
 
 // What each WAV says, one line per file. The captions show the same words.
-// Line 4 types over the file name that the Save dialog suggests.
-const lines = (await readFile(join(root, 'tools/demo/lines.txt'), 'utf8')).trim().split('\n')
+// Line 4 types over the file name that the Save dialog suggests. FreeDive knows its
+// name only in hands-free mode, so the speed check has lines without it.
+const script = join(root, 'tools/demo', bench ? 'lines.txt' : 'hands-free-lines.txt')
+const lines = (await readFile(script, 'utf8')).trim().split('\n')
 for (let i = 1; i <= lines.length; i++) assert.ok(existsSync(join(voice, i + '.wav')), `missing ${i}.wav`)
 
 const documents = join(homedir(), 'Documents')
@@ -62,7 +68,7 @@ const event = (value) => {
   console.log(row)
 }
 
-// A clean Writer profile without the first-run tips.
+// A clean Writer profile without the first-run tips and the notes that open under a resting pointer.
 const officeProfile = await mkdtemp(join(tmpdir(), 'free-dive-writer-'))
 await mkdir(join(officeProfile, 'user'), { recursive: true })
 const prop = (path, name, value) =>
@@ -72,6 +78,7 @@ await writeFile(
   `<?xml version="1.0" encoding="UTF-8"?>
 <oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
 ${prop('/org.openoffice.Office.Common/Misc', 'ShowTipOfTheDay', false)}
+${prop('/org.openoffice.Office.Common/Help', 'Tip', false)}
 ${prop('/org.openoffice.Office.Common/Misc', 'FirstRun', false)}
 ${prop('/org.openoffice.Office.Common/Misc', 'UseLocking', false)}
 ${prop('/org.openoffice.Setup/Office', 'ooSetupInstCompleted', true)}
@@ -190,7 +197,8 @@ try {
   )
   await idle(2000)
   execFileSync('wmctrl', ['-i', '-r', writer, '-b', 'remove,maximized_vert,maximized_horz'])
-  execFileSync('wmctrl', ['-i', '-r', writer, '-e', '0,40,150,1360,730'])
+  // Below the captions.
+  execFileSync('wmctrl', ['-i', '-r', writer, '-e', '0,40,172,1360,708'])
 
   app = await _electron.launch({
     executablePath: createRequire(import.meta.url)('electron'),
@@ -199,6 +207,7 @@ try {
       ...process.env,
       LANG: 'en_US.UTF-8',
       LC_ALL: 'en_US.UTF-8',
+      FREEDIVE_START: bench ? 'window' : 'pill',
       ...(bench && { FREEDIVE_TIMINGS: '1' }),
     },
   })
@@ -208,9 +217,8 @@ try {
     })
   const panel = await app.firstWindow()
   const $ = (id) => panel.locator('#' + id)
-  // The practice entry is the quickest way to the settings. It closes
-  // before recording starts.
-  await openPractice(panel)
+  if (bench) await openPractice(panel) // The quickest way to the settings.
+  else await panel.waitForSelector('body.desktop #hub:not([hidden])', { timeout: 60000 }) // The card of a first start.
   const backdrop = await app.evaluate(async ({ BrowserWindow, screen }) => {
     const { width, height } = screen.getPrimaryDisplay().bounds
     const wallpaper = new BrowserWindow({
@@ -234,7 +242,7 @@ try {
    strong{display:block;color:#ebebeb;font-weight:500;font-size:26px;letter-spacing:-.6px;margin-bottom:6px}
    aside{text-align:right}
    </style><header><div><strong>FreeDive</strong>Voice control for the apps you already use</div>
-   <aside><strong>LibreOffice Writer</strong>Offline speech · Local OCR · No API key</aside></header>`
+   <aside><strong>LibreOffice Writer</strong>Hands-free · Offline speech · No account needed</aside></header>`
     await wallpaper.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(bg))
     wallpaper.showInactive()
     globalThis.demoWallpaper = wallpaper
@@ -243,41 +251,69 @@ try {
   // Keep the backdrop under every other window.
   await idle(300)
   execFileSync('wmctrl', ['-i', '-r', backdrop, '-b', 'add,below,sticky'])
-  await $('computer').click()
-  await $('mode').selectOption('local')
-  await $('localOcr').check()
-  await $('apply').click()
-  await panel.waitForSelector('body.desktop')
-  await idle(600)
-  x('windowactivate', '--sync', writer)
-  x('mousemove', 1300, 620)
-  await $('prompt').focus()
-  await $('mic').click()
-  await panel.waitForSelector('#mic[aria-pressed=true]', { timeout: 15000 })
+  if (bench) {
+    await $('computer').click()
+    await $('mode').selectOption('local')
+    await $('localOcr').check()
+    await $('apply').click()
+    await panel.waitForSelector('body.desktop')
+    await idle(600)
+    x('windowactivate', '--sync', writer)
+    x('mousemove', 1300, 620)
+    await $('prompt').focus()
+    await $('mic').click()
+    await panel.waitForSelector('#mic[aria-pressed=true]', { timeout: 15000 })
+  } else {
+    // One click, once. From here on nobody touches the mouse or the keyboard.
+    await idle(800)
+    await $('hubFree').check()
+    await panel.waitForSelector('#mic[aria-pressed=true]', { state: 'attached', timeout: 30000 })
+    await $('hubClose').click()
+    await panel.waitForSelector('#hub', { state: 'hidden' })
+    x('mousemove', 1300, 620)
+  }
   await idle(2500)
   x('windowactivate', '--sync', writer)
 
-  const phase = () => $('feedback').getAttribute('data-phase')
-  if (!bench)
-    capture = spawn(
-      'ffmpeg',
-      [
-        ...['-hide_banner', '-loglevel', 'error'],
-        ...['-thread_queue_size', '1024', '-f', 'x11grab', '-framerate', '30'],
-        ...['-video_size', `${width}x${height}`, '-i', process.env.DISPLAY],
-        ...['-thread_queue_size', '1024', '-f', 'pulse', '-i', 'voice.monitor'],
-        ...['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-pix_fmt', 'yuv420p'],
-        ...['-c:a', 'aac', '-b:a', '160k', '-ac', '1', '-y', join(output, stem + '.raw.mp4')],
-      ],
-      { stdio: ['pipe', 'ignore', 'inherit'] },
+  // The recording. A pause in the voice can cut a line into two commands. So a line is over
+  // when the voice has ended, FreeDive says done and nothing new has started for a moment.
+  // Returns the time of the last step.
+  async function follow(speaking) {
+    let last, step, over, silent
+    let words = ''
+    speaking.then(
+      () => (over = performance.now()),
+      (error) => (silent = error),
     )
-  started = performance.now()
-  await idle(1800)
-  const captions = []
-  for (const [i, line] of lines.entries()) {
-    const before = await $('status').innerText()
-    const from = performance.now() - started
-    event('say ' + line)
+    for (;;) {
+      if (silent) throw silent
+      const [phase, status, field] = await panel.evaluate(() => {
+        const get = (id) => document.getElementById(id)
+        return [get('feedback').dataset.phase, get('status').innerText, get('prompt').placeholder]
+      })
+      // The empty field shows the live words. Keep them in the log, so a misheard take is
+      // easy to spot.
+      const live = /^(Listening|Say |Try |Type to steer)/.test(field) ? '' : field
+      if (words && !live) event('heard ' + words)
+      words = live
+      const now = `${phase} ${status}`
+      last ??= now
+      if (now !== last) {
+        event((last = now))
+        step = performance.now()
+        if (['review', 'error', 'paused'].includes(phase))
+          throw Error(`FreeDive did not go on: ${now} ${await $('why').innerText()}`)
+      }
+      const quiet = over ? performance.now() - Math.max(over, step ?? 0) : 0
+      if (step && phase === 'done' && quiet > 1500) return step
+      if (quiet > 20000) throw Error('Timed out waiting for the end of: ' + now)
+      await idle(60)
+    }
+  }
+
+  // The speed check: approve each reviewed step until this command reports done.
+  const phase = () => $('feedback').getAttribute('data-phase')
+  async function approve(speaking, before) {
     // The panel shows live partial speech in the prompt placeholder. Keep the
     // last one in the log, so a misheard take is easy to spot.
     let heard = '',
@@ -291,15 +327,11 @@ try {
         await idle(80)
       }
     })()
-    const play = spawn('paplay', ['--device=voice', join(voice, i + 1 + '.wav')], { stdio: 'ignore' })
-    const [code] = await once(play, 'exit')
-    assert.equal(code, 0)
-    event('audio end')
+    await speaking
     await idle(700)
     listening = false
     await listen
     event('heard ' + heard)
-    // Approve each reviewed step until this command reports done.
     await waitFor(
       async () => (await phase()) !== 'done' || (await $('status').innerText()) !== before,
       9000,
@@ -335,7 +367,6 @@ try {
           15000,
           'the Save dialog',
         )
-      await idle(bench ? 0 : 1300)
       event('allow')
       await $('allow').click()
       // A quick step can reach the next review between two polls.
@@ -345,11 +376,39 @@ try {
         'the step to run',
       )
     }
-    captions.push({ from, to: performance.now() - started, text: line })
     // A click can leave the pointer over a toolbar button. Park it, so a
     // tooltip does not cover the next command.
     x('mousemove', 1300, 620)
     await idle(1400)
+  }
+
+  if (!bench)
+    capture = spawn(
+      'ffmpeg',
+      [
+        ...['-hide_banner', '-loglevel', 'error'],
+        ...['-thread_queue_size', '1024', '-f', 'x11grab', '-framerate', '30'],
+        ...['-video_size', `${width}x${height}`, '-i', process.env.DISPLAY],
+        ...['-thread_queue_size', '1024', '-f', 'pulse', '-i', 'voice.monitor'],
+        ...['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-pix_fmt', 'yuv420p'],
+        ...['-c:a', 'aac', '-b:a', '160k', '-ac', '1', '-y', join(output, stem + '.raw.mp4')],
+      ],
+      { stdio: ['pipe', 'ignore', 'inherit'] },
+    )
+  started = performance.now()
+  await idle(1800)
+  const captions = []
+  for (const [i, line] of lines.entries()) {
+    const before = await $('status').innerText()
+    const from = performance.now() - started
+    event('say ' + line)
+    const play = spawn('paplay', ['--device=voice', join(voice, i + 1 + '.wav')], { stdio: 'ignore' })
+    const speaking = once(play, 'exit').then(([code]) => {
+      assert.equal(code, 0)
+      event('audio end')
+    })
+    if (bench) await approve(speaking, before)
+    else captions.push({ from, to: (await follow(speaking)) - started, text: line })
   }
 
   // A bench run measures speed, so its numbers are saved before the text checks,

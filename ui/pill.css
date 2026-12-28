@@ -1070,6 +1070,35 @@ kbd {
 #hubForm {
   flex-wrap: wrap;
 }
+#hubOwnLoad {
+  min-height: 0;
+  color: var(--quiet);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+/* The download fills two rows of the same squares as the wave: 3 px on a grid of 4 px. */
+#hubOwnBar {
+  flex: 1;
+  height: 7px;
+  appearance: none;
+  mask: conic-gradient(at 3px 3px, transparent 270deg, black 0) 0 0 / 4px 4px;
+}
+#hubOwnBar::-webkit-progress-bar {
+  background: var(--chip-rim);
+}
+#hubOwnBar::-webkit-progress-value {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--blue) 0 8px,
+    var(--violet) 0 16px,
+    var(--magenta) 0 24px,
+    var(--pink) 0 32px,
+    var(--red) 0 40px,
+    var(--orange) 0 48px,
+    var(--teal) 0 56px,
+    var(--cyan) 0 64px
+  );
+}
 #hubKey,
 #hubService {
   flex: 1 1 180px;
@@ -1103,6 +1132,8 @@ kbd {
 #hub #hubAppNote {
   color: var(--light-teal);
 }
+#hub #hubOwnError,
+#hub #hubOwnNote[data-error='yes'],
 #hub #hubKeyNote[data-error='yes'],
 #hub #hubAppNote[data-error='yes'],
 #hub #hubVoiceNote[data-error='yes'] {
