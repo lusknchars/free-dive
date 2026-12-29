@@ -148,7 +148,7 @@ test('a stopped watcher can never invalidate the next plan even when capture ign
 
 test(
   'a real sampler invalidates during inference and schedules a new plan before a delayed old reply',
-  { timeout: 2000 },
+  { timeout: 5000 },
   async () => {
     let active = base,
       captures = 0,
@@ -183,11 +183,15 @@ test(
       () => {},
     )
     session.config = { ...defaults, desktop: true, mode: 'vision', quick: false }
+    // A busy computer can take longer for each of these.
+    const until = async (isSo) => {
+      for (let i = 0; i < 150 && !isSo(); i++) await sleep(10)
+    }
     const job = session.submit('Describe the current page')
-    await sleep(35)
+    await until(() => captures > 0)
     assert(captures > 0)
     active = picture('modal')
-    await sleep(55)
+    await until(() => plans === 2)
     assert.equal(plans, 2)
     never.resolve([click])
     await job

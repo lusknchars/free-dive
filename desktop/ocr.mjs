@@ -174,11 +174,16 @@ const overlaps = (a, b) =>
 export function closerBoxes(closer, labels) {
   const letters = (boxes) =>
     boxes.map((box) => box.text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')).join('')
+  const words = (boxes) => boxes.flatMap((box) => box.text.split(/\s+/).map((text) => letters([{ text }])))
   const pieces = new Set()
   for (const label of labels) {
     const over = closer.filter((box) => overlaps(box, label))
     const whole = letters([label])
-    if (!whole || letters(over).length * 2 > whole.length) continue
+    if (!whole) continue
+    // It can also lose a whole word: “For the market” was “the market” from near, and looked like a line of the list.
+    const [all, read] = [words([label]), words(over)]
+    const isShorter = read.every((word) => all.includes(word)) && all.some((word) => word.length > 1 && !read.includes(word))
+    if (!isShorter && letters(over).length * 2 > whole.length) continue
     for (const box of over) if (whole.includes(letters([box]))) pieces.add(box)
   }
   return mergeBoxes(

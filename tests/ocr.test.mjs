@@ -159,6 +159,10 @@ test('a closer look adds what was missed, and never takes a longer word away', (
   assert.deepEqual(texts([box('- tomatoes', 40)], [box('- tomat0es', 40)]), ['- tomatoes'])
   assert.deepEqual(texts([box('tea', 30)], [box('a tea', 26)]), ['tea'])
   assert.deepEqual(texts([box('- tea', 20), box('npm test', 88)], [box('- tea npm test', 56)]), ['- tea', 'npm test'])
+  // A whole word that it has lost: “the market” would look like a line of the list below it.
+  assert.deepEqual(texts([box('the market', 40)], [box('For the market', 56)]), ['For the market'])
+  assert.deepEqual(texts([box('salt', 40)], [box('10. salt', 56)]), ['10. salt'])
+  assert.deepEqual(texts([box('For', 14), box('the market', 72)], [box('For the market', 56)]), ['For', 'the market'])
   // New rows.
   assert.deepEqual(texts([box('- tea', 20, 500)], [box('- leek', 24)]), ['- tea', '- leek'])
 })
