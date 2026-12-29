@@ -26,6 +26,8 @@ export class PlanningTurn {
     this.signal = AbortSignal.any([parent, this.controller.signal])
     this.started = performance.now()
     this.timing = timing
+    // Whether the pointer has moved since the look, and nothing else has been done.
+    this.isPointed = false
     this.signal.addEventListener('abort', () => this.stopWatching(), { once: true })
   }
 

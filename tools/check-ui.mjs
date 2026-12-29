@@ -33,6 +33,7 @@ try {
       })
     await page.goto(url + '?lang=' + lang)
     await page.waitForSelector('body[data-ready=yes]', { timeout: 5000 })
+    assert.equal(await page.evaluate(() => getComputedStyle(document.body).opacity), '1')
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     assert(await $('#launch').isHidden())
     assert(await $('#home').isHidden())
@@ -170,7 +171,8 @@ try {
     assert.equal(await reason.innerText(), 'Could not connect to the X11 display.')
     const seen = await reason.evaluate((e) => {
       const { x, y, width, height } = e.getBoundingClientRect()
-      return document.elementFromPoint(x + width / 2, y + height / 2) === e
+      const drawn = getComputedStyle(document.body).opacity === '1'
+      return drawn && document.elementFromPoint(x + width / 2, y + height / 2) === e
     })
     assert(seen, 'The reason is not in view')
     console.log('reason OK')
@@ -194,16 +196,21 @@ try {
       const settings = { mode: 'local', desktop: false, speed: 'normal' }
       const caps = { settings, connection: { source: 'default' }, start: 'pill', pillFirst: true, ...more }
       window.calls = []
+      window.replies = {}
       window.sky = {
         listen: (callback) => (window.receive = callback),
         async call(op, data) {
           if (op !== 'layout')
             window.calls.push(data === undefined ? { op } : typeof data === 'object' ? { op, ...data } : { op, data })
+          if (op === 'openPill' || op === 'openWindow') window.before = getComputedStyle(document.body).opacity
           if (op === 'openPill') window.receive('configured', { ...settings, desktop: true })
+          if (op === 'openWindow') return caps
+          if (op === 'configure' && window.broken) throw Error(window.broken)
           if (op === 'approveList' || op === 'onlyRisky') return data ? window.lacks : ''
           if (op === 'mic') return data ? 16000 : window.receive('endMic')
           if (op === 'installVoice') return { voice: window.download }
           if (op === 'boot') return caps
+          return window.replies[op]?.(data, caps)
         },
       }
     }, { stored, more })
@@ -215,6 +222,129 @@ try {
     const calls = () => page.evaluate(() => window.calls.splice(0))
     await view('rest')
     return { page, view, emit, calls }
+  }
+  // The page and the pill share one window. While it changes its shape, nothing is drawn.
+  const checkBlank = async () => {
+    const { page, emit } = await openPill()
+    const opacity = () => page.evaluate(() => getComputedStyle(document.body).opacity)
+    const both = async () => [await page.evaluate(() => window.before), await opacity()]
+    const pill = { mode: 'local', desktop: true, speed: 'normal' }
+    assert.deepEqual(await both(), ['0', '1'], 'nothing before the first pill')
+    await emit('veil')
+    assert.equal(await opacity(), '0')
+    await emit('configured', pill)
+    assert.equal(await opacity(), '1')
+    // It goes out of sight. Whatever comes next, the pill or a problem, can be seen.
+    const hide = async () => {
+      for (const [op, data] of [['veil'], ['configured', { ...pill, desktop: false }], ['veil']]) await emit(op, data)
+      assert.equal(await opacity(), '0')
+    }
+    await hide()
+    await emit('configured', pill)
+    assert.equal(await opacity(), '1')
+    await hide()
+    await emit('error', '已紧急停止')
+    assert.equal(await opacity(), '1')
+    // The page asks for the large window itself.
+    await emit('configured', pill)
+    await page.evaluate(() => (window.before = ''))
+    await emit('hub')
+    await page.locator('#hubUse').click()
+    await page.locator('#hubOther').click()
+    await page.locator('#launch').waitFor()
+    assert.deepEqual(await both(), ['0', '1'], 'nothing before the large window')
+    console.log('nothing squeezed OK')
+    await page.close()
+  }
+  // The large window of the app has the page for the setup, and nothing to practise on.
+  const checkSetup = async () => {
+    const { page, emit } = await openPill('en', { connection: { source: 'default', canPersist: true } })
+    const $ = (selector) => page.locator(selector)
+    const take = async (name) => {
+      const folder = process.env.FREEDIVE_SCREENSHOTS
+      if (folder) await page.screenshot({ path: folder + '/' + name + '.png' })
+    }
+    const seen = (selector) =>
+      $(selector).evaluate((e) => {
+        const { x, y, width, height } = e.getBoundingClientRect()
+        return e.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+      })
+    await emit('hub')
+    await $('#hub').waitFor()
+    assert.deepEqual(await $('.hubFoot button').allInnerTexts(), ['All settings', 'Quit FreeDive'])
+    await take('setup-card')
+    // The pill has the desktop already, so a change in its settings is only applied.
+    await $('#hubMore').click()
+    assert.equal(await $('#apply').innerText(), 'Apply')
+    await page.keyboard.press('Escape')
+    await emit('hub')
+    await $('#hubUse').click()
+    await $('#hubOther').click()
+    // The app gives the page a window of this size.
+    await page.setViewportSize({ width: 680, height: 920 })
+    await emit('configured', { mode: 'local', desktop: false, speed: 'normal' })
+    await $('#launch').waitFor()
+    for (const gone of ['.poster', '#launchPractice', '#home', '#hub'])
+      assert.equal(await $(gone).isVisible(), false, gone)
+    await take('setup-page')
+    // How much of the page is out of view, and how far its foot is from the text and from the edge.
+    const room = () =>
+      $('#launch').evaluate((e) => {
+        const box = (selector) => document.querySelector(selector).getBoundingClientRect()
+        const foot = box('.launchAction')
+        return {
+          hidden: e.scrollHeight - e.clientHeight,
+          text: foot.top - box('#launchDisclosure').bottom,
+          edge: innerHeight - foot.bottom,
+        }
+      })
+    // The whole page fits, also with a service that needs a key and the name of a model.
+    for (const service of ['openai', 'deepseek']) {
+      await $('#launchProvider').selectOption(service)
+      const { hidden, text } = await room()
+      assert.equal(hidden, 0, `${service}: ${hidden} px of the page are out of view`)
+      assert(text > 21, `${service}: the soft edge of the foot lies over the text`)
+    }
+    // In a small window the text scrolls. The button and the way for AI apps stay, and no cut
+    // line of text shows below them.
+    for (const height of [700, 620]) {
+      await page.setViewportSize({ width: 680, height })
+      for (const end of [false, true]) {
+        await $('#launch').evaluate((e, end) => (e.scrollTop = end ? e.scrollHeight : 0), end)
+        const { text, edge } = await room()
+        assert(edge >= 0 && edge < 2, `The foot ends ${edge} px above the edge, ${height} px high`)
+        assert(!end || text > 21, `The end of the text is ${text} px above the foot, ${height} px high`)
+        for (const stays of ['#launchStart', '#launchAgents']) assert(await seen(stays), `${stays} is not in view`)
+        if (!end) await take('setup-' + height)
+      }
+      // The keyboard brings out what lies behind the foot.
+      await $('#launchPrelocate').blur()
+      await $('#launch').evaluate((e) => (e.scrollTop = 0))
+      assert.equal(await seen('#launchPrelocate'), false)
+      await $('#launchPrelocate').focus()
+      assert(await seen('#launchPrelocate'), `The switch stays behind the foot, ${height} px high`)
+    }
+    await page.setViewportSize({ width: 680, height: 920 })
+    // What goes wrong is said here, in view.
+    const reason = $('#launchError')
+    await emit('error', '无法监测本机输入，已停止控制')
+    await reason.waitFor()
+    assert.equal(await reason.innerText(), 'Could not watch local input. Desktop control stopped.')
+    assert(await seen('#launchError'), 'The problem is not in view')
+    await take('setup-problem')
+    await $('#launchSettings').click()
+    await $('#settings').waitFor()
+    assert.equal(await $('#targetBox').isVisible(), false)
+    assert.equal(await $('#target').inputValue(), 'desktop')
+    assert.equal(await $('#apply').innerText(), 'Enable desktop')
+    await take('setup-settings')
+    await page.evaluate(() => (window.broken = '无法连接 X11 显示器'))
+    await $('#apply').click()
+    await $('#settings').waitFor({ state: 'hidden' })
+    assert.equal(await reason.innerText(), 'Could not connect to the X11 display.')
+    assert(await seen('#launchError'), 'The problem is not in view')
+    console.log('setup OK')
+    await page.close()
   }
   const checkClicks = async () => {
     const { page, view, emit } = await openPill()
@@ -683,6 +813,154 @@ try {
     console.log('high contrast OK')
     await page.close()
   }
+
+  // The free AI of this computer: its download, its start and the way back.
+  const checkOwn = async (lang) => {
+    const en = lang === 'en'
+    const none = { name: 'Qwen3.5-4B', done: 0, total: 3.73e9, ready: false, loading: false, checking: false }
+    const ready = { ...none, done: none.total, ready: true }
+    // The main process of these pages: it switches the AI on and off, and forgets its files.
+    const answer = (page) =>
+      page.evaluate(() => {
+        const settings = (on) => ({ mode: on ? 'vision' : 'local', modelSlot: on ? 'own' : 'primary', desktop: true })
+        const change = (caps, more) => (window.now = { ...(window.now ?? caps), ...more })
+        window.replies = {
+          useOwn: (on, caps) => {
+            if (window.refuse) throw Error(window.refuse)
+            const own = { model: 'Qwen3.5-4B', textOnly: false, endpoint: '', local: true }
+            return change(caps, { own, ownAi: window.ready, settings: settings(on) })
+          },
+          removeOwn: (_, caps) => change(caps, { own: undefined, ownAi: window.none, settings: settings(false) }),
+          useModel: (_, caps) => change(caps, { settings: { ...settings(true), modelSlot: 'chat' } }),
+        }
+      })
+    // What it says about the time depends on the computer.
+    const platform = en ? 'darwin' : 'win32'
+    const time = en ? /takes a few seconds/ : /没有较强的显卡时/
+    const { page, view, emit, calls } = await openPill(lang, { ownAi: none, platform })
+    const $ = (selector) => page.locator(selector)
+    const own = async (status) => {
+      if (status.ready) await page.evaluate((status) => (window.ready = status), status)
+      await emit('own', status)
+    }
+    const stored = () => page.evaluate(() => ['own', 'launchPath', 'brain'].map((key) => localStorage.getItem(key)))
+    const shows = async (button, note, wrong = 'no') => {
+      assert.equal(await $('#hubOwnGet').innerText(), button)
+      assert.match(await $('#hubOwnNote').innerText(), note)
+      assert.equal(await $('#hubOwnNote').getAttribute('data-error'), wrong)
+    }
+    const shot = async (name, after = 0) => {
+      if (!process.env.FREEDIVE_SCREENSHOTS) return
+      await page.waitForTimeout(after)
+      await page.screenshot({ path: process.env.FREEDIVE_SCREENSHOTS + '/own-' + name + '-' + lang + '.png' })
+    }
+    await answer(page)
+    await page.evaluate((status) => (window.none = status), none)
+    assert.equal((await calls()).find((o) => o.op === 'openPill').own, false)
+
+    await emit('hub')
+    await $('#hubOwn').scrollIntoViewIfNeeded()
+    await shows(en ? 'Download · 3.7 GB' : '下载 · 3.7 GB', en ? /Free, no account/ : /免费、无需账号/)
+    assert.match(await $('#hubOwnNote').innerText(), time)
+    for (const id of ['Load', 'Error', 'Help', 'Remove']) assert(await $('#hubOwn' + id).isHidden(), id)
+    await shot('new')
+    await calls()
+    await $('#hubOwnGet').click()
+    assert.deepEqual(await calls(), [{ op: 'installOwn' }])
+
+    // The download can stop and go on, and a problem names itself.
+    await own({ ...none, loading: true, done: 1.2e9 })
+    await shows(en ? 'Stop' : '停止下载', en ? /^It starts by itself when it is ready/ : /^准备好后会自动启用/)
+    assert.equal(await $('#hubOwnDone').innerText(), '1.2 / 3.7 GB')
+    assert(Math.abs((await $('#hubOwnBar').evaluate((bar) => bar.position)) - 1.2 / 3.73) < 0.001)
+    assert(await $('#hubOwnRemove').isHidden())
+    await shot('loading')
+    await $('#hubOwnGet').click()
+    assert.deepEqual(await calls(), [{ op: 'stopOwn' }])
+    await own({ ...none, done: 1.2e9, problem: 'network' })
+    await shows(en ? 'Continue' : '继续下载', en ? /^The download stopped/ : /^下载中断/, 'yes')
+    await shot('problem')
+    await own({ ...none, done: 1.2e9, problem: 'runtime' })
+    await $('#hubOwnHelp').click()
+    assert.deepEqual(await calls(), [{ op: 'openHelp', data: 'runtime' }])
+    await own({ ...none, done: 2e7, problem: 'slow' })
+    await shows(en ? 'Continue' : '继续下载', en ? /no graphics chip/ : /没有它能使用的显卡/, 'yes')
+    await own({ ...none, loading: true, checking: true, done: none.total })
+    assert.equal(await $('#hubOwnDone').innerText(), en ? 'Checking…' : '正在校验…')
+
+    // It starts by itself, but never in the middle of something.
+    await emit('state', { phase: 'running', text: '点击 “Save”' })
+    await calls()
+    await own(ready)
+    await emit('state', { phase: 'idle' })
+    await emit('hub')
+    await shows(en ? 'Use it' : '使用', en ? /Free, no account/ : /免费、无需账号/)
+    assert.deepEqual((await calls()).filter((o) => o.op === 'useOwn'), [])
+    await own({ ...none, loading: true, checking: true, done: none.total })
+    await $('#hubClose').click()
+    await calls()
+    await own(ready)
+    await $('#status').getByText(en ? 'Your free AI is ready' : '本机 AI 已就绪').waitFor()
+    await shot('ready', 500)
+    assert.deepEqual((await calls()).filter((o) => o.op === 'useOwn'), [{ op: 'useOwn', data: true }])
+    // No service has got a yes for pictures by that.
+    assert.deepEqual(await stored(), ['yes', 'none', null])
+    await emit('hub')
+    await $('#hubOwn').scrollIntoViewIfNeeded()
+    await shows(en ? 'Turn off' : '停用', en ? /check the result/ : /请检查结果/)
+    assert.match(await $('#hubOwnNote').innerText(), time)
+    assert.equal(await $('#hubKeyTitle').innerText(), en ? 'Or use your own AI model' : '或使用自己的 AI 模型')
+    await shot('on')
+
+    // All settings know it too. It has no Dual mode, and no click goes without a question.
+    await $('#hubMore').click()
+    await $('#advanced summary').click()
+    assert.equal(await $('#mode').inputValue(), 'own')
+    assert.match(await $('#notice').innerText(), en ? /Everything stays on this computer\./ : /所有内容都留在本机。/)
+    assert.match(await $('#notice').innerText(), time)
+    for (const id of ['#brainBox', '#incrementalBox']) assert(await $(id).isHidden(), id)
+    await shot('settings')
+    await calls()
+    await $('#apply').click()
+    const applied = (await calls()).find((o) => o.op === 'configure')
+    assert.deepEqual([applied.mode, applied.modelSlot, applied.brain], ['vision', 'own', 'single'])
+    assert.deepEqual(await stored(), ['yes', 'none', null])
+
+    // Off again, and gone after a second click.
+    await emit('hub')
+    await calls()
+    await $('#hubOwnGet').click()
+    await shows(en ? 'Use it' : '使用', en ? /Free, no account/ : /免费、无需账号/)
+    assert.deepEqual(await stored(), [null, 'none', null])
+    await $('#hubOwnRemove').click()
+    assert.equal(await $('#hubOwnRemove').innerText(), en ? 'Click again to remove it' : '再次点击即可删除')
+    assert.deepEqual((await calls()).map((o) => o.op).filter((op) => op.endsWith('Own')), ['useOwn'])
+    await $('#hubOwnRemove').click()
+    await shows(en ? 'Download · 3.7 GB' : '下载 · 3.7 GB', en ? /Free, no account/ : /免费、无需账号/)
+    assert.deepEqual((await calls()).map((o) => o.op).filter((op) => op.endsWith('Own')), ['removeOwn'])
+
+    // It says why this computer cannot have it. Only the disk can change.
+    await own({ ...none, gap: 'memory' })
+    assert(await $('#hubOwnGet').isHidden())
+    assert.match(await $('#hubOwnNote').innerText(), /12 GB/)
+    await shot('memory')
+    await own({ ...none, gap: 'disk' })
+    await shows(en ? 'Download · 3.7 GB' : '下载 · 3.7 GB', /4\.8 GB/)
+    await page.close()
+
+    // At the next start it comes back, and a service of one's own takes its place.
+    const next = await openPill(lang, { stored: { own: 'yes', launchPath: 'none' }, ownAi: ready, defaultVisionSlot: 'chat', chat: { model: 'a model', endpoint: 'https://example.com/v1' } })
+    assert.equal((await next.calls()).find((o) => o.op === 'openPill').own, true)
+    await answer(next.page)
+    await next.emit('hub')
+    await next.page.locator('#hubUse').click()
+    assert.deepEqual(
+      await next.page.evaluate(() => ['own', 'launchPath'].map((key) => localStorage.getItem(key))),
+      [null, null],
+    )
+    if (en) console.log('free AI OK')
+    await next.page.close()
+  }
   // Each check has a page of its own, so several can run side by side. Half of
   // the processor stays free, because the pages wait for real animations.
   const checks = [
@@ -692,6 +970,8 @@ try {
     () => checkPage(standalone, 'en', 390, 844),
     checkDark,
     checkReason,
+    checkBlank,
+    checkSetup,
     checkClicks,
     checkList,
     () => checkAlone('en'),
@@ -700,6 +980,8 @@ try {
     () => checkHandsFree('zh'),
     checkFreeSwitch,
     checkContrast,
+    () => checkOwn('en'),
+    () => checkOwn('zh'),
     () => checkIncrementalUI(browser, origin, 'en'),
     () => checkIncrementalUI(browser, origin, 'zh'),
   ]

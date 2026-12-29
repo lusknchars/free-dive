@@ -6,7 +6,7 @@
 
 FreeDive opens as a small pill at the bottom of your screen. The first time, this card sits above it. You can close it right away: nothing in it has to be filled in.
 
-<img src="media/card-en.png" width="448" alt="The FreeDive card with switches for hands-free and for asking only before risky steps, a voice download, buttons for AI apps and a button for your own AI model, above the open pill">
+<img src="media/card-en.png" width="448" alt="The FreeDive card above the open pill. From top to bottom: a switch for hands-free, a switch to ask only before risky steps, the voice download, buttons for AI apps and a button to add your own AI model">
 
 | You want to | Do this |
 | --- | --- |
@@ -26,8 +26,6 @@ On a Mac, the first tasks ask for two [permissions](packaging.md#mac-first-launc
 <a id="hands-free"></a>
 
 ### Hands-free: nothing to touch
-
-*This comes with the version after 0.7.0. If you want it now, [run FreeDive from source](../README.md#build).*
 
 Your voice starts a command, answers the questions of FreeDive and stops it. Turn this on once: click the logo, then switch on **Hands-free**. If the [speech pack](#speech) is missing, FreeDive gets it first (134 MB).
 
@@ -53,16 +51,15 @@ Your voice starts a command, answers the questions of FreeDive and stops it. Tur
 - Your hands are needed once: for this switch and, on a Mac, for the [permissions](packaging.md#mac-first-launch). After a restart of the computer, open FreeDive again, or add it to the apps that start with your computer.
 - Anyone who can talk to your computer can give it harmless commands, such as scrolling.
 - Say the name at the start of a sentence. In the middle of one it does not count.
+- A short pause inside a command is fine, as in “press control … S”. A text to type ends at the first pause of about half a second, so say it in one go.
 - “Press enter” is your own decision, too. In a chat it sends the message.
 - Without an [AI model](#model), FreeDive knows short commands: scroll, click something by its name, type, press a key, copy, save, undo, find, new tab. It cannot open an app by its name yet.
-- To click a button by its name, FreeDive has to read the screen. On Windows, Linux and Macs with an Intel chip this needs [Tesseract](packaging.md#tesseract), as it does without hands-free.
+- To click a button by its name, FreeDive has to read the screen. A Mac and Windows do that by themselves. Linux needs [Tesseract](packaging.md#tesseract), as it does without hands-free.
 - On a Mac with Apple silicon it acts about half a second after your last word, and it uses about 5 % of one processor core while it waits. We measured this with computer voices, not with people yet.
 
 <a id="alone"></a>
 
 ### Ask only before risky steps
-
-*This comes with the version after 0.7.0. If you want it now, [run FreeDive from source](../README.md#build).*
 
 FreeDive asks before every click and before it types. With this switch, it does the usual steps by itself and asks only before the risky ones. That holds for your own commands, for your [AI model](#model) and for [AI apps](mcp.md). It is off until you turn it on: click the logo, then switch on **Ask only before risky steps**. An orange dot on the pill shows that it is on.
 
@@ -84,7 +81,7 @@ FreeDive asks before every click and before it types. With this switch, it does 
 - **It can click the wrong thing.** An AI can misread a picture, and nobody looks at the usual steps before they happen. Use it for work that you can undo.
 - FreeDive goes by the words on the screen. It knows the risky ones in 36 languages, but a button with a misleading name can still fool it.
 - On a page with a password field, it asks before it types into the other fields, too. It cannot tell for sure where the cursor is.
-- It has to read the screen, just as [one yes for a whole list](#lists) does. If Tesseract or your language is missing, FreeDive asks before each step as usual, and the switch says so.
+- It has to read the screen, just as [one yes for a whole list](#lists) does. If your language is missing, or Tesseract on Linux or on a Mac with an Intel chip, FreeDive asks before each step as usual, and the switch says so.
 - Only you can turn it on, with a click in FreeDive. No AI app and no voice can.
 
 <a id="lists"></a>
@@ -104,13 +101,13 @@ Read the list, then click **Approve all** or **Cancel**. Such a list comes from 
 **What to know before you turn it on**
 
 - FreeDive goes by the words on the screen. It knows the risky ones in 36 languages, but a button with a misleading name can still fool it. Use this for work that you can undo.
-- It has to read the screen. A Mac with Apple silicon does that by itself. Other computers need [Tesseract](packaging.md#tesseract), a free program. On Debian and Ubuntu it normally comes with FreeDive, on Windows and Macs with an Intel chip you install it once. Without it, FreeDive asks before each step as usual, and the switch says so.
+- It has to read the screen. Windows and a Mac with Apple silicon do that by themselves. Linux and a Mac with an Intel chip need [Tesseract](packaging.md#tesseract), a free program. On Debian and Ubuntu it normally comes with FreeDive, on an Intel Mac you install it once. Without it, FreeDive asks before each step as usual, and the switch says so.
 - If your computer is set to a language with letters of its own, such as Chinese, Russian or Arabic, name that language in the [settings file](packaging.md#settings-file) with `FREEDIVE_OCR_LANG`, for example `FREEDIVE_OCR_LANG=eng+rus`. Until then, FreeDive asks before each step.
 - Your own AI model looks at the screen again after a step or two, so it still asks more often. For that, there is [Ask only before risky steps](#alone). While that one is on, this option is hidden, because it is not needed.
 
-## 2. Edit a poster offline
+## 2. Edit a poster in your browser
 
-**No account, key, speech pack or desktop permissions needed.** Click the logo, then **Practice canvas**. The [standalone HTML](free-dive.html?raw=true) has the same exercises for a browser.
+**No account, key, speech pack or desktop permissions needed.** Open the [practice page](https://lusknchars.github.io/free-dive/free-dive.html) in your browser. There is nothing to install. You can also [download it as one file](free-dive.html?raw=true).
 
 Open **♫ Moon Beat → Poster**, paste this command and press Enter.
 
@@ -118,7 +115,7 @@ Open **♫ Moon Beat → Poster**, paste this command and press Enter.
 Make the poster butter yellow, move the date to August 24, and put the sticker on the record
 ```
 
-Check the yellow background, **08.24** and the sticker. **Export** saves an editable `.excalidraw` file. Click **×** to return to the canvas, and close the window to get back to the pill. This exercise uses local rules. [Three more things to try](moon-beat/README.md)
+Check the yellow background, **08.24** and the sticker. **Export** saves an editable `.excalidraw` file. Click **×** to return to the canvas. This exercise uses local rules. [Three more things to try](moon-beat/README.md)
 
 ## 3. Find a departure time without an API key
 
@@ -128,13 +125,13 @@ Check the yellow background, **08.24** and the sticker. **Export** saves an edit
 
 Choose **Cancel** for a wrong target. Completed actions stay in effect.
 
-**Only one part of the screen.** Click the logo, then **All settings → Select area**, drag around the part you want and click **Enable desktop**. The selection limits screenshots and pointer targets. Keystrokes still go to the focused window.
+**Only one part of the screen.** Click the logo, then **All settings → Select area**, drag around the part you want and click **Apply**. The selection limits screenshots and pointer targets. Keystrokes still go to the focused window.
 
 <a id="model"></a>
 
 ## 4. Let a model see your screen
 
-The built-in commands need no AI. For longer requests in your own words, FreeDive can use a model of your choice.
+The built-in commands need no AI. For longer requests in your own words, FreeDive can use a model of your choice, or a [free AI on your own computer](#own-ai).
 
 1. Click the logo, then **Add**, and paste your API key (the password that an AI service gives you for its models). FreeDive recognizes keys of OpenAI, Anthropic, Gemini, DeepSeek and OpenRouter, and tests the connection.
 2. For **Ollama**, **LM Studio** or another compatible service, click the link below the field instead. Ollama and LM Studio run on your own computer, without a key.
@@ -151,9 +148,31 @@ During a task, say “Revise: keep the title but use the evening slot.” A reco
 <details>
 <summary>Optional goal checks for DeepSeek Flash text mode</summary>
 
-When goal checks are enabled, the app can verify favorite, unfavorite and reset actions locally on the practice canvas. For other tasks the verifier evaluates the goal against current OCR text or canvas state while the planner prepares the next step. The planner continues on timeout or insufficient evidence. Checks are off by default. Enabling them uses Valen unless you configure `FREEDIVE_GOAL_DECIDER=jev` and `TYPESAFE_API_KEY`. In the practice window, start a correction with `Revise:` while a task is active or paused.
+When goal checks are enabled, the verifier evaluates the goal against current OCR text while the planner prepares the next step. The planner continues on timeout or insufficient evidence. Checks are off by default. Enabling them uses Valen unless you configure `FREEDIVE_GOAL_DECIDER=jev` and `TYPESAFE_API_KEY`.
 
 </details>
+
+<a id="own-ai"></a>
+
+### A free AI on your own computer
+
+FreeDive can download a small AI model that runs on your computer. It costs nothing and needs no account and no key. Click the logo, then **Download · 3.7 GB** next to **Free AI on this computer**. It starts by itself when it is ready. If you stop the download, it goes on from there later.
+
+Then ask in your own words, for example “Make this page dark, my eyes hurt” or “Look up the article about coffee and open it”. You approve every click and everything it types, as always. A question such as “Where can I change the language?” gets a ring around the place and a short answer, without a click.
+
+- **Everything stays on this computer.** The AI works without the internet. Only the download needs it: the program comes from GitHub, and the model from Hugging Face, a website for AI models.
+- **What it needs:** a Mac with an Apple chip and macOS 13.3 or newer, or a PC with Windows or Linux (Ubuntu 22.04 or newer). The computer should have 12 GB of memory, better 16. While the AI works, it uses about 4.5 GB of it on a Mac, and it used 6 GB on the Windows computer we tried. After five minutes without a request it gives nearly all of that back.
+- **A PC with an ARM processor** also needs a graphics chip that the AI can use, and with Linux it needs Ubuntu 24.04 or newer. FreeDive checks that before the big download.
+- **How long it takes:** on a Mac with an M4 Pro chip, 5 to 7 seconds for each look at the screen. Most requests need two to five looks. Without a strong graphics chip, or if the AI cannot use it, one look takes a minute or longer. On computers with four processor cores it was mostly one to two minutes. After five minutes FreeDive gives up.
+- **It makes mistakes.** We tried it with English requests: 29 of 44 came out right on web pages, and 49 of 52 in a simple text editor. Sometimes it says that it is done when it is not. So check the result, and use it for things that you can undo.
+- **Look at the ring before you approve.** It shows where FreeDive wants to click. It can be a little off, and once it was on another window. Click **Cancel** then.
+- **In a text that is already there,** it adds lines, corrects words and takes lines out, and leaves the rest as it is. It can also move a line in a list, or swap two lines. Read each question before you approve it: it says which words go away. FreeDive looks at the text again before it says that it is done. On Linux, it needs [Tesseract](packaging.md#tesseract) to correct words or take lines out. Without Tesseract, a new line can also land in the wrong place.
+- **A longer text comes line by line.** FreeDive asks for each line and for each Enter in between, because in many apps Enter sends a message.
+- **An open menu can close when you click Approve** (Windows and Linux). FreeDive then looks at the screen again. On Linux the first click only closes the menu, so click **Approve** once more.
+- **Keep the screen still.** FreeDive looks again whenever something on the screen changes. A video that plays next to your work stops it. While it looks, you can move the mouse. If you click or type yourself, it pauses until you click **Resume**.
+- **To remove it,** click the logo, then **Remove it**.
+
+The model is [Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B) (Apache 2.0 license). The program that runs it is [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT license).
 
 ## 5. Use it from an AI app
 
@@ -171,7 +190,7 @@ With a model connected, scrolling can start while you are still finishing “Scr
 
 ## 7. Repeat the voice demos
 
-[View the commands and action counts of the first two](examples/voice-commands.md). They need English menus. Windows and Linux also need Tesseract, a free program that reads text on the screen, with English data. A Mac does that by itself. **Click buttons by name (offline)** is already on in the pill. Drag the pill to a corner where it covers nothing, and click it to talk. Check each target before approval and let each command finish.
+[View the commands and action counts of the first two](examples/voice-commands.md). They need English menus. Linux also needs Tesseract, a free program that reads text on the screen, with English data. Macs and Windows do that by themselves. **Click buttons by name (offline)** is already on in the pill. Drag the pill to a corner where it covers nothing, and click it to talk. Check each target before approval and let each command finish.
 
 **Edit a PPTX**　Open a copy of the [original deck](examples/Studio.pptx?raw=true) in LibreOffice Impress. Focus the first slide.
 
@@ -190,7 +209,7 @@ With a model connected, scrolling can start while you are still finishing “Scr
 
 ## Troubleshooting
 
-- **A window won't respond.** macOS requires Accessibility and Screen Recording under Privacy & Security. Use a non-elevated window on Windows. Linux needs an X11 session, libX11 and libXtst. On Wayland, use the practice canvas or [switch to X11](packaging.md#linux-on-wayland).
+- **A window won't respond.** macOS requires Accessibility and Screen Recording under Privacy & Security. Use a non-elevated window on Windows. Linux needs an X11 session, libX11 and libXtst. On Wayland, [switch to X11](packaging.md#linux-on-wayland).
 - **On Linux, FreeDive says that typing would lose what you copied.** It types through the clipboard there and puts copied text back afterwards. A picture, files or part of a document would be lost, so it stops first. Copy some plain text, then try again.
 - **A shortcut does nothing.** Another app or input method may own it. Click the logo, then **All settings → System & permission check** to see the active keys, and [choose your own](packaging.md#shortcuts).
 - **The connection fails.** Check network access, key, quota and model permissions. A successful test only verifies a text response.

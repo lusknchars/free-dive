@@ -140,10 +140,68 @@ test('the words behind an empty box to tick are its name', async () => {
     assert.equal((await at('Show the weather', 256, icon))[0], 'unknown', JSON.stringify(icon))
 })
 
+test('the line of an empty box that was read as a sign is no torn word', async () => {
+  const name = ['Show the weather', 257, 75]
+  const square = [
+    [232, 72, 16, 16, 120],
+    [233, 73, 14, 14, 250],
+  ]
+  const at = async (sign, parts, x = 240) => {
+    const picture = drawing([...parts, ...letters(...name)], { x })
+    return (await lookAt(picture, async () => [sign, box(...name)])).risk
+  }
+  // One side of the box, its lower line, or nearly all of it.
+  const signs = [
+    { text: '•', left: 232, right: 234, top: 73, bottom: 87 },
+    { text: '_', left: 234, right: 246, top: 84, bottom: 88 },
+    { text: '□', left: 232, right: 244, top: 72, bottom: 88 },
+  ]
+  for (const sign of signs) for (const x of [240, 300]) assert.equal(await at(sign, square, x), '', sign.text)
+  // A box with a drawing in it, and something that is no box, can say more.
+  const [sign] = signs
+  const others = [
+    [...square, [237, 77, 6, 6, 60]],
+    [...square, [233, 79, 14, 2, 60]],
+    [
+      [232, 72, 22, 3, 60],
+      [232, 72, 2, 16, 60],
+    ],
+  ]
+  for (const other of others) assert.equal(await at(sign, other), 'unknown', JSON.stringify(other))
+  // A round letter is empty inside too, but the rest of its word stands right beside it.
+  const order = drawing([...square, ...letters('rder', 250, 75)], { x: 260 })
+  assert.equal((await lookAt(order, async () => [sign, box('rder', 250, 75)])).risk, 'unknown')
+})
+
+test('a name that the first look has missed is read from closer', async () => {
+  const button = [160, 60, 160, 40, 90]
+  const see = async (text, first = []) => {
+    const picture = drawing([button, ...letters('Save draft', 200, 75, 255)])
+    let looks = 0
+    const again = async () => (looks++, text ? [box(text, 200, 75)] : [])
+    const { risk, name, words } = await lookAt(picture, async () => first, again)
+    return [risk, name, looks, ...(first.length ? [words.includes(first[0].text)] : [])]
+  }
+  assert.deepEqual(await see('Save draft'), ['', 'Save draft', 2])
+  assert.deepEqual(await see('Send draft'), ['send', 'Send draft', 2])
+  // Nothing there from closer either. And a name that was read needs no second look.
+  assert.deepEqual(await see(''), ['unknown', '', 2])
+  assert.deepEqual(await see('Send draft', [box('Save draft', 200, 75)]), ['', 'Save draft', 0, true])
+  // What only the first look has read around it is not forgotten.
+  assert.deepEqual(await see('Save draft', [box('Delete 3 files?', 150, 20)]), ['', 'Save draft', 2, true])
+})
+
 test('what was not read asks: a torn word, an icon, a photo', async () => {
   const button = [160, 60, 160, 40, 90]
   const picture = drawing([button, ...letters('Saveandsend', 196, 75, 255)])
   assert.equal((await lookAt(picture, async () => [box('Save', 196, 75)])).risk, 'unknown')
+  // The box of a word can end in the soft edge of its last letter, but no letter is so thin.
+  const ends = async (short) => {
+    const name = box('Save draft', 200, 75)
+    const picture = drawing([button, ...letters('Save draft', 200, 75, 255)])
+    return (await lookAt(picture, async () => [{ ...name, right: name.right - short }])).risk
+  }
+  assert.deepEqual([await ends(2.4), await ends(3)], ['', 'unknown'])
 
   assert.deepEqual(await look([[232, 72, 16, 16, 60]], []), ['unknown', ''])
   const icon = [[228, 60, 24, 24, 60]]

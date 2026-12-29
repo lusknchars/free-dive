@@ -53,6 +53,7 @@ const sources = {
     'mcp-server.mjs',
     'menu-card.mjs',
     'menu.cjs',
+    'numbers.mjs',
     'ocr-comparison.mjs',
     'ocr.mjs',
     'overlay.cjs',
@@ -63,6 +64,13 @@ const sources = {
     'planning-watch.mjs',
     'probe.mjs',
     'native-route.mjs',
+    'own-ai.mjs',
+    'own-check.mjs',
+    'own-clicks.mjs',
+    'own-model.mjs',
+    'own-places.mjs',
+    'own-runner.mjs',
+    'own-vision.mjs',
     'jev-decision.mjs',
     'landmarks.mjs',
     'setup.mjs',
@@ -82,6 +90,7 @@ const sources = {
     'visual-stream.mjs',
     'window-policy.mjs',
     'windows.mjs',
+    'windows-ocr.mjs',
     'x11.mjs',
   ],
   src: [
@@ -133,7 +142,7 @@ const sources = {
     'moon-art.mjs',
     'poster-file.mjs',
   ],
-  tools: ['voice-install.mjs', 'unpack.mjs'],
+  tools: ['voice-install.mjs', 'model-install.mjs', 'unpack.mjs'],
   assets: ['icon.png', 'trayTemplate.png', 'trayTemplate@2x.png'],
 }
 

@@ -20,22 +20,25 @@ import { Session, defaults } from '../src/session.mjs'
 import { StalePlan } from '../src/planning-turn.mjs'
 import { planLocal } from '../src/local.mjs'
 import { ownRisk } from '../src/risk.mjs'
-import { asShown, closeUps, snapshot, visualEvidence, compareEvidence, inspectTarget, selectionPanels, revalidateAction } from './capture.mjs'
+import { asShown, changedRows, closeUps, snapshot, visualEvidence, compareEvidence, selectionPanels, revalidateAction } from './capture.mjs'
 import { VisualStream } from './visual-stream.mjs'
-import { watchPlanning } from './planning-watch.mjs'
+import { keyboardSides, lastLooks, watchPlanning } from './planning-watch.mjs'
 import { VoiceFlow, literalClicks } from './voice-flow.mjs'
 import { cancelled, unfinished, voiceLabel } from './voice-intent.mjs'
 import { Control } from './control.mjs'
+import { giveBack } from './macos.mjs'
 import { Pill } from './pill.mjs'
 import { createMenuCard } from './menu-card.mjs'
 import { AccessibilityTree, confirmControl, pickControl } from './accessibility.mjs'
 import { adoptLegacyEnv, adoptSettingsFile, defaultVisionSlot, loadConfig, modelMenu, registerShortcut, selectModel } from './config.mjs'
 import {
+  closerBoxes,
   confirmLabel,
   createOcrReader,
   findTesseract,
   labelsFor,
   matchingLabels,
+  readRows,
   resolveLabel,
 } from './ocr.mjs'
 import { clearImages, sharpReader } from './sharp.mjs'
@@ -51,6 +54,8 @@ import { createGoalVerifier, nativeGoalVerifier, planWithGoalCheck, requiresSave
 import { MAC_SETTINGS_URLS, runDoctor, tesseractLanguages } from './doctor.mjs'
 import { modelFiles } from './speech.mjs'
 import { startBridge } from './bridge.mjs'
+import { OwnAi } from './own-ai.mjs'
+import { ownName } from './own-model.mjs'
 import { sameWindowUrl } from './window-policy.mjs'
 import { createJobs } from './jobs.mjs'
 import {
@@ -95,9 +100,8 @@ if (!app.requestSingleInstanceLock({ agent: agentName(process.argv) })) {
 const settingsFile = join(app.getPath('userData'), 'settings.env')
 adoptSettingsFile(settingsFile)
 const base = loadConfig(join(root, '.env'))
-// FreeDive lives in its floating pill. Checks, and people who prefer the big
-// window, can start with that one instead.
-const pillFirst = base.start !== 'window' && !process.argv.includes('--window')
+// FreeDive lives in its floating pill. Only the checks start with the practice window.
+const pillFirst = base.start !== 'window'
 const development = await developmentDecisions(base, app.isPackaged)
 const goalVerifier = createGoalVerifier(base, development)
 const fastProvider = decisionProvider(base, development)
@@ -106,6 +110,13 @@ const fastGoalVerifier = fastProvider && nativeGoalVerifier(fastProvider)
 let config = base,
   setup,
   installing = false
+// The free AI of this computer, once the user has downloaded it.
+const ownAi = new OwnAi({ changed: () => send('own', ownAi.status()) })
+// Every change of the connection brings a new config. The own AI is not a part of it.
+function adoptSetup() {
+  const address = (signal) => ownAi.address(signal)
+  config = { ...setup.config, own: ownAi.ready ? { model: ownName, address } : undefined }
+}
 // Named controls come from the accessibility tree when the platform has a
 // reader; OCR stays the fallback everywhere. On by default on Linux (AT-SPI).
 // The macOS reader (AX) is opt-in with FREEDIVE_ACCESSIBILITY=1 until it has
@@ -122,13 +133,13 @@ const accessibility =
         }),
       )
 
-// Macs can read a picture themselves, with nothing to install. Apple's own chips
-// do it about twice as fast as Tesseract. An Intel Mac can take seconds, so there
-// it only stands in for a missing Tesseract. Whoever names a Tesseract in the
-// settings gets that one.
+// Macs and Windows can read a picture themselves, with nothing to install. Apple's own
+// chips do it about twice as fast as Tesseract, and Windows is about as fast. An Intel
+// Mac can take seconds, so there it only stands in for a missing Tesseract. Whoever
+// names a Tesseract in the settings gets that one.
 const intelMac = process.platform === 'darwin' && process.arch === 'x64'
 const systemOcr =
-  process.platform === 'darwin' && !process.env.FREEDIVE_TESSERACT
+  ['darwin', 'win32'].includes(process.platform) && !process.env.FREEDIVE_TESSERACT
     ? new SystemOcr(
         () =>
           electron.utilityProcess.fork(fileURLToPath(new URL('./system-ocr-helper.mjs', import.meta.url)), [], {
@@ -138,17 +149,23 @@ const systemOcr =
         { timeout: intelMac ? 20000 : 4000 },
       )
     : null
-// Tesseract reads the screen as it is, and not the smaller picture for the AI models.
+const windowsOcr = process.platform === 'win32' && systemOcr
+// The screen is read as it is, and not in the smaller picture for the AI models.
 function shown(frame) {
   const whole = asShown(frame)
   if (whole) return whole
   const picture = nativeImage.createFromDataURL(frame)
   return { pixels: picture.toBitmap({ scaleFactor: 1 }), ...picture.getSize() }
 }
-const readers = textReaders(systemOcr, { full: sharpReader(shown), last: intelMac })
-// For a name that the first look has missed. On most Macs that is a look with Tesseract,
-// if it is there. Everywhere else Tesseract looks again, twice as close.
-const secondReader = sharpReader(shown, { larger: !systemOcr || intelMac })
+const macOcr = process.platform === 'darwin' && !intelMac && !!systemOcr
+const readers = textReaders(systemOcr, { full: sharpReader(shown), last: intelMac, shown })
+// For a name that the first look has missed. Windows and most Macs look again themselves, a Mac
+// twice as close. After them Tesseract looks, if it is there. Everywhere else Tesseract looks
+// again, twice as close.
+const closer = sharpReader(shown, { larger: !systemOcr || intelMac || !!windowsOcr })
+const secondReader = windowsOcr || macOcr ? [readers.again, closer] : closer
+// The free AI has had the close look of a Mac already.
+const otherReader = windowsOcr ? readers.again : closer
 const clear = clearImages(nativeImage, shown)
 
 // A spoken control name resolved through the accessibility tree, or null.
@@ -196,7 +213,7 @@ let selecting = null
 // language, stays what it was.
 let startAs = pillFirst ? 'pill' : 'window'
 let opened = !pillFirst // The first try to open the pill is over.
-let choice = { brain: 'single', vision: false } // What the user has agreed to.
+let choice = { brain: 'single', vision: false, own: false } // What the user has agreed to.
 let pillSettings = null // The last settings of the pill, for the next time.
 let away = '' // The pill left by itself: 'sleep', 'lock' or 'display'.
 let wanted = null // What to do as soon as the pill can be seen.
@@ -219,6 +236,7 @@ let win,
   voiceShortcut = ''
 const speech = new SpeechPool()
 const ocr = createOcrReader(readers.screen)
+const everyWord = macOcr ? createOcrReader(readers.every) : ocr
 const stepCheck = createStepCheck({
   // Without the permission, macOS would open its question at every look.
   ready: () =>
@@ -231,6 +249,8 @@ const stepCheck = createStepCheck({
   screenWords: async (signal) =>
     (await ocr.scan(await image(signal), signal, config.ocrLang)).map((o) => o.text),
   read: pixelReader(nativeImage, readers, () => config.ocrLang),
+  // A Mac can miss a short line of small letters. From closer it finds it.
+  again: macOcr && pixelReader(nativeImage, readers, () => config.ocrLang, 'every'),
   secure: () => host.secureField(),
 })
 let mic = false,
@@ -243,6 +263,8 @@ const requests = new Map()
 const canvasStarts = new WeakMap()
 const decisionScenes = new WeakMap()
 const executedActions = new WeakMap()
+// The rows of text that the free AI has read in a task, see `readRows`.
+const knownRows = new WeakMap()
 const send = (op, value) => {
   if (win && !win.isDestroyed()) win.webContents.send('event', op, value)
 }
@@ -303,7 +325,9 @@ async function observeFrame(task, signal, compact) {
     relevant = !checking
   const frame = await task.observeAfterInput(
     async () => {
-      const frame = await recentImage(signal, compact, after)
+      const frame = task.config.modelSlot === 'own' && task.inputAt != null
+        ? await restingImage(signal, compact, task.inputAt)
+        : await recentImage(signal, compact, after)
       // An unchanged retry may bypass sufficient(). Do not attribute a
       // transient pressed-state frame to a later, reverted observation.
       evidence = undefined
@@ -352,6 +376,7 @@ async function observeFrame(task, signal, compact) {
   if (control && !task.config.guide) {
     const next = evidence || targets.describeFrame(frame)
     if (!next) throw Error('屏幕帧已过期，请重新下令')
+    sides.remember(next)
     task.recordEvidence(next)
     task.observedEvidence = next
   }
@@ -359,6 +384,7 @@ async function observeFrame(task, signal, compact) {
 }
 
 const focusToken = () => control && control.front()
+const sides = keyboardSides(() => !!control?.panelFocused(), async (signal) => control?.restore(signal))
 const targets = new ControlIndex({
   focus: focusToken,
   capture: (signal) => image(signal, true),
@@ -392,6 +418,21 @@ function recentImage(signal, compact = false, after = -Infinity) {
     ? stream.read(signal, { after, maxAge: after === -Infinity ? 110 : 360, slowMaxAge: 3000 })
     : image(signal, compact)
 }
+// The AI of this computer thinks for seconds, and a page that still moves would make
+// its answer useless. So its picture waits until two looks after an input are alike.
+async function restingImage(signal, compact, since) {
+  const left = since + 400 - performance.now()
+  if (left > 0) await delay(left, signal)
+  for (let before; ; ) {
+    const frame = await image(signal, compact)
+    const now = targets.describeFrame(frame)
+    const alike = before && now && before.sourceWidth === now.sourceWidth && before.sourceHeight === now.sourceHeight &&
+      !compareEvidence(before, now, undefined, { bodyFraction: 0.03 }).body
+    if (alike || performance.now() > since + 2500) return frame
+    before = now
+    await delay(250, signal)
+  }
+}
 function startStream(turn) {
   if (control && session.config.continuous) stream.start(turn, !session.config.localOcr)
 }
@@ -414,7 +455,7 @@ async function textScene(signal, task) {
   }
   const frame = task ? await observeFrame(task, signal, false) : await image(signal)
   task?.watchFrame(frame, false)
-  const labels = await ocr.scan(frame, signal, config.ocrLang)
+  const labels = await everyWord.scan(frame, signal, config.ocrLang)
   return { labels: labels.slice(0, 160), id: digest(frame) }
 }
 
@@ -644,6 +685,7 @@ const host = {
       initialFocus: initialFocus === undefined ? focusToken() : initialFocus,
       focus: focusToken,
       baseline,
+      away: () => sides.isOther(baseline),
       evidence: (sample) => sample === frame ? baseline : targets.describeFrame(sample),
       read: (signal) => recentImage(signal, compact, performance.now()),
     })
@@ -655,7 +697,7 @@ const host = {
     if (stream.active) stream.invalidate()
     mark({ name: 'clearPreview' })
   },
-  forget: () => ocr.clear(),
+  forget: () => [ocr, everyWord].forEach((o) => o.clear()),
   anchors: () => (control ? null : geometry),
   async locate(command, signal, near) {
     const started = performance.now()
@@ -675,7 +717,7 @@ const host = {
         more: secondReader,
         strip: readers.strip,
         zoom: readers.zoom,
-        nativeImage: readers.own ? nativeImage : clear,
+        nativeImage: readers.own && !windowsOcr ? nativeImage : clear,
       })
       timing('locateNear', started)
       return found
@@ -701,27 +743,31 @@ const host = {
   clearPreview() {
     mark({ name: 'clearPreview' })
   },
-  async recheck(before, a, signal, compact) {
+  // After a click on Approve the keyboard is with FreeDive, and selected words or an active field
+  // look different then. So the app gets it back before the look, not only before the next input.
+  giveBack: (signal, look) => sides.giveBack(look, signal),
+  async recheck(before, a, signal, compact, asked = false, watched = false) {
     mark({ name: 'clearPreview' })
     // Approval may have been open for minutes. Clear the overlay, acquire
     // a fresh frame after approval, and fail closed if the target moved.
     // Do not start a new video stream underneath the approval marker.
     // A cached compositor frame may still contain our own overlay.
     session.update('thinking', '正在核对目标…', { checkingTarget: true })
-    for (const ms of [36, 115, 160]) {
-      await new Promise((resolve) => setTimeout(resolve, ms))
-      signal.throwIfAborted()
-      const frame = await image(signal, compact)
-      signal.throwIfAborted()
-      const current = visualEvidence(electron.nativeImage, frame)
-      if (inspectTarget(before, current, a)) return
-      if (process.env.FREEDIVE_TIMINGS === '1') {
-        const beforeOk = inspectTarget(before, before, a),
-          afterOk = inspectTarget(current, current, a)
-        console.info('timing', 'targetCheck', Number(beforeOk) * 10 + Number(afterOk))
-      }
-    }
-    throw new StalePlan('target')
+    await host.giveBack(signal, before)
+    const reason = await lastLooks({
+      before,
+      action: a,
+      // A person's yes to this step counts for a place with nothing on it too.
+      blank: asked,
+      watched,
+      async look() {
+        signal.throwIfAborted()
+        const frame = await image(signal, compact)
+        signal.throwIfAborted()
+        return visualEvidence(electron.nativeImage, frame)
+      },
+    })
+    if (reason) throw new StalePlan(reason)
   },
   async assessAction(a, task, signal) {
     const scene = decisionScenes.get(task.activity)
@@ -950,7 +996,28 @@ const host = {
         requestSignal,
         !!scene && executedActions.has(task.activity),
       )
-    const view = { ...task, controls: control ? undefined : (scene?.controls ?? geometry) }
+    let second
+    const view = {
+      ...task,
+      controls: control ? undefined : (scene?.controls ?? geometry),
+      // For the free AI: the words around a place, and how much its last step has changed.
+      // `closer` is a second look, for what the first one has missed.
+      words: async (near, closer) => {
+        let labels = await everyWord.scan(frame, signal, config.ocrLang)
+        if (closer) {
+          second ??= otherReader(frame, signal, config.ocrLang).catch(() => [])
+          labels = closerBoxes(await second, labels)
+        }
+        // The Mac's reader misses short rows of small letters. Larger, it finds them.
+        const again = !readers.own ? undefined : windowsOcr ? null : readers.strip
+        const { ocrLang } = config
+        const known = knownRows.get(task.activity) ?? []
+        knownRows.set(task.activity, known)
+        return readRows(frame, near, labels, signal, ocrLang, nativeImage, again, readers.zoom, known).catch(() => labels)
+      },
+      changedRows: (place) => changedRows(task.priorEvidence, targets.describeFrame(frame), place),
+      screenHeight: control?.display.bounds.height,
+    }
     const actions = scene
       ? await planNativeDual(view, scene, plan, signal)
       : await plan(view, frame, signal)
@@ -1002,7 +1069,7 @@ const host = {
     mark({ name: 'clearPreview' })
     send('cancel')
   },
-  exit: closeSession,
+  exit: leave,
 }
 
 let asking = false // The pill has a card open: a question or a break.
@@ -1202,6 +1269,12 @@ const turns = new SpeechTurns({
   takeover: () => {
     session.takeOver('正在听你的新指令')
   },
+  // A spoken command that waits for its first step, most often for a yes.
+  undone() {
+    const { controller, task } = session
+    const waits = controller && task?.voice && !task.flow && !task.revisions && !task.history.length && !task.inputInFlight
+    return waits ? task.goal : ''
+  },
   transcript: (text, final) => send('transcript', { text, final }),
   submit: (text, route) => {
     if (route === 'pause') return session.takeOver('语音暂停')
@@ -1307,6 +1380,22 @@ function closeSession() {
     send('configured', session.config)
     win.hide()
   }
+  if (pillFirst) send('veil') // Out of sight the page draws nothing. The pill comes next.
+}
+
+// macOS shows the pill above full-screen apps only while FreeDive has no symbol in the Dock, and
+// a symbol that has just come cannot go again within a second. So it comes only when it is of use:
+// with the page for the setup, and when the user has hidden FreeDive.
+function inDock() {
+  if (pillFirst && process.platform === 'darwin' && !control && !app.dock.isVisible()) app.dock.show()
+}
+function outOfDock() {
+  if (process.platform === 'darwin' && control && app.dock.isVisible()) app.dock.hide()
+}
+// The user hides FreeDive. A click on its symbol in the Dock brings it back.
+function leave() {
+  closeSession()
+  setTimeout(inDock, 300) // First the app before gets the keyboard back.
 }
 
 function fault(reason) {
@@ -1374,15 +1463,25 @@ async function chooseRegion(language) {
   }
 }
 
-// The page and the floating pill share one window. On macOS it stays invisible
-// while it changes shape, so neither is seen squeezed into the other's size.
+// The page and the floating pill share one window. While it changes shape the page draws
+// nothing, so neither is seen squeezed into the other's size. At the first start of all,
+// macOS can show an old picture of the page seconds late. It also stays invisible there.
+let veiled = false
 let revealTimer
-function veil() {
-  if (process.platform === 'darwin') win.setOpacity(0)
+function veil(notify) {
+  veiled = true
   clearTimeout(revealTimer)
-  revealTimer = setTimeout(reveal, 400)
+  if (process.platform === 'darwin') win.setOpacity(0)
+  if (notify) send('veil') // Else the page has asked for the change and knows it.
+}
+// The page says when it has drawn its new shape. If it never does, the window comes anyway.
+function expectPage() {
+  if (!veiled) return
+  clearTimeout(revealTimer)
+  revealTimer = setTimeout(reveal, 1500)
 }
 function reveal() {
+  veiled = false
   clearTimeout(revealTimer)
   if (win.isDestroyed()) return
   if (process.platform === 'darwin') win.setOpacity(1)
@@ -1401,6 +1500,8 @@ function makePanel() {
   // On Windows, a floating window is above the others only as long as the taskbar is.
   win.setAlwaysOnTop(true, process.platform === 'win32' ? 'pop-up-menu' : 'floating')
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+  // That takes the symbol out of the Dock, but not when it has come less than a second ago.
+  setTimeout(outOfDock, 1100)
   pill.open()
   inked.preview = inked.lasting = 0
   overlay = new BrowserWindow({
@@ -1423,11 +1524,12 @@ function makePanel() {
 
 function makeStudio() {
   const area = screen.getPrimaryDisplay().workArea
-  const width = Math.min(1120, area.width)
-  const height = Math.min(820, area.height)
+  // The page for the setup is one column. Only the practice canvas needs a wide window.
+  const width = Math.min(pillFirst ? 680 : 1120, area.width)
+  const height = Math.min(pillFirst ? 920 : 820, area.height)
   pill.close()
   win.setAlwaysOnTop(false)
-  win.setVisibleOnAllWorkspaces(false)
+  win.setVisibleOnAllWorkspaces(false, { skipTransformProcessType: pillFirst })
   win.setResizable(true)
   win.setMinimumSize(Math.min(680, width), Math.min(620, height))
   win.setBounds({
@@ -1442,12 +1544,13 @@ function makeStudio() {
 
 function hideAll() {
   win.hide()
-  // This also gives the keyboard back to the app before.
+  // From the pill, this also gives the keyboard back to the app before.
   if (process.platform === 'darwin') app.hide()
 }
 
 // Put the app before in front again, so FreeDive knows where to click and type.
 async function stepBack() {
+  if (process.platform === 'darwin') await giveBack(electron).catch(() => {}) // Then macOS chooses.
   hideAll()
   await new Promise((resolve) => setTimeout(resolve, 80))
 }
@@ -1456,6 +1559,8 @@ async function stepBack() {
 function pillOptions() {
   if (pillSettings) return pillSettings
   const common = { desktop: true, region: null, speed: 'fast', quick: true, guide: false }
+  // Without its files the built-in commands take over, never a service on the internet.
+  if (choice.own && config.own) return { ...common, mode: 'vision', modelSlot: 'own', brain: 'single' }
   const modelSlot = choice.vision && defaultVisionSlot(config)
   if (!modelSlot) return { ...common, mode: 'local', localOcr: true }
   return { ...common, mode: 'vision', modelSlot, brain: choice.brain, incremental: true, continuous: true, prelocate: false }
@@ -1477,9 +1582,33 @@ async function openPill(notify = true) {
   }
 }
 
+// Without the own AI the pill goes back to the built-in commands. A service on
+// the internet only comes in when the user starts it.
+async function useOwn(on) {
+  adoptSetup()
+  pillSettings = null
+  choice = { brain: 'single', vision: false, own: on }
+  if (control) await openPill(false)
+  // It needs some seconds to load, so it does that before the first request.
+  if (on && control) ownAi.address().catch(() => {})
+}
+
 function showProblem(e) {
+  inDock()
   win.show()
   send('error', e.message)
+}
+
+// What stops control is said in the pill. If it stops again right after that, the pill
+// cannot work here, and the page for the setup says so.
+let faultAt = -Infinity
+function recover(reason) {
+  const again = performance.now() - faultAt < 10000
+  faultAt = performance.now()
+  closeSession()
+  if (!pillFirst) return send('error', reason)
+  if (again) return showProblem(Error(reason))
+  openPill().then(() => send('error', reason), showProblem)
 }
 
 // The Dock, the menu bar and a second start all bring FreeDive back.
@@ -1491,7 +1620,12 @@ function wake() {
     return win.focus()
   }
   if (!opened || selecting) return
-  if (control) return summon(true)
+  if (control) {
+    // Opened once more, FreeDive gets its symbol back from macOS. If it kept it, the pill would
+    // take the user from an app in full screen to the desktop.
+    outOfDock()
+    return summon(true)
+  }
   if (win.isMinimized()) win.restore()
   if (win.isVisible()) return win.focus()
   openPill().catch(showProblem)
@@ -1512,7 +1646,7 @@ function comeBack(ms = 900) {
   clearTimeout(comeback)
   comeback = setTimeout(() => {
     away = ''
-    if (!control && !win.isVisible()) openPill().catch(() => {})
+    if (!control && !win.isVisible()) openPill().catch(inDock)
   }, ms)
 }
 
@@ -1527,7 +1661,7 @@ function unlockSaved() {
     } catch {
       return // The card offers it again.
     }
-    config = setup.config
+    adoptSetup()
     pillSettings = null
     await configure(pillOptions(), false).catch(() => {})
     send('connection', capabilities())
@@ -1584,7 +1718,7 @@ async function answer(id, yes) {
   if (!ask || id !== ask.id) return session.review(id, yes)
   if (yes) return answerAsk(true)
   // Agents may still be allowed from before. Without the pill they can do nothing.
-  if (bridge) return closeSession()
+  if (bridge) return leave()
   await answerAsk(false)
   session.update('idle', '')
 }
@@ -1594,9 +1728,8 @@ const callAgent = (name) => (name === 'An AI app' && pageLang === 'zh' ? 'AI 应
 // While the pill is on the screen macOS shows no Dock icon. This one stays.
 const trayActions = {
   show: () => wake(),
-  hide: () => (control ? closeSession() : hideAll()),
+  hide: () => (control ? leave() : stepBack()),
   settings: () => once(() => send('hub')),
-  practice: () => (win.isVisible() && !control ? win.focus() : send('practice')),
   quit: () => app.quit(),
 }
 // Does it at once when FreeDive is on the screen, else as soon as it is.
@@ -1645,7 +1778,6 @@ function labelTray() {
     { label: zh ? '隐藏' : 'Hide', click: trayActions.hide },
     { type: 'separator' },
     { label: zh ? '设置…' : 'Settings…', click: trayActions.settings },
-    { label: zh ? '练习画布' : 'Practice canvas', click: trayActions.practice },
     { type: 'separator' },
     { label: zh ? '退出 FreeDive' : 'Quit FreeDive', click: trayActions.quit },
   ])
@@ -1681,8 +1813,10 @@ async function configure(options, notify = true) {
   }
   const wasDesktop = !!control
   dispose()
+  // The model takes much memory. It only stays there while it is in use.
+  if (settings.mode !== 'vision' || settings.modelSlot !== 'own') ownAi.stop()
   try {
-    if (settings.desktop !== wasDesktop) veil()
+    if (settings.desktop !== wasDesktop) veil(notify)
     if (settings.desktop) {
       accessibility?.warm()
       // An Intel Mac that has Tesseract will not need its own reader.
@@ -1698,17 +1832,12 @@ async function configure(options, notify = true) {
           }
         },
         user: ({ onPanel, changedFocus }) => {
-          if (session.state.phase !== 'review' || changedFocus) {
+          if ((session.state.phase !== 'review' && !session.looking) || changedFocus) {
             if (!onPanel && (changedFocus || turns.acoustic || (turns.current && !turns.current.committed))) supersedeSpeech()
             session.takeOver()
           }
         },
-        fault: (reason) => {
-          closeSession()
-          // The big window has room to say what happened.
-          if (pillFirst) win.show()
-          send('error', reason)
-        },
+        fault: recover,
       })
       makePanel()
     } else if (wasDesktop) makeStudio()
@@ -1719,9 +1848,12 @@ async function configure(options, notify = true) {
     makeStudio()
     session.config = { ...defaults }
     send('configured', session.config)
+    expectPage()
+    if (win.isVisible()) inDock()
     throw e
   }
   if (notify) send('configured', settings)
+  expectPage()
   session.update('idle', '')
 }
 
@@ -1790,6 +1922,7 @@ function capabilities() {
     mode: session.config.mode,
     settings: session.config,
     ...modelMenu(config),
+    ownAi: ownAi.status(),
     fastDecider: fastProvider ? { name: fastProvider.name, model: fastProvider.model, endpoint: fastProvider.endpoint } : null,
     goalVerifier: goalVerifier ? { name: goalVerifier.name, endpoint: goalVerifier.endpoint } : null,
     defaultVisionSlot: defaultVisionSlot(config),
@@ -1853,7 +1986,7 @@ async function openBridge(port, token) {
         throw error
       }
     },
-    read: (image, signal, language) => ocr.scan(image, signal, language || config.ocrLang),
+    read: (image, signal, language) => everyWord.scan(image, signal, language || config.ocrLang),
     annotate: (a) => {
       mayAct()
       if (!overlay || overlay.isDestroyed()) throw Error(controlOff)
@@ -1910,6 +2043,7 @@ const HELP_PAGES = {
   lmstudio: 'https://lmstudio.ai',
   lists: 'https://github.com/lusknchars/free-dive/blob/main/docs/getting-started.md#lists',
   listsZh: 'https://github.com/lusknchars/free-dive/blob/main/docs/getting-started.zh-CN.md#lists',
+  runtime: 'https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist',
 }
 
 const agentServer = () => serverCommand({ execPath: process.execPath, root, file: agentFile })
@@ -1938,11 +2072,9 @@ function mustStay() {
 // What this computer lacks to read its screen, or ''. The pill may have started while
 // FreeDive looked for Tesseract. With a gap, every step asks as it does without a switch.
 async function lookGap() {
-  const gap = await listGap(
-    app.getPreferredSystemLanguages()[0],
-    config.ocrLang,
-    systemOcr && !intelMac ? null : tesseractLanguages,
-  )
+  const { ocrLang } = config
+  const built = systemOcr && !intelMac && (!windowsOcr || (await windowsOcr.reads(ocrLang)))
+  const gap = await listGap(app.getPreferredSystemLanguages()[0], ocrLang, built ? null : tesseractLanguages)
   listsWork = !gap
   session.setApproveList(lists && listsWork && !!control)
   session.setOnlyRisky(alone && listsWork && !!control)
@@ -1991,6 +2123,7 @@ function register() {
             systemPreferences,
             config,
             settingsFile,
+            reads: () => windowsOcr && windowsOcr.reads(config.ocrLang),
             shortcuts: {
               panel: shortcut,
               voice: voiceShortcut,
@@ -2087,18 +2220,37 @@ function register() {
           if (op === 'saveConnection') setup.save(data)
           else if (op === 'unlockConnection') setup.unlock()
           else setup.clear()
-          config = setup.config
+          adoptSetup()
           pillSettings = null
           // The card says who gets the pictures before its button starts the
           // model. The full settings ask in a second step.
-          choice = { brain: data?.brain === 'dual' ? 'dual' : 'single', vision: data?.start === true }
+          choice = {
+            brain: data?.brain === 'dual' ? 'dual' : 'single',
+            vision: data?.start === true,
+            own: choice.own && data?.start !== true,
+          }
           if (control) await openPill(false)
           else await configure({ ...defaults }, false)
           return capabilities()
         case 'useModel':
           pillSettings = null
-          choice = { brain: data?.brain === 'dual' ? 'dual' : 'single', vision: true }
+          choice = { brain: data?.brain === 'dual' ? 'dual' : 'single', vision: true, own: false }
           if (control) await openPill(false)
+          return capabilities()
+        case 'installOwn':
+          ownAi.install().then(adoptSetup, () => {})
+          return capabilities()
+        case 'stopOwn':
+          ownAi.pause()
+          return capabilities()
+        case 'useOwn':
+          if (data === true && !ownAi.ready) throw Error('本机 AI 的文件不完整，请重新下载')
+          await useOwn(data === true)
+          return capabilities()
+        case 'removeOwn':
+          if (choice.own) await useOwn(false)
+          await ownAi.remove()
+          adoptSetup()
           return capabilities()
         case 'installVoice':
           if (selecting || installing || config.voicePath) throw Error('请检查语音包路径')
@@ -2133,11 +2285,16 @@ function register() {
           geometry = data
           break
         case 'openPill':
-          choice = { brain: data?.brain === 'dual' ? 'dual' : 'single', vision: data?.vision === true }
+          choice = {
+            brain: data?.brain === 'dual' ? 'dual' : 'single',
+            vision: data?.own !== true && data?.vision === true,
+            own: data?.own === true,
+          }
           try {
             if (!control) await openPill()
             unlockSaved()
           } catch (e) {
+            inDock()
             win.show()
             throw e
           } finally {
@@ -2147,12 +2304,19 @@ function register() {
           return capabilities()
         case 'openWindow':
           if (control) await configure({ ...defaults }, false)
+          inDock()
           win.show()
           win.focus()
           return capabilities()
         case 'configure':
           if (pillFirst && data?.desktop === true && !control) await stepBack()
-          await configure(data)
+          try {
+            await configure(data)
+          } catch (e) {
+            // The page has room to say what is wrong. It hears it after the new settings.
+            if (pillFirst && !control) showProblem(e)
+            throw e
+          }
           break
         case 'submit':
           if (typeof data === 'string') {
@@ -2176,7 +2340,7 @@ function register() {
           }
           break
         case 'exit':
-          closeSession()
+          leave()
           break
         case 'mic':
           if (data === 'free' && !handsFree()) return
@@ -2210,7 +2374,7 @@ function register() {
           session.forget()
           break
         case 'quit':
-          // Closing the practice window leads back to the pill.
+          // Closing the page for the setup leads back to the pill.
           if (pillFirst && data !== true && !control) await openPill().catch(() => app.quit())
           else app.quit()
           break
@@ -2235,7 +2399,7 @@ app.whenReady().then(async () => {
     directory: app.getPath('userData'),
     base,
   })
-  config = setup.config
+  adoptSetup()
   Menu.setApplicationMenu(
     process.platform === 'darwin'
       ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }])
@@ -2262,7 +2426,7 @@ app.whenReady().then(async () => {
     if (pillFirst) {
       if (selecting) return
       if (control) return summon()
-      if (win.isVisible()) return hideAll()
+      if (win.isVisible()) return stepBack()
       wanted = () => summon(true)
       return wake()
     }
@@ -2351,6 +2515,7 @@ app.whenReady().then(async () => {
       // The page has not asked for the pill. Never stay out of sight.
       if (opened) return
       opened = true
+      win.webContents.insertCSS('.blank { opacity: 1 !important }').catch(() => {})
       win.show()
     }, 8000)
   if (envBridge) {
@@ -2367,6 +2532,7 @@ const opener = agentName(process.argv)
 if (pillFirst && opener) app.whenReady().then(() => askAgent(opener))
 app.on('window-all-closed', () => app.quit())
 app.on('will-quit', () => {
+  ownAi.close()
   accessibility?.close()
   systemOcr?.close()
   bridge?.close()

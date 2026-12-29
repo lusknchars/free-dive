@@ -6,7 +6,17 @@ import { runDoctor } from '../desktop/doctor.mjs'
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const config = loadConfig(join(root, '.env'))
-const report = await runDoctor({ config })
+
+// The app asks its helper process. Here it can be asked directly.
+async function reads() {
+  try {
+    return (await import('../desktop/windows-ocr.mjs')).openWindowsOcr().reads(config.ocrLang)
+  } catch {
+    return false
+  }
+}
+
+const report = await runDoctor({ config, reads })
 
 const badges = { ok: '[OK]     ', warn: '[WARN]   ', missing: '[MISSING]' }
 console.log(`FreeDive Doctor (${report.platform})\n`)

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readBoxes, matchingLabels, mergeBoxes, resolveLabel } from '../desktop/ocr.mjs'
+import { closerBoxes, matchingLabels, mergeBoxes, readBoxes, resolveLabel, wordPlaces } from '../desktop/ocr.mjs'
 import { screenRows, resolveTextActions, textPlan } from '../desktop/text-model.mjs'
 import { caution } from '../src/actions.mjs'
 
@@ -36,6 +36,14 @@ test('a name is found with every kind of apostrophe', () => {
     for (const said of ["don't save", 'Don’t Save'])
       assert.equal(matchingLabels(said, [{ text: there, x: 1, y: 1, width: 9, height: 9 }]).length, 1, there)
   assert.equal(matchingLabels('dont save', [{ text: 'Don’t save', x: 1, y: 1, width: 9, height: 9 }]).length, 0)
+})
+test('a name is found with and without its comma', () => {
+  const box = (text, x = 1) => ({ text, x, y: 1, width: 9, height: 9 })
+  assert.equal(matchingLabels('rooftop friday', [box('Rooftop, Friday')]).length, 1)
+  assert.equal(matchingLabels('reply, all', [box('Reply All')]).length, 1)
+  // The very same name comes first. The word before a comma in a sentence is no name.
+  assert.deepEqual(found('reply all', [box('Reply, all', 2), box('Reply all', 3)]), [['Reply all', 3, 1]])
+  assert.equal(matchingLabels('save', [box('Save,')]).length, 0)
 })
 test('a name is found without the dots, the icon and the space that nobody says', () => {
   const at = (text, i) => ({ text, x: 100 * i + 50, y: 500, width: 50, height: 20 })
@@ -74,6 +82,16 @@ test('a word of a longer name is never taken for a name', () => {
   never('of', ['one', 5, 66, 36, 11], ['loaf', 58, 61, 48, 16], ['of', 122, 61, 23, 16], ['bread', 162, 61, 61, 16])
   // Without a high letter there is no telling.
   never('no', ['no', 100, 40, 18, 9], ['moon', 136, 40, 50, 9])
+})
+test('the place of each word is known here, but it is no part of the label', () => {
+  const [label] = readBoxes(sample)
+  assert.deepEqual(wordPlaces(label), [{ text: 'Save', left: 210, right: 258.75 }, { text: 'note', left: 267.5, right: 308.75 }])
+  assert.deepEqual(Reflect.ownKeys(label), ['text', 'x', 'y', 'width', 'height'])
+  assert.deepEqual(wordPlaces({ ...label }), [])
+  // Also in a line that may be a menu bar, and for each of its names.
+  const [bar] = readBoxes(oneLine(['File', 11, 28, 33, 16], ['Edit', 63, 28, 39, 16]))
+  assert.deepEqual(wordPlaces(bar).map((o) => o.text), ['File', 'Edit'])
+  assert.deepEqual(wordPlaces(matchingLabels('Edit', [bar])[0]).map((o) => o.text), ['Edit'])
 })
 test('resolved references stay bound to the observed controls', () => {
   const targets = { t0: readBoxes(sample)[0] }
@@ -129,6 +147,24 @@ test('a second layout pass fills gaps without duplicating or merging existing ta
   const next = { ...first, y: 860 }
   const combined = mergeBoxes([first], [{ ...first, x: first.x + 3 }, next])
   assert.deepEqual(combined, [first, next])
+})
+
+test('a closer look adds what was missed, and never takes a longer word away', () => {
+  const box = (text, x, y = 474) => ({ text, x, y, width: text.length * 8, height: 14 })
+  const texts = (closer, first) => closerBoxes(closer, first).map((o) => o.text)
+  // Only a piece of the word: the first look was better.
+  assert.deepEqual(texts([box('e', 37, 476)], [box('leek', 35)]), ['leek'])
+  assert.deepEqual(texts([box('-', 6), box('ee', 37)], [box('- red leek', 40)]), ['- red leek'])
+  // A better reading of the same words, and one that takes two windows apart.
+  assert.deepEqual(texts([box('- tomatoes', 40)], [box('- tomat0es', 40)]), ['- tomatoes'])
+  assert.deepEqual(texts([box('tea', 30)], [box('a tea', 26)]), ['tea'])
+  assert.deepEqual(texts([box('- tea', 20), box('npm test', 88)], [box('- tea npm test', 56)]), ['- tea', 'npm test'])
+  // A whole word that it has lost: “the market” would look like a line of the list below it.
+  assert.deepEqual(texts([box('the market', 40)], [box('For the market', 56)]), ['For the market'])
+  assert.deepEqual(texts([box('salt', 40)], [box('10. salt', 56)]), ['10. salt'])
+  assert.deepEqual(texts([box('For', 14), box('the market', 72)], [box('For the market', 56)]), ['For', 'the market'])
+  // New rows.
+  assert.deepEqual(texts([box('- tea', 20, 500)], [box('- leek', 24)]), ['- tea', '- leek'])
 })
 
 test('a truncated response is never acted on and one bounded retry counts both requests', async () => {

@@ -13,6 +13,35 @@ Speech recognition, image capture and action planning run concurrently. Both **S
 
 Set `FREEDIVE_TIMINGS=1` to log stage names and milliseconds. `firstPartial` and `speechEndpoint` are relative to the application's speech turn. `approval` includes operator decision time. `visualReviewer` measures a planner location check. `decisionSpeech`, `decisionTarget`, `decisionRisk` and `decisionReplan` measure decision calls. `locateTree` and `locateOcr` measure finding a named control in local mode; `locateOcr` includes a tree lookup that found no single match. `locateNear` measures the check of that name right before the click. Count `riskReused` events to see how often an early risk check matched. Avoid adding overlapping durations. Use the [replay meter](testing.md#single-model-voice-replay) for timing relative to the last audible packet.
 
+<a id="reading-the-screen"></a>
+
+## Reading the screen in 0.8.0
+
+FreeDive finds “Save” by reading the screen on your computer. 0.8.0 changes how it does that on Windows and on a Mac.
+
+- **Windows reads by itself.** FreeDive uses the text recognition that is part of Windows 10 and 11, in its own process, so there is nothing to install. A screen at 100 % is enlarged twice first, with crisp edges. If a name is missing, FreeDive looks a second time at the same picture with dark letters on white, and then with Tesseract if you have it.
+- **A Mac reads the screen in parts.** Apple's text recognition overlooks short names that stand alone on a wide screen, such as those of buttons. FreeDive now gives it overlapping parts of at most 640 × 480 points, each as sharp as the screen shows it. Their upper and lower edges lie between two rows of text, because a cut row can make it read a whole block of numbers upside down. A line that goes on in the next part is put together again. In the letters of a typewriter or of code, a space is as wide as a letter, so a row there stays one row. Half a name that no part shows whole is dropped, so that “Don't save” never passes for “save”. If a name is missing, FreeDive looks a second time, twice as close. An AI model that works with the words on the screen gets this closer look at once, because the usual one leaves out some short rows of small letters.
+- **Numbers are compared with their column.** A reader now and then takes a sign in a number for another one, such as 12:50 for 12.50, or misses it, and is sure of it all the same. FreeDive gives such a number the sign that the others above and below it have. A number that can be right as it was read, such as the time on a receipt, stays. In 144 made-up invoices with eight fonts, a Mac read 6,326 of 6,374 amounts right, without this comparison 6,236. In the 48 others, 26 have a wrong digit and 22 a wrong or missing sign. A sign that the reader missed altogether comes back only on Windows and Linux, and only when the number is as wide as with it: a Mac's reader tells the width of a word too roughly for this. On 80 of these invoices, Windows' own reader came to 2,756 of 3,216 right amounts (2,603 without the comparison), and Tesseract on Linux to 2,468 (2,319 without it). So look at copied amounts there with more care.
+
+**Measurement on Windows, 2026-12-25.** Made-up pages with short names on buttons, links and lists, in several colors and letter sizes, at 100 %. A name counts when it is found exactly once and at its place. Medians for one look at the whole screen, on GitHub's x64 machine without a graphics chip.
+
+| Reader | Names found | Time |
+| --- | ---: | ---: |
+| Tesseract, first look | 428 of 473 | 203 ms |
+| Windows by itself, first look | 459 of 473 | 58 ms |
+
+Real web pages are harder, with many small names close together or on pictures. There, Windows finds 367 of 710 short names at the first look, and Tesseract is about as good. The strip that FreeDive reads right before a click takes 13 to 15 ms on that Windows machine, with Tesseract 134 to 150 ms.
+
+**Measurement on a Mac, 2026-12-26.** Made-up pages with 4 or 24 short names that stand alone, in four fonts and in sizes from 11 to 18 px, and real shopping lists in TextEdit. A name counts when every letter of it is right. One look at the whole screen, on a Mac with Apple silicon and 14 cores.
+
+| On the screen | Size | All at once, as before | In parts | In parts, twice as close |
+| --- | --- | ---: | ---: | ---: |
+| Short names | 1440 × 900 | 422 of 432 in 0.1 s | 427 of 432 in 0.2 to 0.3 s | 429 of 432 in 0.4 to 0.5 s |
+| Short names | 1920 × 1080 | 351 of 432 in 0.1 s | 422 of 432 in 0.3 to 0.5 s | 426 of 432 in 0.5 to 0.7 s |
+| Rows of a list | 1024 × 768 | 247 of 268 in 0.1 s | 220 of 268 in 0.2 s | 267 of 268 in 0.4 s |
+
+An Intel Mac lacks the fast chip for this: a virtual one without a graphics chip took 8 s for a picture of 1280 × 860. [Tesseract](packaging.md#tesseract) is much faster there, and FreeDive uses it first if you have it.
+
 <a id="faster-clicks"></a>
 
 ## Faster clicks in 0.6.1
@@ -20,7 +49,7 @@ Set `FREEDIVE_TIMINGS=1` to log stage names and milliseconds. `firstPartial` and
 A click by name, such as “click Edit”, used to read the whole screen twice: once to find the name, and once more right before the click to see that it is still there. 0.6.1 changes three things.
 
 - **Less to read before the click.** The last check reads only the strip under the pointer. The name has to be there still, exactly once and under the approved point. If the strip does not show it, FreeDive reads the whole screen as before. A screen that has not changed at all since the name was found needs no second reading, as in 0.6.0.
-- **A Mac reads by itself.** FreeDive uses the text recognition that is part of macOS, so there is nothing to install. It runs on your computer, in its own process. On Apple silicon it reads a 1440 × 900 screen in 118 to 147 ms, Tesseract in 207 ms. An Intel Mac lacks the fast chip for it: virtual ones, without a graphics chip, took 1.3 to 6.6 s for an 800 × 560 picture. If Tesseract is installed on an Intel Mac, it goes first. Languages that macOS cannot read still go to Tesseract, too.
+- **A Mac reads by itself.** FreeDive uses the text recognition that is part of macOS, so there is nothing to install. It runs on your computer, in its own process. On Apple silicon it read a 1440 × 900 screen in 118 to 147 ms, Tesseract in 207 ms. Since 0.8.0 it [reads in parts](#reading-the-screen), which finds more and takes a little longer. An Intel Mac lacks the fast chip for it: virtual ones, without a graphics chip, took 1.3 to 6.6 s for an 800 × 560 picture. If Tesseract is installed on an Intel Mac, it goes first. Languages that macOS cannot read still go to Tesseract, too.
 - **No fixed waits for the slowest computer.** With the pointer speed **Fast**, which is the default of the pill, FreeDive looks after 8 ms whether the system shows the pointer on the target, then every 8 ms, and presses as soon as it does. If the pointer is not there after about 72 ms, the step stops. Before a click by name it waits at least 18 ms, so that the app can show its hover color first. A click is held for 16 ms, a double or right click still for 38 ms. After a click it waits 80 ms before it looks at the screen again. A name that is not there yet, for example in a menu that is still opening, is looked for three times, a tenth of a second apart.
 
 **Measurement, 2026-12-22.** A Mac with Apple silicon, 14 cores and macOS 26.5. The command was “click File, then click Edit, then click View, then click Insert”, on a 1440 × 900 picture of LibreOffice Writer that was a little different in every frame. The text recognition is real. The pointer is a stand-in that arrives at once, and each approval comes at once. Not counted: taking the two pictures of the screen for each click, a person's time to approve, the 80 ms that FreeDive waits after a mouse click on **Approve** until your hand is still (the same as in 0.6.0), and a model's time to think. Medians of 16 clicks.

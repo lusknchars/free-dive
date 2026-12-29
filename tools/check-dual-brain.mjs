@@ -241,11 +241,13 @@ const server = createServer(async (req, res) => {
       if (planner) assert.equal(focusedTarget, { initial: null, partial: 'dusk', finished: 'title' }[stage])
       choice = stage === 'finished' ? 'complete' : 'incomplete'
       actions =
-        stage === 'initial' || (scenario === 'repeated' && stage === 'finished')
+        stage === 'initial'
           ? [{ name: 'click', target: 'dusk' }]
           : stage === 'partial'
             ? editTitle
-            : [{ name: 'done', text: plannerDone }]
+            : scenario === 'repeated'
+              ? editTitle.slice(-1)
+              : [{ name: 'done', text: plannerDone }]
       ms = planner ? { initial: 0, partial: 650, finished: 1200 }[stage] : 10
       if (scenario === 'timeout' && stage === 'finished') ms = planner ? 1900 : 5000
       if (['takeover', 'revision'].includes(scenario) && stage === 'partial') ms = 5000
@@ -500,7 +502,7 @@ try {
   await waitCall('valen', 'finished', 'replied')
   assert.match(await $('status').textContent(), /Valen/)
   assert.equal(await $('title').inputValue(), 'Twin Peaks')
-  console.log('A repeated click from the planner left enough time for Valen to verify completion.')
+  console.log('The same words once more from the planner left enough time for Valen to verify completion.')
 
   scenario = 'timeout'
   await reset()

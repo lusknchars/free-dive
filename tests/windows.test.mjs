@@ -149,13 +149,13 @@ test('Windows checks ownership before restoring focus and rejects its own window
   const { env, driver, api } = fixture()
   const target = driver.foreground()
   env.active = 2n
-  driver.activate(target)
+  await driver.activate(target)
   assert.equal(driver.foreground(), target)
   env.active = 1n
-  api.activate = () => false
-  assert.throws(() => driver.activate(target), /取消输入/)
+  api.activate = async () => false
+  await assert.rejects(driver.activate(target), /取消输入/)
   env.pid++
-  assert.throws(() => driver.activate(target), /取消输入/)
+  await assert.rejects(driver.activate(target), /取消输入/)
   env.pid = process.pid
   assert.equal(driver.foreground(), null)
   assert.throws(() => driver.key('primary+a'), /取消输入/)
